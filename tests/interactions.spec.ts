@@ -760,14 +760,11 @@ test.describe("ヘッダーの現在地", () => {
 test("トップは、768〜1119px では地図を広げずにはみ出さず、1120px から広げる", async ({
   page,
 }) => {
-  // 768〜1119px は 8px 刻みで開き、上限と下限の両方を持つ規則も、幅が 8px 以上あれば捕まえる
+  // 768〜1920px は 8px 刻みで開き、上限と下限の両方を持つ規則も、幅が 8px 以上あれば捕まえる
   const widths = [
-    ...Array.from({ length: 44 }, (_, i) => 768 + i * 8),
+    ...Array.from({ length: 145 }, (_, i) => 768 + i * 8),
     1119,
-    1120,
-    1280,
-    1440,
-    1536,
+    2560,
   ];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
@@ -784,7 +781,27 @@ test("トップは、768〜1119px では地図を広げずにはみ出さず、1
       const contentRight = mr.right - parseFloat(s.paddingRight);
       const r = card.getBoundingClientRect();
       const w = wrap.getBoundingClientRect();
+      // カードの中の要素と文字が、カードの左右の外へ出ていないか(大きさ 0 のものは除く)。
+      // 文字は要素の箱からはみ出しても箱の大きさに出ないので、文字ノードごとに測る
+      const beyond = (e: DOMRect) =>
+        e.width > 0 &&
+        e.height > 0 &&
+        (e.left < r.left - 0.5 || e.right > r.right + 0.5);
+      const outside = [...card.querySelectorAll("*")]
+        .filter((el) => beyond(el.getBoundingClientRect()))
+        .map((el) => el.id || el.tagName);
+      const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        if ([...range.getClientRects()].some(beyond)) {
+          outside.push(
+            `${n.parentElement?.id || n.parentElement?.tagName} の文字`
+          );
+        }
+      }
       return {
+        outsideCard: outside.slice(0, 5),
         overflow: document.documentElement.scrollWidth - innerWidth,
         left: r.left,
         right: innerWidth - r.right,
@@ -798,6 +815,8 @@ test("トップは、768〜1119px では地図を広げずにはみ出さず、1
     expect(m.overflow, `${width}px`).toBeLessThanOrEqual(0);
     expect(m.left, `${width}px の左端`).toBeGreaterThanOrEqual(0);
     expect(m.right, `${width}px の右端`).toBeGreaterThanOrEqual(0);
+    // カードの内側から左へ突き出す図も scrollWidth には出ないので、中身(要素と文字)がカードの左右に収まることを見る
+    expect(m.outsideCard, `${width}px でカードの外へ出た要素`).toEqual([]);
     // 地図を本文より左右 48px ずつ広げるのは 1120px(70rem)から
     const spread = width >= 1120 ? 48 : 0;
     expect(m.spreadLeft, `${width}px の左の広げ幅`).toBeCloseTo(spread, 1);
