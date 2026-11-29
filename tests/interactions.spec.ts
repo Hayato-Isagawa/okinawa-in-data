@@ -760,7 +760,16 @@ test.describe("ヘッダーの現在地", () => {
 test("トップは、768〜1119px では地図を広げずにはみ出さず、1120px から広げる", async ({
   page,
 }) => {
-  for (const width of [768, 1000, 1023, 1024, 1060, 1100, 1119, 1120, 1280]) {
+  // 768〜1119px は 8px 刻みで開き、上限と下限の両方を持つ規則も、幅が 8px 以上あれば捕まえる
+  const widths = [
+    ...Array.from({ length: 44 }, (_, i) => 768 + i * 8),
+    1119,
+    1120,
+    1280,
+    1440,
+    1536,
+  ];
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     const m = await page.evaluate(() => {
@@ -781,6 +790,8 @@ test("トップは、768〜1119px では地図を広げずにはみ出さず、1
         right: innerWidth - r.right,
         spreadLeft: contentLeft - w.left,
         spreadRight: w.right - contentRight,
+        cardBeyondLeft: contentLeft - r.left,
+        cardBeyondRight: r.right - contentRight,
       };
     });
     // scrollWidth は右へのはみ出ししか数えないので、地図の左右の端も見る
@@ -791,6 +802,15 @@ test("トップは、768〜1119px では地図を広げずにはみ出さず、1
     const spread = width >= 1120 ? 48 : 0;
     expect(m.spreadLeft, `${width}px の左の広げ幅`).toBeCloseTo(spread, 1);
     expect(m.spreadRight, `${width}px の右の広げ幅`).toBeCloseTo(spread, 1);
+    // 地図のカードそのものは、包む要素の内側の余白(sm:px-2)の 8px だけ内側にある
+    expect(m.cardBeyondLeft, `${width}px のカードの左`).toBeCloseTo(
+      spread - 8,
+      1
+    );
+    expect(m.cardBeyondRight, `${width}px のカードの右`).toBeCloseTo(
+      spread - 8,
+      1
+    );
   }
 });
 
