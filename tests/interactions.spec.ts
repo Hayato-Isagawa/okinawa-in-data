@@ -1447,6 +1447,41 @@ test.describe("図の文字", () => {
     expect(checked).toBeGreaterThanOrEqual(20);
   });
 
+  test("ランキングの図は、幅 680 の図を縮める幅(置き場所 540〜679px)でも文字が 11px 以上", async ({
+    page,
+  }) => {
+    await page.goto("/datasets/shugaku-enjo-r4-todofuken/");
+    // 置き場所 540px(幅 680 の図に切り替わる境目)から、置き場所が図の幅に届くまで
+    for (const width of [614, 640, 680, 700, 725, 753]) {
+      await page.setViewportSize({ width, height: 900 });
+      const fonts = await page.locator(".chart-switch").evaluateAll((els) =>
+        els.map((el) => {
+          const shown = [...el.children].find(
+            (c) => (c as HTMLElement).offsetWidth > 0
+          )!;
+          const svg = shown.querySelector<SVGSVGElement>(
+            ":scope > svg, :scope > figure > svg"
+          )!;
+          const scale =
+            svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+          return {
+            version: shown.className,
+            min: Math.min(
+              ...[...svg.querySelectorAll("text")]
+                .filter((t) => (t.textContent ?? "").trim())
+                .map((t) => parseFloat(getComputedStyle(t).fontSize) * scale)
+            ),
+          };
+        })
+      );
+      expect(fonts.length, `${width}px の図の数`).toBeGreaterThan(0);
+      for (const { version, min } of fonts) {
+        expect(version, `${width}px の版`).toBe("chart-wide");
+        expect(min, `${width}px の図の文字`).toBeGreaterThanOrEqual(11);
+      }
+    }
+  });
+
   test("図の文字(目盛りの数字など)が、図の左右の端で切れない", async ({
     page,
   }) => {
