@@ -32,12 +32,25 @@ export function renderPlotSvg(options: PlotOptions): string {
 export const NARROW_CHART_WIDTH = 340;
 
 /**
- * 幅の違う 2 枚の図を 1 つにまとめる。どちらを出すかは global.css の .chart-switch が
- * 置き場所の幅(container query)で決める。外側の role="img" の中に置くので、読み上げは
- * その名前だけになり、2 枚あっても二重には読まれない
+ * 広い置き場所用の図の幅。データセットのページでは、1024px 以上の画面で図の置き場所が
+ * 950px になり、幅 640・680 の図だと右に 300px 前後の空きが残るので、この幅でも描く
  */
-export function responsiveChartHtml(wide: string, narrow: string): string {
-  return `<div class="chart-switch"><div class="chart-wide">${wide}</div><div class="chart-narrow">${narrow}</div></div>`;
+export const FULL_CHART_WIDTH = 950;
+
+/**
+ * 幅の違う 2〜3 枚の図を 1 つにまとめる。どれを出すかは global.css の .chart-switch が
+ * 置き場所の幅(container query)で決める。外側の role="img" の中に置くので、読み上げは
+ * その名前だけになり、何枚あっても二重には読まれない
+ */
+export function responsiveChartHtml(
+  wide: string,
+  narrow: string,
+  full?: string
+): string {
+  if (full === undefined) {
+    return `<div class="chart-switch"><div class="chart-wide">${wide}</div><div class="chart-narrow">${narrow}</div></div>`;
+  }
+  return `<div class="chart-switch has-full"><div class="chart-full">${full}</div><div class="chart-wide">${wide}</div><div class="chart-narrow">${narrow}</div></div>`;
 }
 
 /** 折れ線の y 軸の目盛り数の目安(プロット高さ 300px 前後に対する値) */
@@ -49,8 +62,8 @@ export const OKINAWA_COLOR = "#0e7490";
 export const NATIONAL_COLOR = "#b45309";
 /**
  * 系列の色。どれも白(カードの背景)とも黒(強制カラーの暗い配色の背景)とも 3:1 以上。
- * 沖縄・全国の系列が 1 本ずつの図では、その 2 本に先頭 2 色を当てる。それ以外の図
- * (沖縄・全国の系列が 2 本以上ある図、地域でない系列の図)では先頭から順に割り当てる
+ * 沖縄の系列は何本でも先頭の色、全国の系列は 2 番目の色にする。3 番目からは地域で
+ * ない系列の色で、先頭から順に割り当てる(沖縄・全国の色は使わない)
  */
 export const SERIES_COLORS = [
   OKINAWA_COLOR,
@@ -59,6 +72,8 @@ export const SERIES_COLORS = [
   "#15803d",
   "#be123c",
   "#64748b",
+  "#2563eb",
+  "#854d0e",
 ];
 /** 系列の点の形。色の違いが分かりにくい人と白黒の印刷のために、色と一緒に変える */
 const SERIES_SYMBOLS = [
@@ -70,26 +85,52 @@ const SERIES_SYMBOLS = [
   "cross",
 ];
 
-/** 系列名から色と点の形を決める(series と同じ順の配列で返す) */
+/**
+ * 系列名から色と点の形を決める(series と同じ順の配列で返す)。色は地域で決め、
+ * 同じ地域の系列どうしは点の形で見分ける。形は図の中で系列ごとに違うものにし、
+ * 最初の沖縄の系列は丸、最初の全国の系列は四角にする(沖縄と全国が 1 本ずつの図で、
+ * どの図でも同じ形になる)。同じ地域の 2 本目からの系列は破線にする(同じ色の線が
+ * 年でつながって 1 本に見えないように)
+ */
 export function seriesStyles(series: string[]): {
   colors: string[];
   symbols: string[];
+  dashed: boolean[];
 } {
-  if (series.length > SERIES_COLORS.length) {
+  if (series.length > SERIES_SYMBOLS.length) {
     throw new Error(`系列が多すぎます(${series.length} 本)`);
   }
-  const okinawa = series.filter((s) => s.includes("沖縄"));
-  const national = series.filter((s) => s.includes("全国"));
-  const fixed = new Map<string, number>();
-  if (okinawa.length === 1) fixed.set(okinawa[0], 0);
-  if (national.length === 1) fixed.set(national[0], 1);
-  const used = new Set(fixed.values());
-  const rest = SERIES_COLORS.map((_, i) => i).filter((i) => !used.has(i));
-  let next = 0;
-  const indexes = series.map((s) => fixed.get(s) ?? rest[next++]);
+  const region = (s: string) =>
+    s.includes("沖縄") && !s.includes("全国")
+      ? "okinawa"
+      : s.includes("全国") && !s.includes("沖縄")
+        ? "national"
+        : null;
+  const others = SERIES_COLORS.slice(2);
+  let nextColor = 0;
+  const colors = series.map((s) =>
+    region(s) === "okinawa"
+      ? OKINAWA_COLOR
+      : region(s) === "national"
+        ? NATIONAL_COLOR
+        : others[nextColor++]
+  );
+  const symbolIndexes = new Map<string, number>();
+  const firstOkinawa = series.find((s) => region(s) === "okinawa");
+  const firstNational = series.find((s) => region(s) === "national");
+  if (firstOkinawa !== undefined) symbolIndexes.set(firstOkinawa, 0);
+  if (firstNational !== undefined) symbolIndexes.set(firstNational, 1);
+  const used = new Set(symbolIndexes.values());
+  const rest = SERIES_SYMBOLS.map((_, i) => i).filter((i) => !used.has(i));
+  let nextSymbol = 0;
   return {
-    colors: indexes.map((i) => SERIES_COLORS[i]),
-    symbols: indexes.map((i) => SERIES_SYMBOLS[i]),
+    colors,
+    symbols: series.map(
+      (s) => SERIES_SYMBOLS[symbolIndexes.get(s) ?? rest[nextSymbol++]]
+    ),
+    dashed: series.map(
+      (s) => region(s) !== null && s !== firstOkinawa && s !== firstNational
+    ),
   };
 }
 
@@ -142,6 +183,7 @@ export function renderLineChartSvg(params: {
   const marginBottom = rotateTicks ? tickSpace + 40 : 44;
   const multi = yColumns.length > 1;
   const styles = seriesStyles(yColumns);
+  const dashed = new Set(yColumns.filter((_, i) => styles.dashed[i]));
 
   return renderPlotSvg({
     width: plotWidth,
@@ -178,7 +220,22 @@ export function renderLineChartSvg(params: {
         stroke: multi ? "series" : OKINAWA_COLOR,
         strokeWidth: 2,
         className: "draw-line",
+        filter: (d: { series: string }) => !dashed.has(d.series),
       }),
+      // 破線は線を描く動き(global.css の .draw-line。stroke-dasharray を使う)と両立しないので、
+      // 動きなしで出す
+      ...(dashed.size > 0
+        ? [
+            Plot.line(points, {
+              x: "x",
+              y: "y",
+              stroke: "series",
+              strokeWidth: 2,
+              strokeDasharray: "6,4",
+              filter: (d: { series: string }) => dashed.has(d.series),
+            }),
+          ]
+        : []),
       Plot.dot(points, {
         x: "x",
         y: "y",
@@ -266,9 +323,15 @@ export function renderBarRankingSvg(params: {
     marginLeft: topN ? 118 : 84,
     marginRight: 44,
     marginBottom: 44,
-    // 狭い幅の図は縮み方が小さいので、上位 N の行の高さ(24px)に収まる 13px まで上げる
+    // 狭い幅の図は縮み方が小さいので、上位 N の行の高さ(24px)に収まる 13px まで上げる。
+    // 広い幅の図は置き場所 800px まで縮めて使うので、同じく 13px にする
     style: {
-      fontSize: width !== undefined && width < 480 && topN ? "13px" : "11.5px",
+      fontSize:
+        width !== undefined &&
+        (width >= FULL_CHART_WIDTH || width < 480) &&
+        topN
+          ? "13px"
+          : "11.5px",
       background: "transparent",
     },
     x: { label: valueLabel, grid: true },
