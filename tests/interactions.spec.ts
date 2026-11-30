@@ -760,18 +760,16 @@ test.describe("ヘッダーの現在地", () => {
 test("トップは、768〜1119px では地図を広げずにはみ出さず、1120px から広げる", async ({
   page,
 }) => {
-  // ページを 147 回開く。単独では約 5 秒だが、同じテストを 8 本同時に走らせると既定の 30 秒を超えたので長く取る
+  // 単独では約 3 秒だが、8 コアの機械で 16 本同時に走らせると既定の 30 秒を超えた(2026-11-30 実測)
   test.setTimeout(90_000);
-  // 768〜1920px は 8px 刻みで開き、上限と下限の両方を持つ規則も、幅が 8px 以上あれば捕まえる
+  // 768〜1920px は 8px 刻みで測り、上限と下限の両方を持つ規則も、幅が 8px 以上あれば捕まえる
   const widths = [
     ...Array.from({ length: 145 }, (_, i) => 768 + i * 8),
     1119,
     2560,
   ];
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
-    const m = await page.evaluate(() => {
+  const measure = () =>
+    page.evaluate(() => {
       const card = document.querySelector(
         'section[aria-labelledby="explorer-heading"]'
       )!;
@@ -816,6 +814,8 @@ test("トップは、768〜1119px では地図を広げずにはみ出さず、1
         cardBeyondRight: r.right - contentRight,
       };
     });
+  const check = async (width: number) => {
+    const m = await measure();
     // scrollWidth は右へのはみ出ししか数えないので、地図の左右の端も見る
     expect(m.overflow, `${width}px`).toBeLessThanOrEqual(0);
     expect(m.left, `${width}px の左端`).toBeGreaterThanOrEqual(0);
@@ -835,6 +835,64 @@ test("トップは、768〜1119px では地図を広げずにはみ出さず、1
       spread - 8,
       1
     );
+  };
+  // 8px 刻みの幅では、ページを 1 回だけ開き、幅だけを変えて測る。幅ごとに開き直しても、測る値は
+  // 147 幅すべてで同じだった(2026-11-30 実測)。開き直すと 1 幅ごとに約 30ms かかり、負荷が高いと
+  // 時間切れになった
+  await page.setViewportSize({ width: widths[0], height: 900 });
+  await page.goto("/");
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await check(width);
+  }
+  // 読み込んだときの幅で決まる配置は、幅を変えるだけでは見えないので、次の幅では開き直して測る
+  const viewWidths = [768, 1024, 1119, 1120, 1536, 1920, 2560];
+  for (const width of viewWidths) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await check(width);
+  }
+  // 表示範囲と指標を切り替えて差し替わる地図も、いくつかの幅ではみ出さずカードに収まることを見る
+  const entries = await page.evaluate(
+    () =>
+      JSON.parse(
+        document.getElementById("indicator-registry")!.textContent!
+      ) as Array<{ key: string; tab: string }>
+  );
+  expect(entries.length).toBeGreaterThan(1);
+  for (const entry of entries) {
+    // 見たいのは配置なので、ページの中で切り替える(Playwright の操作だと 1 枚に約 100ms かかる)。
+    // 差し替えが終わると、表示中の指標が history.state に入り、aria-busy が外れる
+    await page.evaluate(async ({ key, tab }) => {
+      document.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)!.click();
+      const select = document.getElementById(
+        "indicator-select"
+      ) as HTMLSelectElement;
+      select.value = key;
+      select.dispatchEvent(new Event("change"));
+      const stage = document.getElementById("map-stage")!;
+      const error = document.getElementById("map-error")!;
+      while (
+        error.hidden &&
+        !(history.state?.indicator === key && !stage.hasAttribute("aria-busy"))
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    }, entry);
+    await expect(page.locator("#map-error")).toBeHidden();
+    for (const width of viewWidths) {
+      await page.setViewportSize({ width, height: 900 });
+      const m = await measure();
+      expect(m.overflow, `${entry.key} の ${width}px`).toBeLessThanOrEqual(0);
+      expect(
+        m.left,
+        `${entry.key} の ${width}px の左端`
+      ).toBeGreaterThanOrEqual(0);
+      expect(
+        m.outsideCard,
+        `${entry.key} の ${width}px でカードの外へ出た要素`
+      ).toEqual([]);
+    }
   }
 });
 
