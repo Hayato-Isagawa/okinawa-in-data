@@ -1129,13 +1129,14 @@ test.describe("図の文字", () => {
     expect(legends).toBeGreaterThanOrEqual(3);
   });
 
-  test("データセットのページの図は、置き場所が 540px 以上ならカードの幅いっぱいに出す", async ({
+  test("データセットのページとテーマページの図は、置き場所が 540px 以上ならカードの幅いっぱいに出す", async ({
     page,
   }) => {
     let checked = 0;
     for (const path of [
       "/datasets/jido-fuyo-teate-keinen/",
       "/datasets/shugaku-enjo-r4-todofuken/",
+      "/themes/education-poverty/",
     ]) {
       await page.goto(path);
       // 700・768px(置き場所 626・694px)は幅 640・680 の図を置き場所の幅に合わせ、900px 以上
@@ -1176,7 +1177,8 @@ test.describe("図の文字", () => {
         checked += charts.length;
       }
     }
-    expect(checked).toBeGreaterThanOrEqual(10);
+    // テーマページは図が 2 つ(2 + 1 + 1 図 × 5 幅)
+    expect(checked).toBeGreaterThanOrEqual(20);
   });
 
   test("狭い画面で開いてから印刷しても、折れ線が描きかけにならない", async ({

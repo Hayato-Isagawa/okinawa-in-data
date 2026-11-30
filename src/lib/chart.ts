@@ -32,8 +32,8 @@ export function renderPlotSvg(options: PlotOptions): string {
 export const NARROW_CHART_WIDTH = 340;
 
 /**
- * 広い置き場所用の図の幅。データセットのページでは、1024px 以上の画面で図の置き場所が
- * 950px になり、幅 640・680 の図だと右に 300px 前後の空きが残るので、この幅でも描く
+ * 広い置き場所用の図の幅。データセットのページとテーマページでは、1024px 以上の画面で
+ * 図の置き場所が 950px になり、幅 640・680 の図だと右に 300px 前後の空きが残るので、この幅でも描く
  */
 export const FULL_CHART_WIDTH = 950;
 
