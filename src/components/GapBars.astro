@@ -1,6 +1,8 @@
 ---
 import DataTable from "./DataTable.astro";
 import { getDataset, getDatasetRows } from "../lib/datasets";
+import { NATIONAL_COLOR, OKINAWA_COLOR } from "../lib/chart";
+import { refLabel } from "../lib/lead";
 import { PREFECTURES } from "../../scripts/lib/prefectures";
 
 /**
@@ -28,38 +30,37 @@ const gaps = [
     // ‰(人口千対)は見慣れない読者が % と誤読しやすいため、人数に翻訳して書く
     note: "人口1,000人あたりの人数(保護率・人口千対、令和6年度)",
     unit: "人",
-    okinawa: figure(HOGO, "沖縄県", HOGO_COLUMN),
-    national: figure(HOGO, "全国", HOGO_COLUMN),
-    nationalLabel: "全国",
     datasetId: HOGO,
+    column: HOGO_COLUMN,
+    nationalRow: "全国",
   },
   {
     title: "就学援助を受けている小中学生",
     note: "就学援助率(令和4年度)",
     unit: "%",
-    okinawa: figure("shugaku-enjo-r4-todofuken", "沖縄県", "就学援助率"),
-    national: figure("shugaku-enjo-r4-todofuken", "合計", "就学援助率"),
-    nationalLabel: "全国",
     datasetId: "shugaku-enjo-r4-todofuken",
+    column: "就学援助率",
+    nationalRow: "合計",
   },
   {
     title: "中学校数学の平均正答率",
     note: "全国学力・学習状況調査(令和7年度)",
     unit: "%",
-    okinawa: figure("gakuryoku-chosa-r7-todofuken", "沖縄県", "中学校数学"),
-    national: figure("gakuryoku-chosa-r7-todofuken", "全国（公立）", "中学校数学"),
-    nationalLabel: "全国(公立)",
     datasetId: "gakuryoku-chosa-r7-todofuken",
+    column: "中学校数学",
+    nationalRow: "全国（公立）",
   },
 ].map((g) => {
-  const max = Math.max(Number(g.okinawa), Number(g.national));
+  // 全国の行の表示名は、サイトのほかの場所と同じ「全国平均」にそろえる(原文の行名は data-row に残す)
+  const rows = [
+    { who: "okinawa", row: "沖縄県", label: "沖縄県" },
+    { who: "national", row: g.nationalRow, label: refLabel(g.nationalRow) },
+  ].map((r) => ({ ...r, value: figure(g.datasetId, r.row, g.column) }));
+  const max = Math.max(...rows.map((r) => Number(r.value)));
   return {
     ...g,
     draft: getDataset(g.datasetId).status === "draft",
-    rows: [
-      { who: "okinawa", label: "沖縄県", value: g.okinawa, ratio: Number(g.okinawa) / max },
-      { who: "national", label: g.nationalLabel, value: g.national, ratio: Number(g.national) / max },
-    ],
+    rows: rows.map((r) => ({ ...r, ratio: Number(r.value) / max })),
   };
 });
 
@@ -79,7 +80,11 @@ const ticks = Array.from({ length: stripMax / 5 + 1 }, (_, i) => i * 5);
 const stripSummary = `沖縄県は人口1,000人あたり${okinawa.value}人。${prefValues.length}都道府県のうち、値の大きい順で${rank}番目です。`;
 ---
 
-<section aria-label="沖縄の代表的な数値">
+<!-- 沖縄県と全国の色は、折れ線の図(chart.ts)と同じ色にする -->
+<section
+  aria-label="沖縄の代表的な数値"
+  style={`--gap-okinawa: ${OKINAWA_COLOR}; --gap-national: ${NATIONAL_COLOR};`}
+>
   <div class="grid gap-9">
     {
       gaps.map((g) => (
@@ -90,7 +95,7 @@ const stripSummary = `沖縄県は人口1,000人あたり${okinawa.value}人。$
           </p>
           <dl class="mt-3 grid gap-2">
             {g.rows.map((row) => (
-              <div class="gap-row" data-gap-row data-value={row.value}>
+              <div class="gap-row" data-gap-row data-row={row.row} data-column={g.column} data-value={row.value}>
                 <dt
                   class:list={["text-sm", row.who === "okinawa" ? "font-bold" : "font-semibold"]}
                   style={`color: var(${row.who === "okinawa" ? "--color-ink-accent" : "--color-sub"});`}

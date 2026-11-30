@@ -718,6 +718,8 @@ test.describe("トップの代表数値の棒", () => {
         rows: [...el.querySelectorAll<HTMLElement>("[data-gap-row]")].map(
           (row) => ({
             label: row.querySelector("dt")!.textContent!.trim(),
+            row: row.dataset.row!,
+            column: row.dataset.column!,
             value: row.dataset.value!,
             shown: row.querySelector(".gap-value")!.textContent!,
             width: row.querySelector(".gap-bar")!.getBoundingClientRect().width,
@@ -733,27 +735,28 @@ test.describe("トップの代表数値の棒", () => {
         .map((line) => line.split(","));
       const [okinawa, national] = group.rows;
       expect(group.rows).toHaveLength(2);
+      expect(okinawa.row).toBe("沖縄県");
       expect(okinawa.label).toBe("沖縄県");
-      expect(lines.find((cells) => cells[0] === "沖縄県")).toContain(
-        okinawa.value
-      );
-      expect(
-        lines.some(
-          (cells) => cells[0] !== "沖縄県" && cells.includes(national.value)
-        ),
-        `${id}: 全国の値 ${national.value} が CSV に無い`
-      ).toBe(true);
+      // 全国の行は、サイトのほかの場所と同じ「全国平均」の表記で出す
+      expect(national.row).not.toBe("沖縄県");
+      expect(national.label).toMatch(/^全国平均/);
+      expect(national.column).toBe(okinawa.column);
       for (const row of group.rows) {
+        // 値は、その行と列の CSV のセルそのもの(別の行や列の値に差し替わると落ちる)
+        const column = lines[0].indexOf(row.column);
+        expect(column, `${id}: 列 ${row.column} が無い`).toBeGreaterThan(0);
+        const cells = lines.find((line) => line[0] === row.row);
+        expect(cells?.[column], `${id}: ${row.row} / ${row.column}`).toBe(
+          row.value
+        );
         expect(row.shown).toContain(row.value);
         expect(row.width).toBeGreaterThan(0);
       }
+      const expected = Number(okinawa.value) / Number(national.value);
       expect(
-        Math.abs(
-          okinawa.width / national.width -
-            Number(okinawa.value) / Number(national.value)
-        ),
+        Math.abs(okinawa.width / national.width - expected) / expected,
         `${id}: 棒の比が値の比と違う`
-      ).toBeLessThan(0.01);
+      ).toBeLessThan(0.005);
     }
   });
 
@@ -771,6 +774,25 @@ test.describe("トップの代表数値の棒", () => {
     expect(await page.locator(".gap-bar").count()).toBeGreaterThan(0);
   });
 
+  test("印刷では動かさない(スクロールしていない所の棒が縮んだまま刷られない)", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ media: "print", reducedMotion: "no-preference" });
+    await page.goto("/");
+    const bars = await page
+      .locator(".gap-reveal, .gap-bar, .gap-dot-okinawa, .gap-dot-label")
+      .evaluateAll((els) =>
+        els.map((el) => getComputedStyle(el).animationName)
+      );
+    expect(bars.length).toBeGreaterThan(0);
+    expect(new Set(bars)).toEqual(new Set(["none"]));
+    // 棒は背景で描いているので、背景を刷らない既定の印刷でも残す
+    await expect(page.locator(".gap-bar").first()).toHaveCSS(
+      "print-color-adjust",
+      "exact"
+    );
+  });
+
   test("動きを許す設定では、棒がスクロールに合わせて伸びる", async ({
     page,
   }) => {
@@ -780,17 +802,133 @@ test.describe("トップの代表数値の棒", () => {
     expect(
       await page.evaluate(() => CSS.supports("animation-timeline: view()"))
     ).toBe(true);
+    // 圧縮が animation の短縮形に畳むと、宣言ごと無効になって none に戻る。
+    // 棒と点は、組(.gap-reveal)のタイムラインで進める
+    const animated = await page
+      .locator(".gap-reveal, .gap-bar, .gap-dot-okinawa, .gap-dot-label")
+      .evaluateAll((els) =>
+        els.map((el) => {
+          const style = getComputedStyle(el);
+          return `${el.classList[0]}: ${style.animationName} / ${style.animationTimeline}`;
+        })
+      );
+    expect(animated.length).toBeGreaterThan(0);
+    for (const line of animated) {
+      expect(line).toMatch(
+        /^(gap-reveal: gap-rise \/ view\(\)|gap-bar: gap-grow \/ --gap-group|gap-dot(-label)?: gap-drop \/ --gap-group)$/
+      );
+    }
     const bar = page.locator(".gap-bar").first();
-    await expect(bar).toHaveCSS("animation-name", "gap-grow");
-    // 圧縮が animation の短縮形に畳むと、宣言ごと無効になって none に戻る
-    expect(
-      await bar.evaluate((el) => getComputedStyle(el).animationTimeline)
-    ).toBe("view()");
     expect((await bar.boundingBox())!.width).toBe(0);
     await bar.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expect
       .poll(async () => (await bar.boundingBox())!.width)
       .toBeGreaterThan(100);
+  });
+
+  test("スクロールのどの位置で止めても、2 本の棒の比は値の比のまま", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    const result = await page.evaluate(async () => {
+      let compared = 0;
+      let settled = 0;
+      const wrong: string[] = [];
+      for (let y = 0; y < document.documentElement.scrollHeight; y += 40) {
+        scrollTo(0, y);
+        await new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r))
+        );
+        for (const group of document.querySelectorAll("[data-gap]")) {
+          const rows = [
+            ...group.querySelectorAll<HTMLElement>("[data-gap-row]"),
+          ];
+          const bars = rows.map((r) => r.querySelector(".gap-bar")!);
+          const [a, b] = bars.map((bar) => bar.getBoundingClientRect().width);
+          const expected =
+            Number(rows[0].dataset.value) / Number(rows[1].dataset.value);
+          if (a >= 20 && b >= 20) {
+            compared++;
+            if (Math.abs(a / b - expected) / expected > 0.03) {
+              wrong.push(`y=${y}: ${a.toFixed(1)} / ${b.toFixed(1)}`);
+            }
+          }
+          // 組が画面に入りきったら、棒は伸びきっている
+          const box = group.getBoundingClientRect();
+          if (box.top >= 0 && box.bottom <= innerHeight) {
+            settled++;
+            const final = parseFloat(getComputedStyle(bars[0]).width);
+            if (Math.abs(a - final) > 1) wrong.push(`y=${y}: 伸びきっていない`);
+          }
+        }
+      }
+      return { compared, settled, wrong };
+    });
+    expect(result.wrong).toEqual([]);
+    // 途中の状態(伸びている最中)も、入りきった状態も、実際に見ている
+    expect(result.compared).toBeGreaterThan(10);
+    expect(result.settled).toBeGreaterThan(0);
+  });
+
+  test("47 都道府県の点の列は、表と CSV に一致する", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const strip = await page.evaluate(() => {
+      const plot = document.querySelector(".gap-strip-plot")!;
+      const width = plot.getBoundingClientRect().width;
+      const left = plot.getBoundingClientRect().left;
+      const center = (el: Element) => {
+        const box = el.getBoundingClientRect();
+        return (box.left + box.width / 2 - left) / width;
+      };
+      const ticks = [...document.querySelectorAll(".gap-strip-axis span")];
+      return {
+        dots: [...plot.querySelectorAll(".gap-dot")].map(center),
+        okinawa: center(plot.querySelector(".gap-dot-okinawa")!),
+        max: Math.max(...ticks.map((t) => Number(t.textContent))),
+        label: plot.querySelector(".gap-dot-label")!.textContent!.trim(),
+        summary:
+          document.querySelector(".gap-strip")!.previousElementSibling!
+            .textContent!,
+        table: [...document.querySelectorAll("#gap-pref-table tbody tr")].map(
+          (tr) => [...tr.children].map((cell) => cell.textContent!.trim())
+        ),
+        column: document
+          .querySelector("#gap-pref-table thead th:nth-child(2)")!
+          .textContent!.trim(),
+      };
+    });
+    const lines = readFileSync(
+      "data/datasets/seikatsu-hogo-todofuken/data.csv",
+      "utf8"
+    )
+      .split("\n")
+      .map((line) => line.split(","));
+    const column = lines[0].findIndex((name) => strip.column.startsWith(name));
+    expect(column).toBeGreaterThan(0);
+    // 表の行は、CSV のその列のセルそのもの
+    expect(strip.table.length).toBeGreaterThan(40);
+    for (const [name, value] of strip.table) {
+      expect(lines.find((line) => line[0] === name)?.[column], name).toBe(
+        value
+      );
+    }
+    // 点は表の行と同じ数で、位置は値に比例する
+    const values = strip.table.map(([, value]) => Number(value));
+    const expected = values.map((v) => v / strip.max).sort((a, b) => a - b);
+    const shown = [...strip.dots].sort((a, b) => a - b);
+    expect(shown).toHaveLength(expected.length);
+    shown.forEach((x, i) =>
+      expect(Math.abs(x - expected[i])).toBeLessThan(0.005)
+    );
+    const okinawa = Number(strip.table.find(([name]) => name === "沖縄県")![1]);
+    expect(Math.abs(strip.okinawa - okinawa / strip.max)).toBeLessThan(0.005);
+    expect(strip.label).toBe(`沖縄県 ${okinawa}`);
+    // 順位の文は、表の値から数え直したものと一致する
+    const rank = values.filter((v) => v > okinawa).length + 1;
+    expect(strip.summary).toContain(`${values.length}都道府県のうち`);
+    expect(strip.summary).toContain(`値の大きい順で${rank}番目`);
   });
 
   for (const width of [320, 390]) {
@@ -818,6 +956,15 @@ test.describe("トップの代表数値の棒", () => {
         const box = label.getBoundingClientRect();
         if (box.left < strip.left || box.right > strip.right) {
           out.push(label.textContent!.trim());
+        }
+        // 目盛の数字が 1 文字ずつ折れていない(右端の目盛は使える幅が 0 になる)
+        const ticks = [...document.querySelectorAll(".gap-strip-axis span")];
+        const heights = ticks.map((t) => t.getBoundingClientRect().height);
+        if (
+          ticks.length < 2 ||
+          Math.max(...heights) > Math.min(...heights) + 1
+        ) {
+          out.push(`目盛の高さ: ${heights.join(" ")}`);
         }
         return out;
       });
