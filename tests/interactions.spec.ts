@@ -1129,6 +1129,58 @@ test.describe("図の文字", () => {
     expect(legends).toBeGreaterThanOrEqual(3);
   });
 
+  test("データセットのページとテーマページの図は、置き場所が 540px 以上ならカードの幅いっぱいに出す", async ({
+    page,
+  }) => {
+    let checked = 0;
+    for (const path of [
+      "/datasets/jido-fuyo-teate-keinen/",
+      "/datasets/shugaku-enjo-r4-todofuken/",
+      "/themes/education-poverty/",
+    ]) {
+      await page.goto(path);
+      // 700・768px(置き場所 626・694px)は幅 640・680 の図を置き場所の幅に合わせ、900px 以上
+      // (置き場所 800px 以上)は幅 950 の図を出す。幅 640 の図を引き伸ばして幅 950 の図を
+      // 出さない壊れ方も捕まえるため、どの版が出ているかと、その図の元の幅も見る
+      for (const width of [700, 768, 900, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const charts = await page.locator(".chart-switch").evaluateAll((els) =>
+          els.map((el) => {
+            const shown = [...el.children].filter(
+              (c) => (c as HTMLElement).offsetWidth > 0
+            );
+            const svg = shown[0]?.querySelector<SVGSVGElement>(
+              ":scope > svg, :scope > figure > svg"
+            );
+            return {
+              shown: shown.length,
+              version: shown[0]?.className,
+              box: el.getBoundingClientRect().width,
+              svg: svg?.getBoundingClientRect().width ?? 0,
+              drawn: svg?.viewBox.baseVal.width ?? 0,
+            };
+          })
+        );
+        for (const c of charts) {
+          expect(c.shown, `${path} の ${width}px で出ている図`).toBe(1);
+          expect(c.svg, `${path} の ${width}px の図の幅`).toBeCloseTo(c.box, 0);
+          if (c.box >= 800) {
+            expect(c.version, `${path} の ${width}px の版`).toBe("chart-full");
+            expect(c.drawn, `${path} の ${width}px の図の元の幅`).toBe(950);
+          } else {
+            expect(c.version, `${path} の ${width}px の版`).toBe("chart-wide");
+            expect(c.drawn, `${path} の ${width}px の図の元の幅`).toBeLessThan(
+              800
+            );
+          }
+        }
+        checked += charts.length;
+      }
+    }
+    // テーマページは図が 2 つ(2 + 1 + 1 図 × 5 幅)
+    expect(checked).toBeGreaterThanOrEqual(20);
+  });
+
   test("狭い画面で開いてから印刷しても、折れ線が描きかけにならない", async ({
     page,
   }) => {
