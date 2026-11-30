@@ -160,7 +160,11 @@ export function buildExplore(): {
         const cell = cells.get(name);
         if (cell !== undefined && cell !== "") {
           values[name] = Number(cell);
-          display[name] = Number(cell).toLocaleString("ja-JP");
+          // 小数は CSV の表記のまま出す(末尾の 0 を落とさない。データセットのページの表と同じ)。
+          // 整数だけ桁区切りを付ける
+          display[name] = cell.includes(".")
+            ? cell
+            : Number(cell).toLocaleString("ja-JP");
         }
       }
       const nums = Object.values(values);

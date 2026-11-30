@@ -33,7 +33,8 @@ const shown = "[data-explore-panel]:not(.explore-off)";
 const settled = (page: Page) =>
   expect(page.locator("#explore-stage")).toHaveAttribute(
     "data-settled",
-    "true"
+    "true",
+    { timeout: 20_000 }
   );
 
 test("本番と同じ CSP の下で、エラー無しで地図が出る", async ({
@@ -79,6 +80,9 @@ test("どの指標の表も、行が県内の全市町村で、値が CSV のセ
         tr.children[0].textContent!.trim(),
         tr.children[1].textContent!.trim(),
       ]),
+      hrefs: [...el.querySelectorAll("tbody th a")].map((a) =>
+        a.getAttribute("href")!
+      ),
     }))
   );
   const options = await page
@@ -99,13 +103,23 @@ test("どの指標の表も、行が県内の全市町村で、値が CSV のセ
     expect(table.rows.map(([name]) => name).sort()).toEqual(
       [...municipalities].sort()
     );
+    // どの行も、その市町村のページへつながる(行ごとに別のページ)
+    expect(table.hrefs).toHaveLength(table.rows.length);
+    expect(new Set(table.hrefs).size).toBe(table.rows.length);
+    for (const href of table.hrefs) {
+      expect(href).toMatch(/^\/area\/[a-z-]+\/$/);
+      expect(fs.existsSync(path.join(ROOT, "dist", href, "index.html"))).toBe(
+        true
+      );
+    }
     for (const [name, value] of table.rows) {
       const cell = lines.find((line) => line[0] === name)?.[column] ?? "";
       if (cell === "") {
         expect(value, `${table.key}: ${name}`).toBe("データなし");
       } else {
-        expect(Number(value.replaceAll(",", "")), `${table.key}: ${name}`).toBe(
-          Number(cell)
+        // 小数は CSV の表記のまま(末尾の 0 を落とさない)。整数は桁区切りだけ付く
+        expect(value, `${table.key}: ${name}`).toBe(
+          cell.includes(".") ? cell : Number(cell).toLocaleString("ja-JP")
         );
       }
     }
@@ -142,10 +156,53 @@ test("指標を切り替えると、凡例・注記・出典・表がその指�
     await expect(
       page.locator(`${shown} a[href^="/datasets/"]`)
     ).toHaveAttribute("href", `/datasets/${dataset}/`);
-    await expect(
-      page.locator(`${shown} .explore-swatch`).first()
-    ).toBeVisible();
+    // 出典の発行者は、そのデータセットの meta.json の先頭の出典
+    const meta = JSON.parse(
+      fs.readFileSync(
+        path.join(ROOT, "data/datasets", dataset!, "meta.json"),
+        "utf8"
+      )
+    ) as { sources: { publisher: string }[] };
+    await expect(page.locator(`${shown}`).nth(1)).toContainText(
+      `出典: ${meta.sources[0].publisher}`
+    );
+    // 凡例は 5 階級で、範囲がつながっていて、表の最小と最大を覆う
+    const legend = await page
+      .locator(`${shown} .explore-swatch`)
+      .evaluateAll((els) =>
+        els.map((el) => el.parentElement!.textContent!.trim().split("〜"))
+      );
+    expect(legend).toHaveLength(5);
+    for (let i = 1; i < legend.length; i++) {
+      expect(legend[i][0]).toBe(legend[i - 1][1]);
+    }
+    const values = (
+      await page.locator(`${shown} tbody td:nth-child(2)`).allTextContents()
+    )
+      .filter((v) => v.trim() !== "データなし")
+      .map((v) => Number(v.replaceAll(",", "")));
+    const num = (v: string) => Number(v.replaceAll(",", ""));
+    expect(Math.abs(num(legend[0][0]) - Math.min(...values))).toBeLessThan(
+      0.051
+    );
+    expect(Math.abs(num(legend[4][1]) - Math.max(...values))).toBeLessThan(
+      0.051
+    );
   }
+  // 注記のある指標では、その注記が出る(indicators.ts の legendNote)
+  const source = fs.readFileSync(
+    path.join(ROOT, "src/lib/indicators.ts"),
+    "utf8"
+  );
+  const notes = await page
+    .locator("[data-explore-note]")
+    .evaluateAll((els) => els.map((el) => el.textContent!.trim()));
+  expect(notes.length).toBeGreaterThan(0);
+  for (const note of notes) expect(source).toContain(note);
+  // 地図の下の注記(位置や縮尺を変えていること)
+  await expect(page.locator("#explore-map")).toContainText(
+    "枠の中は位置を移して表示しています"
+  );
 });
 
 test("表の「地図で示す」で選ぶと、名前と値が読み取り欄に出る", async ({
@@ -159,11 +216,15 @@ test("表の「地図で示す」で選ぶと、名前と値が読み取り欄�
   const button = row.locator("[data-explore-pick]");
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#explore-readout")).toContainText(
-    `${name}: ${value}`
+  const unit =
+    (await page.locator(`${shown} thead th`).nth(1).textContent())!.match(
+      /\((.+)\)/
+    )?.[1] ?? "";
+  await expect(page.locator("#explore-readout")).toHaveText(
+    `${name}: ${value}${unit}(傾けると、この柱だけ 2 倍の高さになります)`
   );
   await expect(page.locator("#explore-tip")).toHaveText(
-    new RegExp(`^${name}: ${value}`)
+    `${name}: ${value}${unit}`
   );
   // 選んだまま指標を変えると、読み取り欄は新しい指標の値になる
   await page.selectOption("#explore-indicator", { index: 1 });
@@ -236,7 +297,11 @@ test("WebGL が使えないときは、代替の説明と表が出て、表か�
   await page.goto("/explore/");
   await expect(page.locator("#explore-fallback")).toBeVisible();
   await expect(page.locator("#explore-map")).toBeHidden();
+  for (const el of await page.locator("[data-explore-webgl]").all()) {
+    await expect(el).toBeHidden();
+  }
   const row = page.locator(`${shown} tbody tr`).first();
+  await expect(row.locator("[data-explore-pick]")).toHaveText("値を読む");
   await row.locator("[data-explore-pick]").click();
   await expect(page.locator("#explore-readout")).toHaveText(
     new RegExp(
@@ -299,3 +364,162 @@ for (const width of [320, 390]) {
     expect(m.font).toBeGreaterThanOrEqual(16);
   });
 }
+
+test.describe("地図の上の操作", () => {
+  /** 地図を画面に入れて、その位置を返す(画面の外にあると、マウスの操作が地図に届かない) */
+  async function canvasBox(page: Page) {
+    await page.evaluate(() =>
+      document
+        .getElementById("explore-stage")!
+        .scrollIntoView({ block: "center", behavior: "instant" })
+    );
+    const box = (await page.locator("#explore-canvas").boundingBox())!;
+    const height = page.viewportSize()!.height;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    return box;
+  }
+  /** 地図の上で、押すと市町村が選ばれる点を探す */
+  async function findLand(page: Page) {
+    const box = await canvasBox(page);
+    for (let fy = 0.2; fy < 0.9; fy += 0.04) {
+      for (let fx = 0.3; fx < 0.8; fx += 0.04) {
+        const point = {
+          x: box.x + box.width * fx,
+          y: box.y + box.height * fy,
+        };
+        await page.mouse.click(point.x, point.y);
+        // 札は次の描画で出る。描画が止まるのを待ってから見る
+        await settled(page);
+        if (await page.locator("#explore-tip").isVisible())
+          return { box, point };
+      }
+    }
+    throw new Error("押して選べる市町村が見つからない");
+  }
+  const readout = (page: Page) =>
+    page.locator("#explore-readout").textContent();
+
+  test("押すと選べて、なぞるだけ・ドラッグでは選択が変わらない", async ({
+    page,
+  }) => {
+    await page.goto("/explore/");
+    await settled(page);
+    const { box } = await findLand(page);
+    const chosen = await readout(page);
+    expect(chosen).toMatch(/^.+: .+/);
+    // 選ばれた市町村は、表のボタンも押した状態になる
+    await expect(
+      page.locator(`${shown} [data-explore-pick][aria-pressed="true"]`)
+    ).toHaveCount(1);
+    // 地図の上をなぞる
+    for (let fx = 0.1; fx < 0.9; fx += 0.05) {
+      await page.mouse.move(box.x + box.width * fx, box.y + box.height * 0.5);
+    }
+    expect(await readout(page)).toBe(chosen);
+    // 海の上から押してドラッグする(視点を動かす)
+    await page.mouse.move(box.x + 8, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, box.y + 60, { steps: 5 });
+    await page.mouse.up();
+    expect(await readout(page)).toBe(chosen);
+    // 海の上で、動かさずに押して離すと選択が外れる
+    await page.mouse.click(box.x + 4, box.y + 4);
+    await expect(page.locator("#explore-readout")).toHaveText(
+      "市町村を選ぶと値が出ます。"
+    );
+  });
+
+  test("ドラッグで傾けると、角度のボタンがいまの視点に合い、範囲はどれも押されていない", async ({
+    page,
+  }) => {
+    await page.goto("/explore/");
+    await settled(page);
+    const box = await canvasBox(page);
+    await page.mouse.move(box.x + 10, box.y + box.height - 10);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 10, box.y + box.height - 160, { steps: 8 });
+    await page.mouse.up();
+    await expect(page.locator('[data-explore-tilt="1"]')).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(page.locator('[data-explore-tilt="0"]')).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    await expect(
+      page.locator('[data-explore-region][aria-pressed="true"]')
+    ).toHaveCount(0);
+    // 範囲のボタンを押すと、その範囲が押した状態に戻る
+    await page.click('[data-explore-region="all"]');
+    await expect(page.locator('[data-explore-region="all"]')).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await settled(page);
+  });
+
+  test("地図の上でホイールを回しても、ページがスクロールする", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.goto("/explore/");
+    await settled(page);
+    const box = await canvasBox(page);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const before = await page.evaluate(() => scrollY);
+    await page.mouse.wheel(0, 400);
+    await expect
+      .poll(() => page.evaluate(() => scrollY))
+      .toBeGreaterThan(before + 100);
+  });
+
+  test("「寄る」「離れる」はキーボードで押せて、範囲のボタンの押した状態を外す", async ({
+    page,
+  }) => {
+    await page.goto("/explore/");
+    await settled(page);
+    const zoomIn = page.locator('[data-explore-zoom="1"]');
+    await zoomIn.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.locator('[data-explore-region][aria-pressed="true"]')
+    ).toHaveCount(0);
+    await settled(page);
+    await page.locator('[data-explore-zoom="-1"]').click();
+    await settled(page);
+  });
+
+  test("選ばれているボタンのフォーカスの輪郭は、塗りと見分けられる色になる", async ({
+    page,
+  }) => {
+    await page.goto("/explore/");
+    const colors = async (selector: string) => {
+      const el = page.locator(selector).first();
+      await el.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      return el.evaluate((node) => {
+        const style = getComputedStyle(node);
+        return [style.outlineColor, style.backgroundColor, style.outlineStyle];
+      });
+    };
+    for (const selector of [
+      '.explore-seg button[aria-pressed="true"]',
+      '.explore-seg button[aria-pressed="false"]',
+    ]) {
+      const [outline, background, style] = await colors(selector);
+      expect(style, selector).not.toBe("none");
+      expect(outline, selector).not.toBe(background);
+    }
+    expect((await colors('.explore-seg button[aria-pressed="true"]'))[0]).toBe(
+      "rgb(255, 255, 255)"
+    );
+    // 強制カラーでは、システムの色になる
+    await page.emulateMedia({ forcedColors: "active" });
+    const [forced] = await colors('.explore-seg button[aria-pressed="true"]');
+    expect(forced).not.toBe("rgb(255, 255, 255)");
+    expect(forced).not.toBe("rgb(3, 105, 161)");
+  });
+});

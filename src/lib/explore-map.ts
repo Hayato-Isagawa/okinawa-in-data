@@ -32,9 +32,10 @@ type View = {
 };
 type Region = "all" | "south" | "sakishima";
 
-/** 傾けたときの最大値の柱の高さと、選んだ市町村の柱の高さ(どちらも 0 基点で値に比例) */
-export const RELIEF = 7;
-export const LIFT = 14;
+/** 傾けたときの、最大値の柱の高さ(0 基点で値に比例) */
+const RELIEF = 7;
+/** 選んだ市町村の柱は、傾けている間だけこの倍率で伸ばす */
+export const EMPHASIS = 2;
 const FLAT = 0.4;
 const NO_DATA = "#e8eef1";
 const RAD = Math.PI / 180;
@@ -92,6 +93,9 @@ export function createMap({
   controls.maxPolarAngle = Math.PI * 0.46;
   controls.minDistance = 40;
   controls.maxDistance = 2400;
+  // ホイールとピンチでは寄せない: 地図の上でホイールを回すとページのスクロールが止まる。
+  // 寄る・離れるはボタンでする(キーボードでも押せる)
+  controls.enableZoom = false;
   scene.add(new AmbientLight(0xffffff, 1.5));
   const sun = new DirectionalLight(0xffffff, 2.2);
   sun.position.set(-200, 400, 300);
@@ -281,6 +285,8 @@ export function createMap({
 
   let queued = false;
   function invalidate() {
+    // 押した直後に「止まっている」と読まれないよう、描く予定が入った時点で目印を下ろす
+    stage.dataset.settled = "false";
     if (queued) return;
     queued = true;
     requestAnimationFrame(frame);
@@ -316,13 +322,14 @@ export function createMap({
       const v = indicator.values[name];
       const chosen = name === selected;
       if (chosen) picked = mesh;
-      const height =
+      // ごく小さい値と 0 は、地図に形を残すため同じ薄さ(FLAT)で描く。
+      // 選んだ柱は、傾きに応じて EMPHASIS 倍まで伸ばす(真上では高さが見えないので伸ばさない)
+      const base =
         v === undefined
           ? FLAT
-          : Math.max(
-              FLAT,
-              (v / indicator.max) * (chosen ? LIFT : RELIEF * tilt)
-            );
+          : Math.max(FLAT, (v / indicator.max) * RELIEF * tilt);
+      const height =
+        chosen && v !== undefined ? base * (1 + (EMPHASIS - 1) * tilt) : base;
       const material = materialOf(mesh);
       mesh.userData.color.set(indicator.colors[name] ?? NO_DATA);
       material.emissive.set(chosen ? 0xb45309 : 0x000000);
@@ -361,10 +368,15 @@ export function createMap({
     moved = false;
     goal = jump || reduced.matches ? null : v;
     if (!goal) show(v);
+    press(true);
+    invalidate();
+  }
+  /** ボタンの押した状態を、いまの視点に合わせる。手で動かした後は、範囲はどれも押されていない */
+  function press(preset: boolean) {
     for (const b of all<HTMLButtonElement>("[data-explore-region]")) {
       b.setAttribute(
         "aria-pressed",
-        String(b.dataset.exploreRegion === region)
+        String(preset && b.dataset.exploreRegion === region)
       );
     }
     for (const b of all<HTMLButtonElement>("[data-explore-tilt]")) {
@@ -373,7 +385,6 @@ export function createMap({
         String((b.dataset.exploreTilt === "1") === tilted)
       );
     }
-    invalidate();
   }
 
   controls.addEventListener("start", () => {
@@ -381,6 +392,19 @@ export function createMap({
     moved = true;
   });
   controls.addEventListener("change", invalidate);
+  // ドラッグで視点を変えた後は、角度と向きをいまの視点から読み直す
+  // (読み直さないと、ボタンの表示が食い違い、「回す」がドラッグ前の向きから回る)
+  controls.addEventListener("end", () => {
+    const v = current();
+    azimuth = v.azimuth;
+    tilted = v.elevation < 80 * RAD;
+    press(false);
+  });
+  // 描画の文脈が失われて戻ったら、描き直す(動いていない間は描かないので、空の絵が残る)
+  canvas.addEventListener("webglcontextlost", (event) =>
+    event.preventDefault()
+  );
+  canvas.addEventListener("webglcontextrestored", invalidate);
 
   new ResizeObserver(() => {
     const { clientWidth: w, clientHeight: h } = stage;
@@ -402,14 +426,23 @@ export function createMap({
     raycaster.setFromCamera(pointer, camera);
     // 境界線(柱の子)には当てない
     const hit = raycaster.intersectObjects(meshes, false)[0]?.object;
-    // 何も無い所をなぞっても選択は残す(押したときだけ外す)
-    if (hit) choose(hit.userData.name);
-    else if (event.type === "pointerdown") choose(null);
+    choose(hit ? hit.userData.name : null);
   }
-  canvas.addEventListener("pointermove", (event) => {
-    if (event.pointerType === "mouse" && event.buttons === 0) pick(event);
+  // 選ぶのは、動かさずに押して離したときだけ。なぞるだけ・ドラッグでは選択を変えない
+  // (表で選んだ市町村が、マウスを運ぶ途中や指で回す操作で変わらないように)
+  let down: { x: number; y: number } | null = null;
+  canvas.addEventListener("pointerdown", (event) => {
+    down = { x: event.clientX, y: event.clientY };
   });
-  canvas.addEventListener("pointerdown", pick);
+  canvas.addEventListener("pointerup", (event) => {
+    if (
+      down &&
+      Math.hypot(event.clientX - down.x, event.clientY - down.y) < 6
+    ) {
+      pick(event);
+    }
+    down = null;
+  });
 
   for (const button of all<HTMLButtonElement>("[data-explore-region]")) {
     button.addEventListener("click", () => {
@@ -429,6 +462,23 @@ export function createMap({
       tilted = true;
       azimuth += Number(button.dataset.exploreRotate) * 22.5 * RAD;
       go();
+    });
+  }
+  for (const button of all<HTMLButtonElement>("[data-explore-zoom]")) {
+    button.addEventListener("click", () => {
+      const v = goal ?? current();
+      v.distance = Math.min(
+        controls.maxDistance,
+        Math.max(
+          controls.minDistance,
+          v.distance * (button.dataset.exploreZoom === "1" ? 0.7 : 1 / 0.7)
+        )
+      );
+      moved = true;
+      goal = reduced.matches ? null : v;
+      if (!goal) show(v);
+      press(false);
+      invalidate();
     });
   }
   return { update: invalidate };

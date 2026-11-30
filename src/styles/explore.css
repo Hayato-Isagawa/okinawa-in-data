@@ -29,6 +29,11 @@
   outline: 2px solid var(--color-accent);
   outline-offset: -3px;
 }
+/* 選ばれているボタンは塗りが濃いので、輪郭を白にする(アクセント色のままだと塗りとの比が 3:1 に届かない) */
+.explore-seg button[aria-pressed="true"]:focus-visible,
+.explore-pick[aria-pressed="true"]:focus-visible {
+  outline-color: #ffffff;
+}
 .explore-select {
   min-width: 0;
   max-width: 100%;
@@ -102,5 +107,10 @@
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
+  }
+  /* forced-color-adjust: none を付けた要素は、輪郭が自動ではシステムの色にならない */
+  .explore-seg button[aria-pressed="true"]:focus-visible,
+  .explore-pick[aria-pressed="true"]:focus-visible {
+    outline-color: CanvasText;
   }
 }

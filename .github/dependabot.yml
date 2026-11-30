@@ -37,6 +37,8 @@ updates:
       # テストは描いた絵そのものを見ないので、壊れる更新を CI が止められず、自動マージに乗ると
       # 人が見ないまま main に入る。patch だけ受け、minor 以上は手で上げてページを目で確かめる
       # (ADR 0009)。型定義は本体と版をそろえる。
+      # この ignore が効くのは定期の更新(version update)だけ。セキュリティ更新には効かないので、
+      # three に脆弱性が出たときは minor の更新の PR が出て、major でなければ自動マージに乗る。
       - dependency-name: "three"
         update-types:
           ["version-update:semver-minor", "version-update:semver-major"]
