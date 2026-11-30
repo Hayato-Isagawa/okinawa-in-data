@@ -834,12 +834,18 @@ test.describe("トップの代表数値の棒", () => {
     const result = await page.evaluate(async () => {
       let compared = 0;
       let settled = 0;
+      let early = 0;
       const wrong: string[] = [];
       for (let y = 0; y < document.documentElement.scrollHeight; y += 40) {
-        scrollTo(0, y);
+        // ページは滑らかにスクロールするので、即時で動かす(そうしないと、着く前の位置で測る)
+        scrollTo({ top: y, behavior: "instant" });
         await new Promise((r) =>
           requestAnimationFrame(() => requestAnimationFrame(r))
         );
+        const max = document.documentElement.scrollHeight - innerHeight;
+        if (Math.abs(scrollY - Math.min(y, max)) > 1) {
+          wrong.push(`y=${y}: スクロール位置が ${scrollY}`);
+        }
         for (const group of document.querySelectorAll("[data-gap]")) {
           const rows = [
             ...group.querySelectorAll<HTMLElement>("[data-gap-row]"),
@@ -854,22 +860,64 @@ test.describe("トップの代表数値の棒", () => {
               wrong.push(`y=${y}: ${a.toFixed(1)} / ${b.toFixed(1)}`);
             }
           }
-          // 組が画面に入りきったら、棒は伸びきっている
           const box = group.getBoundingClientRect();
-          if (box.top >= 0 && box.bottom <= innerHeight) {
+          const final = parseFloat(getComputedStyle(bars[0]).width);
+          // 組が画面の中央より上に来たら、棒は伸びきっている
+          if (box.top >= 0 && (box.top + box.bottom) / 2 <= innerHeight / 2) {
             settled++;
-            const final = parseFloat(getComputedStyle(bars[0]).width);
             if (Math.abs(a - final) > 1) wrong.push(`y=${y}: 伸びきっていない`);
+          }
+          // 組が画面の下端に入りきった直後は、まだほとんど伸びていない
+          // (入りきる前に伸ばすと、目に入る前に動きが済む)
+          const gap = innerHeight - box.bottom;
+          if (gap >= 0 && gap <= 40) {
+            early++;
+            if (a > final * 0.3)
+              wrong.push(`y=${y}: 下端でもう ${a.toFixed(0)} / ${final}`);
           }
         }
       }
-      return { compared, settled, wrong };
+      return { compared, settled, early, wrong };
     });
     expect(result.wrong).toEqual([]);
     // 途中の状態(伸びている最中)も、入りきった状態も、実際に見ている
     expect(result.compared).toBeGreaterThan(10);
     expect(result.settled).toBeGreaterThan(0);
+    expect(result.early).toBeGreaterThan(0);
   });
+
+  for (const height of [720, 2000, 4000]) {
+    test(`ページの末尾までスクロールすれば、棒と点は最終状態になる(高さ ${height}px)`, async ({
+      page,
+    }) => {
+      // 縦に長い画面では、末尾の組が画面の中央まで上がらない
+      await page.setViewportSize({ width: 1280, height });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto("/");
+      const end = await page.evaluate(async () => {
+        scrollTo({
+          top: document.documentElement.scrollHeight,
+          behavior: "instant",
+        });
+        await new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r))
+        );
+        return {
+          short: [...document.querySelectorAll(".gap-bar")].filter(
+            (bar) =>
+              bar.getBoundingClientRect().width <
+              parseFloat(getComputedStyle(bar).width) - 1
+          ).length,
+          bars: document.querySelectorAll(".gap-bar").length,
+          dot: getComputedStyle(document.querySelector(".gap-dot-okinawa")!)
+            .opacity,
+        };
+      });
+      expect(end.bars).toBeGreaterThan(0);
+      expect(end.short).toBe(0);
+      expect(end.dot).toBe("1");
+    });
+  }
 
   test("47 都道府県の点の列は、表と CSV に一致する", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
