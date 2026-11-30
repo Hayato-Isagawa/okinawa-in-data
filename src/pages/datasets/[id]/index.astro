@@ -15,6 +15,7 @@ import {
   formatDatasetUpdatedAt,
 } from "../../../lib/datasets";
 import {
+  FULL_CHART_WIDTH,
   NARROW_CHART_WIDTH,
   renderLineChartSvg,
   renderBarRankingSvg,
@@ -121,6 +122,7 @@ const chartSvg =
     ? responsiveChartHtml(
         renderLineChartSvg(lineParams),
         renderLineChartSvg({ ...lineParams, width: NARROW_CHART_WIDTH }),
+        renderLineChartSvg({ ...lineParams, width: FULL_CHART_WIDTH }),
       )
     : null;
 
@@ -184,6 +186,7 @@ if (meta.map) {
     rankingSvg = responsiveChartHtml(
       renderBarRankingSvg(rankingParams),
       renderBarRankingSvg({ ...rankingParams, width: NARROW_CHART_WIDTH }),
+      renderBarRankingSvg({ ...rankingParams, width: FULL_CHART_WIDTH }),
     );
     // 表示されるのは値の降順で上位10本。順位の表記は競技方式(同値は同順位)で、
     // グラフの棒ラベル・FV の読み取り行と揃える
@@ -276,12 +279,12 @@ const temporalText =
     )
   }
 
-  <p class="mt-4 max-w-2xl">{meta.description}</p>
+  <p class="mt-4">{meta.description}</p>
 
   {
     lead && (
       <p
-        class="mt-4 max-w-2xl border-l-4 py-1 pl-4 text-lg"
+        class="mt-4 border-l-4 py-1 pl-4 text-lg"
         style="border-color: var(--color-accent);"
       >
         {lead}
@@ -293,7 +296,7 @@ const temporalText =
     meta.readingGuide && (
       <aside
         aria-label="この数字の読み方"
-        class="mt-4 max-w-2xl rounded-lg border p-4"
+        class="mt-4 rounded-lg border p-4"
         style="border-color: var(--color-line); background: var(--color-accent-soft);"
       >
         <p class="font-semibold">この数字の読み方</p>

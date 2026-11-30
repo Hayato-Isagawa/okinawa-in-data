@@ -409,6 +409,25 @@ tr[data-row-role="total"] > * {
     display: block;
   }
 }
+/* 幅 950 の図を持つ図(データセットのページとテーマページ)は、置き場所が 800px 以上ならその図を縮めて出す。
+   540〜799px では幅 640・680 の図を置き場所の幅に合わせる(置き場所の方が広ければ広げ、狭ければ縮める) */
+.chart-full {
+  display: none;
+}
+@container (width >= 800px) {
+  .has-full .chart-wide {
+    display: none;
+  }
+  .has-full .chart-full {
+    display: block;
+  }
+}
+@container (540px <= width < 800px) {
+  .has-full .chart-wide > svg,
+  .has-full .chart-wide > figure > svg {
+    width: 100%;
+  }
+}
 /* 凡例は HTML なので図と一緒に縮まない。Plot の既定(10px、詳細度 0 の :where)を図の文字にそろえる */
 .chart-switch [class*="-swatches"] {
   font-size: 13px;
