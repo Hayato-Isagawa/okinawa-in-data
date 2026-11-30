@@ -163,11 +163,23 @@ export function renderLineChartSvg(params: {
 
   const plotWidth = width ?? 640;
   const narrow = plotWidth < 480;
+  const xDomain = [...new Set(rows.map((r) => r[xIdx]))];
+  // 縦軸の目盛りの数字が左端で切れないよう、Plot が実際に書く目盛りの文字(小数の桁や
+  // 3 桁ごとのカンマも Plot の書式のまま)の幅から左の余白を決める。目盛りの線(6)と
+  // 間(3)に、字の幅の見積もりの誤差の分(4)を足す。狭くて済む図は 56 のまま
+  const marginLeft = Math.max(
+    56,
+    Math.ceil(
+      Math.max(
+        0,
+        ...yTickLabels(points, xDomain, plotWidth).map(estimateNumberWidth)
+      )
+    ) + 13
+  );
   // 和暦ラベルは 1 つ 5〜7 文字あり、10 個を超えると横書きでは隣と重なる。
   // 重なる図(狭い幅では帯の幅に収まらない図も)だけ縦書きにし、その分の下余白と
   // 軸ラベル位置を確保する(幅 640 で 5 ラベル程度の図は横書きで読めるため従来のまま)
-  const xDomain = [...new Set(rows.map((r) => r[xIdx]))];
-  const bandWidth = (plotWidth - 56 - 20) / xDomain.length;
+  const bandWidth = (plotWidth - marginLeft - 20) / xDomain.length;
   const widestLabel = Math.max(...xDomain.map(estimateLabelWidth));
   const rotateTicks = xDomain.length >= 10 || widestLabel + 6 > bandWidth;
   const tickSpace = rotateTicks ? Math.ceil(widestLabel) + 16 : 0;
@@ -189,7 +201,7 @@ export function renderLineChartSvg(params: {
     width: plotWidth,
     // 余白でプロット領域が潰れないよう、図全体を余白の増分(上 10 + 下)だけ縦に伸ばす
     height: (narrow ? 300 : 370) + (rotateTicks ? tickSpace : 14),
-    marginLeft: 56,
+    marginLeft,
     // y 軸の単位ラベル(「↑ 人」など)は Plot 既定の marginTop 20 では最上位の目盛りと重なる
     marginTop: 30,
     marginBottom,
@@ -251,6 +263,39 @@ function estimateLabelWidth(label: string): number {
   return (
     [...label].reduce((w, ch) => w + (ch.charCodeAt(0) < 128 ? 0.62 : 1), 0) *
     13
+  );
+}
+
+/**
+ * 折れ線の縦軸の目盛りの文字を、本番と同じ y の指定で一度描いて読む。目盛りの値と書式は
+ * domain と目盛りの数(Y_TICKS)で決まり、図の高さや余白には左右されない
+ */
+function yTickLabels(
+  points: Array<{ x: string; y: number }>,
+  xDomain: string[],
+  width: number
+): string[] {
+  const { document } = parseHTML("<!doctype html><html><body></body></html>");
+  const probe = Plot.plot({
+    document,
+    width,
+    marginLeft: 56,
+    x: { type: "band", domain: xDomain },
+    y: { grid: true, nice: Y_TICKS, ticks: Y_TICKS },
+    marks: [Plot.dot(points, { x: "x", y: "y" })],
+  });
+  return [
+    ...probe.querySelectorAll('[aria-label="y-axis tick label"] text'),
+  ].map((t) => t.textContent ?? "");
+}
+
+/** 目盛りの数字の幅の見積もり(13px。数字と符号は約 0.62 文字分、カンマと小数点は約 0.3 文字分) */
+function estimateNumberWidth(label: string): number {
+  return (
+    [...label].reduce(
+      (w, ch) => w + (ch === "," || ch === "." ? 0.3 : 0.62),
+      0
+    ) * 13
   );
 }
 
