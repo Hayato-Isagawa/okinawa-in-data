@@ -803,7 +803,7 @@ test.describe("トップの代表数値の棒", () => {
       await page.evaluate(() => CSS.supports("animation-timeline: view()"))
     ).toBe(true);
     // 圧縮が animation の短縮形に畳むと、宣言ごと無効になって none に戻る。
-    // 棒と点は、組(.gap-reveal)のタイムラインで進める
+    // 棒は組(.gap-reveal)の、沖縄県の点と札は点の列(.gap-strip)のタイムラインで進める
     const animated = await page
       .locator(".gap-reveal, .gap-bar, .gap-dot-okinawa, .gap-dot-label")
       .evaluateAll((els) =>
@@ -815,7 +815,7 @@ test.describe("トップの代表数値の棒", () => {
     expect(animated.length).toBeGreaterThan(0);
     for (const line of animated) {
       expect(line).toMatch(
-        /^(gap-reveal: gap-rise \/ view\(\)|gap-bar: gap-grow \/ --gap-group|gap-dot(-label)?: gap-drop \/ --gap-group)$/
+        /^(gap-reveal: gap-rise \/ view\(\)|gap-bar: gap-grow \/ --gap-group|gap-dot(-label)?: gap-drop \/ --gap-strip)$/
       );
     }
     const bar = page.locator(".gap-bar").first();
@@ -835,6 +835,9 @@ test.describe("トップの代表数値の棒", () => {
       let compared = 0;
       let settled = 0;
       let early = 0;
+      let midway = 0;
+      let dotSettled = 0;
+      let dotEarly = 0;
       const wrong: string[] = [];
       for (let y = 0; y < document.documentElement.scrollHeight; y += 40) {
         // ページは滑らかにスクロールするので、即時で動かす(そうしないと、着く前の位置で測る)
@@ -867,6 +870,16 @@ test.describe("トップの代表数値の棒", () => {
             settled++;
             if (Math.abs(a - final) > 1) wrong.push(`y=${y}: 伸びきっていない`);
           }
+          // 中央に着く手前(組の中心が画面の上から 62% より下)では、まだ伸びている最中
+          if (
+            box.bottom <= innerHeight &&
+            (box.top + box.bottom) / 2 >= innerHeight * 0.62
+          ) {
+            midway++;
+            if (a > final * 0.85) {
+              wrong.push(`y=${y}: 中央の手前でもう ${a.toFixed(0)} / ${final}`);
+            }
+          }
           // 組が画面の下端に入りきった直後は、まだほとんど伸びていない
           // (入りきる前に伸ばすと、目に入る前に動きが済む)
           const gap = innerHeight - box.bottom;
@@ -876,17 +889,72 @@ test.describe("トップの代表数値の棒", () => {
               wrong.push(`y=${y}: 下端でもう ${a.toFixed(0)} / ${final}`);
           }
         }
+        // 沖縄県の点と札も同じ: 点の列が入りきった直後は薄く、中央より上では濃い
+        const strip = document
+          .querySelector(".gap-strip")!
+          .getBoundingClientRect();
+        const marks = [".gap-dot-okinawa", ".gap-dot-label"].map((sel) =>
+          Number(getComputedStyle(document.querySelector(sel)!).opacity)
+        );
+        if (
+          strip.top >= 0 &&
+          (strip.top + strip.bottom) / 2 <= innerHeight / 2
+        ) {
+          dotSettled++;
+          if (Math.min(...marks) < 1) wrong.push(`y=${y}: 点が ${marks}`);
+        }
+        const below = innerHeight - strip.bottom;
+        if (below >= 0 && below <= 40) {
+          dotEarly++;
+          if (Math.max(...marks) > 0.3)
+            wrong.push(`y=${y}: 下端で点が ${marks}`);
+        }
       }
-      return { compared, settled, early, wrong };
+      return { compared, settled, early, midway, dotSettled, dotEarly, wrong };
     });
     expect(result.wrong).toEqual([]);
-    // 途中の状態(伸びている最中)も、入りきった状態も、実際に見ている
+    // 伸びている最中・下端・中央の手前・中央より上の、どの状態も実際に見ている
     expect(result.compared).toBeGreaterThan(10);
     expect(result.settled).toBeGreaterThan(0);
     expect(result.early).toBeGreaterThan(0);
+    expect(result.midway).toBeGreaterThan(0);
+    expect(result.dotSettled).toBeGreaterThan(0);
+    expect(result.dotEarly).toBeGreaterThan(0);
   });
 
-  for (const height of [720, 2000, 4000]) {
+  test("「点の値を表で見る」を開いても、沖縄県の点と札は薄くならない", async ({
+    page,
+  }) => {
+    // カードの位置で進めると、表を開いてカードが伸びたときに進み具合が巻き戻る
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    const opacity = () =>
+      page.evaluate(() =>
+        [".gap-dot-okinawa", ".gap-dot-label"].map(
+          (sel) => getComputedStyle(document.querySelector(sel)!).opacity
+        )
+      );
+    await page.evaluate(() => {
+      const box = document.querySelector(".gap-strip")!.getBoundingClientRect();
+      scrollTo({
+        top: scrollY + box.top + box.height / 2 - innerHeight / 2,
+        behavior: "instant",
+      });
+    });
+    await expect.poll(opacity).toEqual(["1", "1"]);
+    const details = page.locator(".gap-strip ~ details");
+    await details.locator("summary").click();
+    await expect(details).toHaveAttribute("open", "");
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r))
+        )
+    );
+    expect(await opacity()).toEqual(["1", "1"]);
+  });
+
+  for (const height of [720, 2000, 3200, 4000]) {
     test(`ページの末尾までスクロールすれば、棒と点は最終状態になる(高さ ${height}px)`, async ({
       page,
     }) => {
@@ -909,13 +977,14 @@ test.describe("トップの代表数値の棒", () => {
               parseFloat(getComputedStyle(bar).width) - 1
           ).length,
           bars: document.querySelectorAll(".gap-bar").length,
-          dot: getComputedStyle(document.querySelector(".gap-dot-okinawa")!)
-            .opacity,
+          marks: [".gap-dot-okinawa", ".gap-dot-label"].map(
+            (sel) => getComputedStyle(document.querySelector(sel)!).opacity
+          ),
         };
       });
       expect(end.bars).toBeGreaterThan(0);
       expect(end.short).toBe(0);
-      expect(end.dot).toBe("1");
+      expect(end.marks).toEqual(["1", "1"]);
     });
   }
 

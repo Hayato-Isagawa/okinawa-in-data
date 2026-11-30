@@ -549,10 +549,12 @@ tr[data-row-role="total"] > * {
    それ以外では最初から最終状態で見える。
    animation の短縮形にまとめない: ビルド時の圧縮が animation-timeline まで 1 つの宣言に畳み、
    Chrome が宣言ごと無効にする。
-   棒と点は、自分の位置ではなく組(.gap-reveal)の位置で進める: 棒ごとに view() で進めると、下の棒が
+   棒は、自分の位置ではなく組(.gap-reveal)の位置で進める: 棒ごとに view() で進めると、下の棒が
    いつも遅れ、スクロールを止めた位置によって 2 本の長さの比が値の比と違って見える。
-   棒と点は、組が画面に入りきってから動き始め、組が画面の中央に来たところで最終状態になる
-   (入りきる前に伸ばすと、画面の下端で終わってしまい、目に入る前に動きが済む)。
+   沖縄県の点と札は、点の列(.gap-strip)の位置で進める: カードの位置で進めると、「点の値を表で見る」を
+   開いてカードが伸びたときに進み具合が巻き戻り、点が薄くなる。
+   棒は組が、点は点の列が、画面に入りきってから動き始め、画面の中央に来たところで最終状態になる
+   (入りきる前に動かすと、画面の下端で終わってしまい、目に入る前に動きが済む)。
    この範囲は下の max-height の中で指定している */
 @media screen and (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
@@ -571,23 +573,26 @@ tr[data-row-role="total"] > * {
       animation-timeline: --gap-group;
       animation-range: entry 10% entry 100%;
     }
+    .gap-strip {
+      view-timeline-name: --gap-strip;
+    }
     .gap-dot-okinawa,
     .gap-dot-label {
       animation-name: gap-drop;
       animation-timing-function: linear;
       animation-fill-mode: both;
-      animation-timeline: --gap-group;
-      animation-range: entry 40% entry 100%;
+      animation-timeline: --gap-strip;
+      animation-range: entry 0% entry 100%;
     }
     /* 縦に非常に長い画面では、ページの末尾までスクロールしても組が画面の中央まで上がらず、
-       棒が伸びきらないまま残る。そこでは、組が入りきった時点で終わる上の範囲のままにする */
+       棒が伸びきらないまま残る。そこでは、入りきった時点で終わる上の範囲のままにする */
     @media (max-height: 125rem) {
       .gap-bar {
         animation-range: entry 100% cover 50%;
       }
       .gap-dot-okinawa,
       .gap-dot-label {
-        animation-range: cover 30% cover 50%;
+        animation-range: entry 100% cover 50%;
       }
     }
   }
