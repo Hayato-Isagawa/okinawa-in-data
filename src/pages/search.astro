@@ -8,15 +8,15 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   searchable={false}
 >
   <h1 class="text-3xl font-bold">検索</h1>
-  <p class="mt-4 max-w-2xl">
+  <p class="mt-4">
     データセット・市町村・解説のページをキーワードで検索できます。表・グラフ・数値カードの中身(数値や市町村名)は検索の対象外です。
   </p>
   <div id="search" class="mt-6 max-w-3xl"></div>
-  <p id="search-unavailable" class="mt-6 max-w-2xl" hidden>
+  <p id="search-unavailable" class="mt-6" hidden>
     検索を読み込めませんでした。<a href="/datasets/" class="link-underline" style="color: var(--color-accent);">データセット一覧</a>や<a href="/area/" class="link-underline" style="color: var(--color-accent);">市町村から探す</a>からもたどれます。
   </p>
   <noscript>
-    <p class="mt-6 max-w-2xl">
+    <p class="mt-6">
       検索には JavaScript が必要です。<a href="/datasets/" class="link-underline" style="color: var(--color-accent);">データセット一覧</a>や<a href="/area/" class="link-underline" style="color: var(--color-accent);">市町村から探す</a>からもたどれます。
     </p>
   </noscript>
