@@ -760,6 +760,8 @@ test.describe("ヘッダーの現在地", () => {
 test("トップは、768〜1119px では地図を広げずにはみ出さず、1120px から広げる", async ({
   page,
 }) => {
+  // ページを 147 回開く。単独では約 5 秒だが、同じテストを 8 本同時に走らせると既定の 30 秒を超えたので長く取る
+  test.setTimeout(90_000);
   // 768〜1920px は 8px 刻みで開き、上限と下限の両方を持つ規則も、幅が 8px 以上あれば捕まえる
   const widths = [
     ...Array.from({ length: 145 }, (_, i) => 768 + i * 8),
@@ -781,12 +783,15 @@ test("トップは、768〜1119px では地図を広げずにはみ出さず、1
       const contentRight = mr.right - parseFloat(s.paddingRight);
       const r = card.getBoundingClientRect();
       const w = wrap.getBoundingClientRect();
-      // カードの中の要素と文字が、カードの左右の外へ出ていないか(大きさ 0 のものは除く)。
+      // カードの中の要素と文字が、カードの上下左右の外へ出ていないか(大きさ 0 のものは除く)。
       // 文字は要素の箱からはみ出しても箱の大きさに出ないので、文字ノードごとに測る
       const beyond = (e: DOMRect) =>
         e.width > 0 &&
         e.height > 0 &&
-        (e.left < r.left - 0.5 || e.right > r.right + 0.5);
+        (e.left < r.left - 0.5 ||
+          e.right > r.right + 0.5 ||
+          e.top < r.top - 0.5 ||
+          e.bottom > r.bottom + 0.5);
       const outside = [...card.querySelectorAll("*")]
         .filter((el) => beyond(el.getBoundingClientRect()))
         .map((el) => el.id || el.tagName);
@@ -815,7 +820,7 @@ test("トップは、768〜1119px では地図を広げずにはみ出さず、1
     expect(m.overflow, `${width}px`).toBeLessThanOrEqual(0);
     expect(m.left, `${width}px の左端`).toBeGreaterThanOrEqual(0);
     expect(m.right, `${width}px の右端`).toBeGreaterThanOrEqual(0);
-    // カードの内側から左へ突き出す図も scrollWidth には出ないので、中身(要素と文字)がカードの左右に収まることを見る
+    // カードの内側から左へ突き出す図も scrollWidth には出ないので、中身(要素と文字)がカードに収まることを見る(上下へ出てヒーローなどに重なるのも捕まえる)
     expect(m.outsideCard, `${width}px でカードの外へ出た要素`).toEqual([]);
     // 地図を本文より左右 48px ずつ広げるのは 1120px(70rem)から
     const spread = width >= 1120 ? 48 : 0;
