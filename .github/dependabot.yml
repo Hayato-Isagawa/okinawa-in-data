@@ -33,6 +33,16 @@ updates:
       # (姉妹リポ edu-evidence / edu-watch / edu-law と同じ方針)。
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # three は 0.x 系で、minor の更新が破壊的変更を含みうる。立体地図のページ(/explore/)の
+      # テストは描いた絵そのものを見ないので、壊れる更新を CI が止められず、自動マージに乗ると
+      # 人が見ないまま main に入る。patch だけ受け、minor 以上は手で上げてページを目で確かめる
+      # (ADR 0009)。型定義は本体と版をそろえる。
+      - dependency-name: "three"
+        update-types:
+          ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "@types/three"
+        update-types:
+          ["version-update:semver-minor", "version-update:semver-major"]
     groups:
       astro-ecosystem:
         patterns:

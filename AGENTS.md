@@ -8,7 +8,9 @@
 
 - Astro 7 (SSG) + React 19 + Tailwind CSS 4 + TypeScript / npm / Node 26 (mise)
 - ホスティング: Cloudflare Workers static assets(wrangler.jsonc。Pages ではない)
-- 可視化: Observable Plot を**ビルド時に静的 SVG 生成**(クライアント JS を増やさない)。チャートには必ず等価なデータテーブルを併設する
+- 可視化: Observable Plot を**ビルド時に静的 SVG 生成**(クライアント JS を増やさない)。チャートには必ず等価なデータテーブルを併設する。
+  例外は立体地図のページ(`/explore/`)だけで、three.js をクライアントで動かす(ADR 0009)。**three の minor 以上の更新は
+  Dependabot が出さない**(`dependabot.yml` の ignore)。上げるときは手で上げ、ページを目で確かめる
 
 **Node の版を上げるときは、Cloudflare 側のビルド変数 `NODE_VERSION` も同じ値に上げる。**(姉妹リポでの決定の記録: Hayato-Isagawa/edu-evidence の ADR 0046 / 0047)Workers Builds は `.tool-versions` を読むが、その版ではビルドしない(2026-11-12 実測: 24.22.2 を指定しても既定の 24.22.1 で走った)。ビルドの版を決めるのは Worker `okinawa-in-data` の `NODE_VERSION` で、`.node-version` より優先される(2026-11-13 実測: `.node-version` に 26.13.1 を置いても `NODE_VERSION` の 24.22.3 で走った)。ダッシュボードのビルド変数は、本番(`main`)とプレビュー(それ以外のブランチ)の 2 つのトリガーに同じ値をまとめて保存する。出たばかりの版は、Workers Builds のツールのインストール段階でビルドが落ちる(2026-11 の 24.22.3 は通るまで 1 日以上かかった)。Workers Builds の npm は `package.json` の `packageManager` でしか変わらず、無ければ既定の 10.9.2 になる。新しい Node に同梱の npm の版(nodejs.org の `dist/index.json` の `npm` 欄)に合わせる。このため次の順で上げる。
 
@@ -88,6 +90,14 @@ CI では `test.only` が混ざると落ちる(`forbidOnly`)。
   すべて `rel="noopener noreferrer"` を持つか。dist の全 HTML と `maps/*.svg`(MapExplorer が
   innerHTML に入れる断片)を linkedom で DOM にして見る。`<base target>` も見る。
   **0 件で緑にならないよう下限(100 件)を置いている**。実行時に JS が作るリンクは見ない
+- **`explore.spec.ts`** — 立体地図のページ(`/explore/`、ADR 0009)。地図は WebGL で描くが、**描いた絵そのものは
+  見ていない**。見るのは、本番と同じ CSP の下でエラー無しに地図が出ること、どの指標の表も行が県内の全市町村で
+  値が CSV のセルと一致すること(欠損は「データなし」)、指標を切り替えると凡例・出典・表がその指標のものに
+  なること、表の「地図で示す」で選ぶと名前と値が読み取り欄に出ること、WebGL が使えないときと JavaScript が
+  無効のときに表が読めること、320px と 390px で収まること。WebGL が動かない環境で「使えないときの代替」に
+  黙って落ちて緑にならないよう、ソフトウェア描画のフラグを付けて起動し、地図が出ていることを確かめている。
+  指標のパネルの出し分けは `hidden` 属性ではなくクラス(`.explore-off`)でしている — Tailwind の土台が
+  `[hidden]` を `!important` で隠していて、noscript のスタイルで上書きできないため
 - **`search.spec.ts`** — サイト内検索(Pagefind、ADR 0005)が本番と同じ CSP の下で動くか。
   E2E の配信(`scripts/serve-dist.mjs`)は `public/_headers` を適用しないので、そこから読んだ CSP を同一オリジンの
   **全レスポンス**に付けて配る(Pagefind は WASM を Worker で動かし、Worker の CSP は Worker
@@ -247,7 +257,8 @@ CI 内で `main` と PR の両方をビルドし、同一環境で撮り比べ�
   やめた — 許容量がページの長さに比例して長いページほど甘く、pixelmatch の既定 `threshold: 0.2`
   未満の色差は比率を下げても数えられないため(edu-law の実測)
 - このリポは**テーマ切替も hydration も無く、チャートと地図はビルド時の静的 SVG**(ADR 0001)
-  なので、撮るたびに変わる要素が構造的に無い
+  なので、撮るたびに変わる要素が構造的に無い。例外は立体地図のページ(`/explore/`、ADR 0009)で、
+  地図を WebGL で描く。描画の結果が環境で変わりうるので、そこだけ地図(`#explore-stage`)を覆って撮る
 - **依存の更新でも起動する**(`package.json` / `package-lock.json`。ADR 0003)。astro や tailwind の
   minor は生成される HTML と CSS を変えうるのに、以前は Dependabot PR で誰も見ていなかった。
   ローカルで撮り比べるときは `main` と PR の 2 ビルドを用意し、`VRT_DIST` を差し替えて
