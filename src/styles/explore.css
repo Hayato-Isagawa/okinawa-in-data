@@ -1,0 +1,116 @@
+/* 立体地図のページ(/explore/)。このページからだけ読む */
+/* 選んでいない指標のパネル。hidden 属性は使わない: Tailwind の土台が [hidden] を !important で隠していて、
+   JavaScript が無効のとき(noscript のスタイル)に全部の表を出せなくなる */
+.explore-off {
+  display: none;
+}
+.explore-seg {
+  display: inline-flex;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.explore-seg button {
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  font-weight: 700;
+  color: var(--color-ink-accent);
+  background: var(--color-card);
+}
+.explore-seg button + button {
+  border-left: 1px solid var(--color-line);
+}
+.explore-seg button[aria-pressed="true"] {
+  background: var(--color-ink-accent);
+  color: #ffffff;
+}
+.explore-seg button:focus-visible,
+.explore-pick:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -3px;
+}
+/* 選ばれているボタンは塗りが濃いので、輪郭を白にする(アクセント色のままだと塗りとの比が 3:1 に届かない) */
+.explore-seg button[aria-pressed="true"]:focus-visible,
+.explore-pick[aria-pressed="true"]:focus-visible {
+  outline-color: #ffffff;
+}
+.explore-select {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--color-card);
+}
+.explore-stage {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  max-height: min(70vh, 34rem);
+  overflow: hidden;
+  /* 地図の上のドラッグは視点の操作に使う(ページのスクロールは地図の外で) */
+  touch-action: none;
+  background: linear-gradient(180deg, #e3f3f9 0%, #cfe8f3 100%);
+}
+@media (min-width: 48rem) {
+  .explore-stage {
+    aspect-ratio: 16 / 9;
+  }
+}
+.explore-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.explore-tip,
+.explore-frame-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.explore-tip {
+  padding: 0.2rem 0.6rem;
+  border-radius: 0.4rem;
+  background: #102733;
+  color: #ffffff;
+}
+.explore-frame-label {
+  color: #33505c;
+}
+.explore-swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.3em;
+  border: 1px solid #8fa3ab;
+  vertical-align: -0.1em;
+  /* 凡例の色は値の階級そのものなので、強制カラーでも残す */
+  forced-color-adjust: none;
+}
+.explore-pick {
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--color-ink-accent);
+  background: var(--color-card);
+}
+.explore-pick[aria-pressed="true"] {
+  background: var(--color-ink-accent);
+  color: #ffffff;
+}
+/* 強制カラーでは背景が消える。選ばれているボタンをシステムの色で示す */
+@media (forced-colors: active) {
+  .explore-seg button[aria-pressed="true"],
+  .explore-pick[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  /* forced-color-adjust: none を付けた要素は、輪郭が自動ではシステムの色にならない */
+  .explore-seg button[aria-pressed="true"]:focus-visible,
+  .explore-pick[aria-pressed="true"]:focus-visible {
+    outline-color: CanvasText;
+  }
+}

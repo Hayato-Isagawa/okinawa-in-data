@@ -1,0 +1,211 @@
+---
+import "../../styles/explore.css";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { buildExplore } from "../../lib/explore-scene";
+import { escapeLd } from "../../lib/jsonld";
+
+const { scene, indicators } = buildExplore();
+// script 要素の中身なので、`<` を残すと値の中の `</script>` で要素を抜けられる(escapeLd が JSON のエスケープ形へ落とす)
+const sceneJson = escapeLd(scene);
+const first = indicators[0].key;
+---
+
+<BaseLayout
+  title="立体でみる沖縄の市町村 — データでみる沖縄"
+  description="沖縄県の41市町村のデータを、傾けて回せる立体の地図で見るページです。値は表でも確かめられ、どの指標からも出典にたどれます。"
+>
+  <h1 class="text-3xl font-bold">立体でみる沖縄の市町村</h1>
+  <p class="mt-3 text-sm" style="color: var(--color-sub);">
+    <span data-explore-js data-explore-webgl>
+      最初は真上から見た色分けの地図です。「傾ける」か地図のドラッグで、値の大きさが柱の高さになります。
+    </span>
+    市町村ごとの値は、下の表で確かめられます。
+  </p>
+  <noscript>
+    <p class="mt-4 rounded border px-3 py-2 text-sm" style="border-color: var(--color-line);">
+      JavaScript が無効のため、立体の地図と指標の切替は使えません。下に、すべての指標の表を並べて表示しています。色分けの地図は<a href="/" class="link-underline">トップページ</a>にあります。
+    </p>
+    <!-- is:inline: Astro に抜き取らせず、noscript の中に残す(JS が有効なときに効かせない) -->
+    <style is:inline>
+      [data-explore-js] {
+        display: none !important;
+      }
+      .explore-off {
+        display: revert !important;
+      }
+    </style>
+  </noscript>
+
+  <section aria-labelledby="explore-map-heading" class="card mt-6 p-4 sm:p-6">
+    <h2 id="explore-map-heading" class="text-xl font-bold">地図</h2>
+    <div data-explore-js class="mt-3 flex flex-wrap items-center gap-3">
+      <label for="explore-indicator" class="text-sm font-bold">指標</label>
+      <select
+        id="explore-indicator"
+        autocomplete="off"
+        class="explore-select rounded-lg border px-3 py-2 text-base"
+        style="border-color: var(--color-line);"
+      >
+        {indicators.map((i) => <option value={i.key}>{i.label}</option>)}
+      </select>
+    </div>
+
+    {
+      indicators.map((i) => (
+        <div data-explore-panel={i.key} class:list={["mt-4", { "explore-off": i.key !== first }]}>
+          <p class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            <span class="font-semibold">
+              {i.label}
+              {i.unit && `(${i.unit})`}:
+            </span>
+            {i.legend.map((l) => (
+              <span style="white-space: nowrap;">
+                <span class="explore-swatch" style={`background: ${l.color};`} />
+                {l.label}
+              </span>
+            ))}
+          </p>
+          {i.legendNote && (
+            <p data-explore-note class="mt-1 text-xs" style="color: var(--color-sub);">
+              {i.legendNote}
+            </p>
+          )}
+        </div>
+      ))
+    }
+
+    <div id="explore-map" data-explore-js hidden>
+      <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+        <div role="group" aria-label="見る範囲" class="explore-seg">
+          <button type="button" class="text-sm" data-explore-region="all" aria-pressed="true">全県</button>
+          <button type="button" class="text-sm" data-explore-region="south" aria-pressed="false">本島中南部</button>
+          <button type="button" class="text-sm" data-explore-region="sakishima" aria-pressed="false">宮古・八重山</button>
+        </div>
+        <div role="group" aria-label="見る角度" class="explore-seg">
+          <button type="button" class="text-sm" data-explore-tilt="0" aria-pressed="true">真上から</button>
+          <button type="button" class="text-sm" data-explore-tilt="1" aria-pressed="false">傾ける</button>
+        </div>
+        <div role="group" aria-label="回転" class="explore-seg">
+          <button type="button" class="text-sm" data-explore-rotate="-1">左へ回す</button>
+          <button type="button" class="text-sm" data-explore-rotate="1">右へ回す</button>
+        </div>
+        <div role="group" aria-label="拡大と縮小" class="explore-seg">
+          <button type="button" class="text-sm" data-explore-zoom="1">寄る</button>
+          <button type="button" class="text-sm" data-explore-zoom="-1">離れる</button>
+        </div>
+      </div>
+      <div id="explore-stage" class="explore-stage mt-3 rounded-xl">
+        <canvas
+          id="explore-canvas"
+          role="img"
+          aria-label="沖縄県の市町村を、選んだ指標の値で色分けした立体の地図。値は下の表で確かめられます"
+        ></canvas>
+        <p id="explore-tip" class="explore-tip text-sm font-bold" hidden></p>
+      </div>
+      <p class="mt-2 text-xs" style="color: var(--color-sub);">
+        地図の市町村を押すか、表の「地図で示す」で選べます。選んだ市町村は色を変えて示します(値は札と表で確かめてください)。
+        柱の高さは0を基点に値に比例します。ごく小さい値と0は、地図に形を残すため同じ薄さで描いています。
+        枠の中は位置を移して表示しています(宮古・八重山は縮尺も半分。柱の高さは同じ基準)。尖閣諸島などの離れた属島は描いていません。
+      </p>
+    </div>
+    <p id="explore-fallback" hidden class="mt-4 rounded border px-3 py-2 text-sm" style="border-color: var(--color-line);">
+      このブラウザでは立体の地図を表示できません。値は下の表で確かめられます。色分けの地図は<a href="/" class="link-underline">トップページ</a>にあります。
+    </p>
+    <p id="explore-readout" data-explore-js class="mt-3 text-sm font-semibold" aria-live="polite">
+      市町村を選ぶと値が出ます。
+    </p>
+
+    {
+      indicators.map((i) => (
+        <div
+          data-explore-panel={i.key}
+          class:list={[
+            "mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4",
+            { "explore-off": i.key !== first },
+          ]}
+          style="border-color: var(--color-line);"
+        >
+          <p class="text-sm" style="color: var(--color-sub);">
+            出典: {i.publisher}(一次資料)
+            {i.draft && (
+              <span class="ml-1 rounded border px-1.5 py-0.5 text-xs" style="border-color: var(--color-line);">
+                検証中
+              </span>
+            )}
+          </p>
+          <p class="text-sm font-bold">
+            <a href={`/datasets/${i.datasetId}/`} class="link-underline">
+              {i.label}の出典・表・ダウンロード →
+            </a>
+          </p>
+        </div>
+      ))
+    }
+  </section>
+
+  <section aria-labelledby="explore-table-heading" class="mt-10">
+    <h2 id="explore-table-heading" class="text-xl font-bold">表</h2>
+    <p data-explore-js data-explore-webgl class="mt-1 text-sm" style="color: var(--color-sub);">
+      地図と同じ値です。「地図で示す」を押すと、その市町村が地図で強調されます。
+    </p>
+    {
+      indicators.map((i) => (
+        <div data-explore-panel={i.key} class:list={{ "explore-off": i.key !== first }}>
+          <div
+            class="card table-scroll my-4 max-h-[32rem] overflow-auto"
+            tabindex="0"
+            role="region"
+            aria-label={`${i.label}の表`}
+            data-pagefind-ignore
+          >
+            <table class="w-full border-collapse text-sm" data-explore-table={i.key} data-dataset={i.datasetId} data-column={i.column}>
+              <caption class="px-4 py-3 text-left font-semibold">{i.label}</caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="sticky top-0 border-b px-4 py-2 text-left font-semibold" style="border-color: var(--color-line); background: var(--color-accent-soft);">
+                    市町村
+                  </th>
+                  <th scope="col" class="sticky top-0 whitespace-nowrap border-b px-4 py-2 text-right font-semibold" style="border-color: var(--color-line); background: var(--color-accent-soft);">
+                    値{i.unit && `(${i.unit})`}
+                  </th>
+                  <th scope="col" data-explore-js class="sticky top-0 border-b px-4 py-2 text-left font-semibold" style="border-color: var(--color-line); background: var(--color-accent-soft);">
+                    地図
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {i.rows.map((row) => (
+                  <tr>
+                    <th scope="row" class="whitespace-nowrap border-b px-4 py-2 text-left font-normal" style="border-color: var(--color-line);">
+                      <a href={row.href} class="link-underline">{row.name}</a>
+                    </th>
+                    <td class="num whitespace-nowrap border-b px-4 py-2 text-right" style="border-color: var(--color-line);">
+                      {row.display ?? "データなし"}
+                    </td>
+                    <td data-explore-js class="border-b px-4 py-1" style="border-color: var(--color-line);">
+                      <button
+                        type="button"
+                        class="explore-pick text-sm"
+                        data-explore-pick={row.name}
+                        aria-pressed="false"
+                        aria-label={`${row.name}を地図で示す`}
+                      >
+                        地図で示す
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))
+    }
+  </section>
+
+  <script is:inline type="application/json" id="explore-scene" set:html={sceneJson} />
+</BaseLayout>
+
+<script>
+  import "../../lib/explore-client";
+</script>

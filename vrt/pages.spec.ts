@@ -17,6 +17,8 @@ import { test, expect } from "@playwright/test";
  * テーマ切替が無く(localStorage も prefers-color-scheme も見ていない)、
  * `client:` の hydration も無い。チャートと地図はビルド時に静的 SVG として
  * 焼かれる(ADR 0001)。つまり撮るたびに変わる要素が構造的に無い。
+ * 例外は立体地図のページ(/explore/、ADR 0009)で、地図を WebGL で描く。描画の結果が
+ * 環境で変わりうるので、そこだけ地図を覆って撮る(下の mask)。
  *
  * ## 撮らないページ
  *
@@ -27,6 +29,8 @@ import { test, expect } from "@playwright/test";
 interface Target {
   name: string;
   path: string;
+  /** 撮るときに覆う要素。描画の結果が環境で変わりうるものだけに使う */
+  mask?: string;
 }
 
 // 全ページは撮らない。テンプレートの代表を選ぶ。
@@ -50,6 +54,8 @@ const pages: Target[] = [
   { name: "area-aguni", path: "/area/aguni/" },
   // 検索 UI はクライアントで描く。初期表示(入力欄のみ)を撮る
   { name: "search", path: "/search/" },
+  // 立体地図(ADR 0009)。地図は WebGL で描くので覆って撮り、まわりの操作・凡例・表を見る
+  { name: "explore", path: "/explore/", mask: "#explore-stage" },
   { name: "not-found", path: "/404.html" },
 ];
 
@@ -69,6 +75,9 @@ for (const p of pages) {
       )
     );
 
-    await expect(page).toHaveScreenshot(`${p.name}.png`, { fullPage: true });
+    await expect(page).toHaveScreenshot(`${p.name}.png`, {
+      fullPage: true,
+      mask: p.mask ? [page.locator(p.mask)] : undefined,
+    });
   });
 }

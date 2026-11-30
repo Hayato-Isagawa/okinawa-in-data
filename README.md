@@ -15,7 +15,7 @@
 
 - [Astro](https://astro.build/) (SSG) + React + Tailwind CSS + TypeScript
 - Cloudflare Workers (static assets)
-- 可視化: Observable Plot(ビルド時に静的 SVG 生成)
+- 可視化: Observable Plot(ビルド時に静的 SVG 生成)。立体地図のページ(`/explore/`)だけは three.js をクライアントで動かす(ADR 0009)
 
 ## セットアップ
 
