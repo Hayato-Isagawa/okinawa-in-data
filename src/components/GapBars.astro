@@ -1,0 +1,184 @@
+---
+import DataTable from "./DataTable.astro";
+import { getDataset, getDatasetRows } from "../lib/datasets";
+import { NATIONAL_COLOR, OKINAWA_COLOR } from "../lib/chart";
+import { refLabel } from "../lib/lead";
+import { PREFECTURES } from "../../scripts/lib/prefectures";
+
+/**
+ * トップの代表数値。沖縄県と全国を棒で並べる。値はすべてデータセットの CSV からビルド時に取得する
+ * (手打ちの数値を置かない。データ更新に自動追随し、転記ミスを構造的に防ぐ)。
+ * `getDataset(id)` / `getDatasetRows(id)` で id を直接引くので、データセットを取り下げるときは
+ * ここも手で外す(以前の KeyFigures の役目を引き継いでいる)。
+ */
+function figure(datasetId: string, rowName: string, column: string): string {
+  const { header, rows } = getDatasetRows(datasetId);
+  const colIdx = header.indexOf(column);
+  const value = rows.find((r) => r[0] === rowName)?.[colIdx];
+  if (colIdx === -1 || value === undefined || value === "") {
+    throw new Error(`GapBars: ${datasetId} ${rowName}/${column} が見つかりません`);
+  }
+  return value;
+}
+
+const HOGO = "seikatsu-hogo-todofuken";
+const HOGO_COLUMN = "保護率(人口千対)";
+
+const gaps = [
+  {
+    title: "生活保護を受けている人",
+    // ‰(人口千対)は見慣れない読者が % と誤読しやすいため、人数に翻訳して書く
+    note: "人口1,000人あたりの人数(保護率・人口千対、令和6年度)",
+    unit: "人",
+    datasetId: HOGO,
+    column: HOGO_COLUMN,
+    nationalRow: "全国",
+  },
+  {
+    title: "就学援助を受けている小中学生",
+    note: "就学援助率(令和4年度)",
+    unit: "%",
+    datasetId: "shugaku-enjo-r4-todofuken",
+    column: "就学援助率",
+    nationalRow: "合計",
+  },
+  {
+    title: "中学校数学の平均正答率",
+    note: "全国学力・学習状況調査(令和7年度)",
+    unit: "%",
+    datasetId: "gakuryoku-chosa-r7-todofuken",
+    column: "中学校数学",
+    nationalRow: "全国（公立）",
+  },
+].map((g) => {
+  // 全国の行の表示名は、サイトのほかの場所と同じ「全国平均」にそろえる(原文の行名は data-row に残す)
+  const rows = [
+    { who: "okinawa", row: "沖縄県", label: "沖縄県" },
+    { who: "national", row: g.nationalRow, label: refLabel(g.nationalRow) },
+  ].map((r) => ({ ...r, value: figure(g.datasetId, r.row, g.column) }));
+  const max = Math.max(...rows.map((r) => Number(r.value)));
+  return {
+    ...g,
+    draft: getDataset(g.datasetId).status === "draft",
+    rows: rows.map((r) => ({ ...r, ratio: Number(r.value) / max })),
+  };
+});
+
+// 47 都道府県の中の沖縄県(生活保護率)。点の列と、同じ値の表
+const hogoMeta = getDataset(HOGO);
+const hogoColumns = hogoMeta.files.find((f) => f.format === "csv")!.columns;
+const hogo = getDatasetRows(HOGO);
+const hogoCol = hogo.header.indexOf(HOGO_COLUMN);
+const prefSet = new Set<string>(PREFECTURES);
+const prefRows = hogo.rows.filter((r) => prefSet.has(r[0]) && r[hogoCol] !== "");
+const prefValues = prefRows.map((r) => ({ name: r[0], value: Number(r[hogoCol]) }));
+const stripMax = Math.ceil(Math.max(...prefValues.map((p) => p.value)) / 5) * 5;
+const okinawa = prefValues.find((p) => p.name === "沖縄県")!;
+const rank = prefValues.filter((p) => p.value > okinawa.value).length + 1;
+const pct = (v: number) => `${((v / stripMax) * 100).toFixed(2)}%`;
+const ticks = Array.from({ length: stripMax / 5 + 1 }, (_, i) => i * 5);
+const stripSummary = `沖縄県は人口1,000人あたり${okinawa.value}人。${prefValues.length}都道府県のうち、値の大きい順で${rank}番目です。`;
+---
+
+<!-- 沖縄県と全国の色は、折れ線の図(chart.ts)と同じ色にする -->
+<section
+  aria-label="沖縄の代表的な数値"
+  style={`--gap-okinawa: ${OKINAWA_COLOR}; --gap-national: ${NATIONAL_COLOR};`}
+>
+  <div class="grid gap-9">
+    {
+      gaps.map((g) => (
+        <div class="gap-reveal" data-gap>
+          <h3 class="text-lg font-bold">{g.title}</h3>
+          <p class="text-xs" style="color: var(--color-sub);">
+            {g.note}
+          </p>
+          <dl class="mt-3 grid gap-2">
+            {g.rows.map((row) => (
+              <div class="gap-row" data-gap-row data-row={row.row} data-column={g.column} data-value={row.value}>
+                <dt
+                  class:list={["text-sm", row.who === "okinawa" ? "font-bold" : "font-semibold"]}
+                  style={`color: var(${row.who === "okinawa" ? "--color-ink-accent" : "--color-sub"});`}
+                >
+                  {row.label}
+                </dt>
+                <dd class="gap-track">
+                  <span
+                    class:list={["gap-bar", `gap-bar-${row.who}`]}
+                    style={`width: calc((100% - 6.5rem) * ${row.ratio.toFixed(4)});`}
+                  />
+                  <span
+                    class:list={[
+                      "display-en gap-value font-bold",
+                      row.who === "okinawa" ? "text-2xl" : "text-xl",
+                    ]}
+                    style={`color: var(${row.who === "okinawa" ? "--color-ink-accent" : "--color-sub"});`}
+                  >
+                    {row.value}
+                    <span class="text-sm">{g.unit}</span>
+                  </span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p class="mt-2 text-xs font-semibold">
+            <a href={`/datasets/${g.datasetId}/`} class="link-underline">
+              出典つきで見る →
+            </a>
+            {g.draft && (
+              <span class="ml-1 rounded-full border px-1.5 py-0.5" style="border-color: var(--color-line); color: var(--color-sub);">
+                検証中
+              </span>
+            )}
+          </p>
+        </div>
+      ))
+    }
+  </div>
+  {
+    gaps.some((g) => g.draft) && (
+      <p class="mt-3 text-xs" style="color: var(--color-sub);">
+        「検証中」は、元の資料との突き合わせがまだ終わっていないデータです。照合が完了するまで数値が変わる可能性があります(<a href="/methodology/" class="link-underline">検証の流れ</a>)。
+      </p>
+    )
+  }
+
+  <div class="gap-reveal card mt-10 p-5">
+    <h3 class="text-lg font-bold">47都道府県の中の沖縄県(生活保護)</h3>
+    <p class="mt-1 text-sm font-semibold">{stripSummary}</p>
+    <div class="gap-strip mt-10" role="img" aria-label={`都道府県別の生活保護率の分布。${stripSummary}`}>
+      <div class="gap-strip-plot">
+        {
+          prefValues
+            .filter((p) => p.name !== "沖縄県")
+            .map((p) => <span class="gap-dot" style={`left: ${pct(p.value)};`} />)
+        }
+        <span class="gap-dot gap-dot-okinawa" style={`left: ${pct(okinawa.value)};`} />
+        <span
+          class="gap-dot-label text-sm font-bold"
+          style={okinawa.value / stripMax > 0.5 ? `right: calc(100% - ${pct(okinawa.value)} - 0.75rem);` : `left: calc(${pct(okinawa.value)} - 0.75rem);`}
+        >
+          沖縄県 {okinawa.value}
+        </span>
+      </div>
+      <div class="gap-strip-axis text-xs">
+        {ticks.map((t) => <span style={`left: ${pct(t)};`}>{t}</span>)}
+      </div>
+      <p class="text-right text-xs" style="color: var(--color-sub);">人口1,000人あたりの人数</p>
+    </div>
+    <details class="mt-2">
+      <summary class="cursor-pointer text-sm font-semibold" style="color: var(--color-ink-accent);">
+        点の値を表で見る
+      </summary>
+      <DataTable
+        id="gap-pref-table"
+        caption={`${hogoMeta.title}(${HOGO_COLUMN})`}
+        columns={[hogoColumns[0], hogoColumns.find((c) => c.name === HOGO_COLUMN)!]}
+        rows={prefRows.map((r) => [r[0], r[hogoCol]])}
+      />
+    </details>
+    <p class="mt-2 text-xs font-semibold">
+      <a href={`/datasets/${HOGO}/`} class="link-underline">出典つきで見る →</a>
+    </p>
+  </div>
+</section>
