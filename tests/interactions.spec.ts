@@ -1181,6 +1181,48 @@ test.describe("図の文字", () => {
     expect(checked).toBeGreaterThanOrEqual(20);
   });
 
+  test("図の文字(目盛りの数字など)が、図の左右の端で切れない", async ({
+    page,
+  }) => {
+    let checked = 0;
+    // 児童扶養手当は目盛りが 7 桁(1,100,000)になる図。テーマページとランキングも見る
+    for (const path of [
+      "/datasets/jido-fuyo-teate-keinen/",
+      "/datasets/shugaku-enjo-r4-todofuken/",
+      "/themes/education-poverty/",
+    ]) {
+      await page.goto(path);
+      // 狭い幅用・幅 640(ランキングは 680)・幅 950 の版がそれぞれ出る幅
+      for (const width of [390, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const cut = await page.locator(".chart-switch").evaluateAll((els) =>
+          els.flatMap((el) => {
+            const shown = [...el.children].find(
+              (c) => (c as HTMLElement).offsetWidth > 0
+            );
+            const svg = shown?.querySelector<SVGSVGElement>(
+              ":scope > svg, :scope > figure > svg"
+            );
+            if (!svg) return ["図が見つからない"];
+            const box = svg.getBoundingClientRect();
+            return [...svg.querySelectorAll("text")]
+              .filter((t) => {
+                const r = t.getBoundingClientRect();
+                return (
+                  r.width > 0 &&
+                  (r.left < box.left - 0.5 || r.right > box.right + 0.5)
+                );
+              })
+              .map((t) => t.textContent ?? "");
+          })
+        );
+        expect(cut, `${path} の ${width}px で切れた文字`).toEqual([]);
+        checked += 1;
+      }
+    }
+    expect(checked).toBe(9);
+  });
+
   test("狭い画面で開いてから印刷しても、折れ線が描きかけにならない", async ({
     page,
   }) => {
