@@ -708,6 +708,125 @@ test("トップの背景は動かない", async ({ page }) => {
   await expect(hero).toHaveCSS("background-size", /^auto/);
 });
 
+test.describe("トップの代表数値の棒", () => {
+  test("棒の幅の比が、CSV の値の比と一致する", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const groups = await page.locator("[data-gap]").evaluateAll((els) =>
+      els.map((el) => ({
+        href: el.querySelector("a")!.getAttribute("href")!,
+        rows: [...el.querySelectorAll<HTMLElement>("[data-gap-row]")].map(
+          (row) => ({
+            label: row.querySelector("dt")!.textContent!.trim(),
+            value: row.dataset.value!,
+            shown: row.querySelector(".gap-value")!.textContent!,
+            width: row.querySelector(".gap-bar")!.getBoundingClientRect().width,
+          })
+        ),
+      }))
+    );
+    expect(groups.length).toBeGreaterThan(0);
+    for (const group of groups) {
+      const id = group.href.match(/^\/datasets\/([^/]+)\/$/)![1];
+      const lines = readFileSync(`data/datasets/${id}/data.csv`, "utf8")
+        .split("\n")
+        .map((line) => line.split(","));
+      const [okinawa, national] = group.rows;
+      expect(group.rows).toHaveLength(2);
+      expect(okinawa.label).toBe("沖縄県");
+      expect(lines.find((cells) => cells[0] === "沖縄県")).toContain(
+        okinawa.value
+      );
+      expect(
+        lines.some(
+          (cells) => cells[0] !== "沖縄県" && cells.includes(national.value)
+        ),
+        `${id}: 全国の値 ${national.value} が CSV に無い`
+      ).toBe(true);
+      for (const row of group.rows) {
+        expect(row.shown).toContain(row.value);
+        expect(row.width).toBeGreaterThan(0);
+      }
+      expect(
+        Math.abs(
+          okinawa.width / national.width -
+            Number(okinawa.value) / Number(national.value)
+        ),
+        `${id}: 棒の比が値の比と違う`
+      ).toBeLessThan(0.01);
+    }
+  });
+
+  test("動きを減らす設定では、最初から最終の状態で見える", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const moving = await page
+      .locator(".gap-reveal, .gap-bar, .gap-dot-okinawa, .gap-dot-label")
+      .evaluateAll(
+        (els) =>
+          els.filter((el) => getComputedStyle(el).animationName !== "none")
+            .length
+      );
+    expect(moving).toBe(0);
+    expect(await page.locator(".gap-bar").count()).toBeGreaterThan(0);
+  });
+
+  test("動きを許す設定では、棒がスクロールに合わせて伸びる", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    // 対応していないブラウザで回すと、下の検査は何も見ていない
+    expect(
+      await page.evaluate(() => CSS.supports("animation-timeline: view()"))
+    ).toBe(true);
+    const bar = page.locator(".gap-bar").first();
+    await expect(bar).toHaveCSS("animation-name", "gap-grow");
+    // 圧縮が animation の短縮形に畳むと、宣言ごと無効になって none に戻る
+    expect(
+      await bar.evaluate((el) => getComputedStyle(el).animationTimeline)
+    ).toBe("view()");
+    expect((await bar.boundingBox())!.width).toBe(0);
+    await bar.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect
+      .poll(async () => (await bar.boundingBox())!.width)
+      .toBeGreaterThan(100);
+  });
+
+  for (const width of [320, 390]) {
+    test(`${width}px で、値の文字と沖縄県の札が枠に収まる`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/");
+      const outside = await page.evaluate(() => {
+        const out: string[] = [];
+        for (const row of document.querySelectorAll("[data-gap-row]")) {
+          const track = row
+            .querySelector(".gap-track")!
+            .getBoundingClientRect();
+          const value = row.querySelector(".gap-value")!;
+          if (value.getBoundingClientRect().right > track.right + 0.5) {
+            out.push(value.textContent!.trim());
+          }
+        }
+        const strip = document
+          .querySelector(".gap-strip")!
+          .getBoundingClientRect();
+        const label = document.querySelector(".gap-dot-label")!;
+        const box = label.getBoundingClientRect();
+        if (box.left < strip.left || box.right > strip.right) {
+          out.push(label.textContent!.trim());
+        }
+        return out;
+      });
+      expect(outside).toEqual([]);
+      expect(await page.locator("[data-gap-row]").count()).toBeGreaterThan(0);
+    });
+  }
+});
+
 test.describe("ヘッダーの現在地", () => {
   for (const [path, href, value] of [
     ["/datasets/", "/datasets/", "page"],

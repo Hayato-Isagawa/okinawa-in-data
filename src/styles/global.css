@@ -430,6 +430,140 @@ tr[data-row-role="total"] > * {
   }
 }
 
+/* トップの代表数値(GapBars.astro)。沖縄県と全国の棒と、47 都道府県の点の列 */
+.gap-row {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  align-items: center;
+  gap: 0.75rem;
+}
+.gap-track {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+/* 幅は GapBars.astro が値の比で付ける。伸び縮みさせると比が崩れる */
+.gap-bar {
+  flex: none;
+  height: 1.6rem;
+  border-radius: 0 0.4rem 0.4rem 0;
+  transform-origin: left center;
+}
+.gap-bar-okinawa {
+  background: linear-gradient(90deg, var(--color-accent), var(--color-ink-accent));
+}
+.gap-bar-national {
+  background: #9fb4bd;
+}
+.gap-value {
+  white-space: nowrap;
+  line-height: 1.2;
+}
+.gap-strip-plot {
+  position: relative;
+  height: 1.5rem;
+  margin-inline: 0.75rem;
+  border-bottom: 1px solid #9fb4bd;
+}
+.gap-dot {
+  position: absolute;
+  bottom: 0.25rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-left: -0.375rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-accent) 28%, transparent);
+}
+.gap-dot-okinawa {
+  bottom: 0.15rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-left: -0.55rem;
+  border: 2px solid #ffffff;
+  background: #b45309;
+  outline: 1px solid #b45309;
+}
+.gap-dot-label {
+  position: absolute;
+  bottom: 1.7rem;
+  color: #7c2d12;
+  white-space: nowrap;
+}
+.gap-strip-axis {
+  position: relative;
+  height: 1.6rem;
+  margin-inline: 0.75rem;
+  color: var(--color-sub);
+}
+.gap-strip-axis span {
+  position: absolute;
+  top: 0.3rem;
+  translate: -50% 0;
+}
+/* 強制カラーでは背景が消える。棒と点はシステムの色で塗る */
+@media (forced-colors: active) {
+  .gap-bar,
+  .gap-dot {
+    forced-color-adjust: none;
+    background: CanvasText;
+    border-color: CanvasText;
+  }
+  .gap-bar-okinawa,
+  .gap-dot-okinawa {
+    background: Highlight;
+    outline-color: Highlight;
+  }
+}
+/* スクロールに合わせた動きは、動きを減らす設定が無く、対応するブラウザでだけ足す。
+   それ以外では最初から最終状態で見える。
+   animation の短縮形にまとめない: ビルド時の圧縮が animation-timeline まで 1 つの宣言に畳み、
+   Chrome が宣言ごと無効にする */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .gap-reveal {
+      animation-name: gap-rise;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+    .gap-bar {
+      animation-name: gap-grow;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 32%;
+    }
+    .gap-dot-okinawa,
+    .gap-dot-label {
+      animation-name: gap-drop;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 34%;
+    }
+  }
+}
+@keyframes gap-rise {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+@keyframes gap-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes gap-drop {
+  from {
+    opacity: 0;
+    translate: 0 -18px;
+  }
+}
+
 /* 強制カラーでは背景色と背景画像が消える。選ばれているタブと現在地が分かるように残す */
 @media (forced-colors: active) {
   /* forced-color-adjust: none を外すと、文字の後ろに地の色の板が敷かれて、HighlightText の
