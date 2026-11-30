@@ -2,7 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import DatasetCard from "../components/DatasetCard.astro";
 import MapExplorer from "../components/MapExplorer.astro";
-import KeyFigures from "../components/KeyFigures.astro";
+import GapBars from "../components/GapBars.astro";
 import { getAllDatasets } from "../lib/datasets";
 
 const datasets = getAllDatasets();
@@ -72,7 +72,7 @@ const features = [
     <p class="display-en text-xs font-bold tracking-[0.25em]" style="color: var(--color-accent);">KEY FIGURES</p>
     <h2 class="mt-1 text-2xl font-bold">沖縄の数字、まずこの3つ</h2>
     <div class="mt-5">
-      <KeyFigures />
+      <GapBars />
     </div>
   </div>
 
