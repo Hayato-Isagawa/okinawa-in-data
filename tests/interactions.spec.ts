@@ -1467,10 +1467,9 @@ test.describe("横に長い表", () => {
 });
 
 test.describe("図の文字", () => {
-  test("390px の画面でも、図の文字は 11px 以上、凡例は 13px", async ({
+  test("320px の画面でも、図の文字は 11px 以上、凡例は 13px", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
     let checked = 0;
     let legends = 0;
     for (const path of [
@@ -1479,37 +1478,46 @@ test.describe("図の文字", () => {
       "/datasets/shugaku-enjo-r4-todofuken/",
     ]) {
       await page.goto(path);
-      const charts = await page.locator(".chart-switch").evaluateAll((els) =>
-        els.map((el) => {
-          const svg = [...el.querySelectorAll("svg")].find(
-            (s) => s.viewBox.baseVal.width > 100 && s.clientWidth > 0
-          )!;
-          const scale = svg.clientWidth / svg.viewBox.baseVal.width;
-          const text = svg.querySelector("text")!;
-          const legend = [...el.querySelectorAll("[class*='-swatches']")].find(
-            (l) => (l as HTMLElement).offsetWidth > 0
-          );
-          return {
-            font: parseFloat(getComputedStyle(text).fontSize) * scale,
-            legend: legend
-              ? parseFloat(getComputedStyle(legend).fontSize)
-              : null,
-          };
-        })
-      );
-      for (const { font, legend } of charts) {
-        expect(font, path).toBeGreaterThanOrEqual(11);
-        if (legend !== null) {
-          expect(legend, path).toBeGreaterThanOrEqual(13);
-          legends += 1;
+      // 320px は狭い幅用の図がいちばん縮む幅(置き場所 246px)。390px も見る
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const charts = await page.locator(".chart-switch").evaluateAll((els) =>
+          els.map((el) => {
+            const svg = [...el.querySelectorAll("svg")].find(
+              (s) => s.viewBox.baseVal.width > 100 && s.clientWidth > 0
+            )!;
+            const scale = svg.clientWidth / svg.viewBox.baseVal.width;
+            const legend = [
+              ...el.querySelectorAll("[class*='-swatches']"),
+            ].find((l) => (l as HTMLElement).offsetWidth > 0);
+            return {
+              version: svg.closest("[class^='chart-']")?.className,
+              font: Math.min(
+                ...[...svg.querySelectorAll("text")]
+                  .filter((t) => (t.textContent ?? "").trim())
+                  .map((t) => parseFloat(getComputedStyle(t).fontSize) * scale)
+              ),
+              legend: legend
+                ? parseFloat(getComputedStyle(legend).fontSize)
+                : null,
+            };
+          })
+        );
+        for (const { version, font, legend } of charts) {
+          expect(version, `${path} の ${width}px の版`).toBe("chart-narrow");
+          expect(font, `${path} の ${width}px`).toBeGreaterThanOrEqual(11);
+          if (legend !== null) {
+            expect(legend, path).toBeGreaterThanOrEqual(13);
+            legends += 1;
+          }
         }
+        checked += charts.length;
       }
-      checked += charts.length;
     }
-    expect(checked).toBeGreaterThanOrEqual(4);
-    // 凡例はテーマページの 2 図と児童扶養手当の図にある。凡例の部品が見つからなく
+    expect(checked).toBeGreaterThanOrEqual(8);
+    // 凡例はテーマページの 2 図と児童扶養手当の図にある(× 2 幅)。凡例の部品が見つからなく
     // なったとき(Plot のクラス名が変わったときなど)に、検査が空回りして通らないようにする
-    expect(legends).toBeGreaterThanOrEqual(3);
+    expect(legends).toBeGreaterThanOrEqual(6);
   });
 
   test("データセットのページとテーマページの図は、置き場所が 540px 以上ならカードの幅いっぱいに出す", async ({

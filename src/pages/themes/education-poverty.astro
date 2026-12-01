@@ -7,6 +7,7 @@ import { getAllDatasets, getDatasetRows } from "../../lib/datasets";
 import {
   FULL_CHART_WIDTH,
   NARROW_CHART_WIDTH,
+  NARROW_FONT_SIZE,
   renderPlotSvg,
   renderLineChartSvg,
   responsiveChartHtml,
@@ -64,20 +65,21 @@ const gakuteColumns = (width: number) =>
   });
 const gakuteSvg = responsiveChartHtml(
   gakuteColumns(640),
-  // 狭い幅では教科名 6 つが横に並ばないので、教科ごとの横棒にする
+  // 狭い幅では教科名 6 つが横に並ばないので、教科ごとの横棒にする。左の余白は教科名
+  // (最長 5 文字)の分
   renderPlotSvg({
     width: NARROW_CHART_WIDTH,
-    height: 380,
-    marginLeft: 84,
+    height: 388,
+    marginLeft: 96,
     marginRight: 16,
-    marginBottom: 44,
-    style: { fontSize: "13px", background: "transparent" },
+    marginBottom: 52,
+    style: { fontSize: `${NARROW_FONT_SIZE}px`, background: "transparent" },
     fy: { label: null, axis: "left" },
     y: { axis: null, type: "band" },
     x: { label: "平均正答率(%)", grid: true, domain: [0, 80] },
     color: compareColor,
     marks: [
-      Plot.axisX({ labelOffset: 36 }),
+      Plot.axisX({ labelOffset: 44 }),
       Plot.barX(comparePoints, {
         fy: "教科",
         y: "区分",
