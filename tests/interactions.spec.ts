@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 
 const DATASET = "/datasets/gakuryoku-chosa-r7-todofuken/";
@@ -1505,6 +1505,10 @@ test.describe("図の文字", () => {
         );
         for (const { version, font, legend } of charts) {
           expect(version, `${path} の ${width}px の版`).toBe("chart-narrow");
+          // 文字が 1 つも無いと最小値は Infinity になり、下の判定を素通りする
+          expect(font, `${path} の ${width}px の図の文字`).toBeLessThan(
+            Infinity
+          );
           expect(font, `${path} の ${width}px`).toBeGreaterThanOrEqual(11);
           if (legend !== null) {
             expect(legend, path).toBeGreaterThanOrEqual(13);
@@ -1602,51 +1606,174 @@ test.describe("図の文字", () => {
       expect(fonts.length, `${width}px の図の数`).toBeGreaterThan(0);
       for (const { version, min } of fonts) {
         expect(version, `${width}px の版`).toBe("chart-wide");
+        // 文字が 1 つも無いと最小値は Infinity になり、下の判定を素通りする
+        expect(min, `${width}px の図の文字が見つかる`).toBeLessThan(Infinity);
         expect(min, `${width}px の図の文字`).toBeGreaterThanOrEqual(11);
       }
     }
   });
 
-  test("図の文字(目盛りの数字など)が、図の左右の端で切れない", async ({
+  test("図の文字が、図の左右の端で切れず、互いに重ならない(図のある全ページとトップの経年の図)", async ({
     page,
   }) => {
-    let checked = 0;
-    // 児童扶養手当は目盛りが 7 桁(1,100,000)になる図。テーマページとランキングも見る
-    for (const path of [
-      "/datasets/jido-fuyo-teate-keinen/",
-      "/datasets/shugaku-enjo-r4-todofuken/",
-      "/themes/education-poverty/",
-    ]) {
-      await page.goto(path);
-      // 狭い幅用・幅 640(ランキングは 680)・幅 950 の版がそれぞれ出る幅
-      for (const width of [390, 768, 1280]) {
-        await page.setViewportSize({ width, height: 900 });
-        const cut = await page.locator(".chart-switch").evaluateAll((els) =>
-          els.flatMap((el) => {
-            const shown = [...el.children].find(
-              (c) => (c as HTMLElement).offsetWidth > 0
-            );
-            const svg = shown?.querySelector<SVGSVGElement>(
-              ":scope > svg, :scope > figure > svg"
-            );
-            if (!svg) return ["図が見つからない"];
-            const box = svg.getBoundingClientRect();
-            return [...svg.querySelectorAll("text")]
-              .filter((t) => {
-                const r = t.getBoundingClientRect();
-                return (
-                  r.width > 0 &&
-                  (r.left < box.left - 0.5 || r.right > box.right + 0.5)
+    // 余白はデータ(目盛りの桁数や県名・年の長さ)で決まるので、決まったページだけでは、
+    // 後から足したデータセットの図を見られない。図のあるページ(dist の全 HTML から)と
+    // 経年の図(dist/maps から)を集める
+    test.setTimeout(180_000);
+    const dist = "dist";
+    const pages = readdirSync(dist, { recursive: true, encoding: "utf8" })
+      .filter(
+        (f) =>
+          (f === "index.html" || f.endsWith("/index.html")) &&
+          readFileSync(`${dist}/${f}`, "utf8").includes('class="chart-switch')
+      )
+      .map((f) => `/${f.replace(/index\.html$/, "")}`);
+    const trendMaps = readdirSync(`${dist}/maps`)
+      .filter((f) =>
+        readFileSync(`${dist}/maps/${f}`, "utf8").includes(
+          'class="chart-switch'
+        )
+      )
+      .map((f) => f.replace(/\.svg$/, ""));
+    // 狭い幅用(320・360・390px。文字の箱は整数 px に丸まるので、幅で太さが変わる)、幅 640
+    // (ランキングは 680)、幅 950 の版がそれぞれ出る幅
+    const widths = [320, 360, 390, 768, 1280];
+    const measure = () =>
+      page.locator(".chart-switch").evaluateAll((els) =>
+        els.map((el) => {
+          const shown = [...el.children].find(
+            (c) => (c as HTMLElement).offsetWidth > 0
+          );
+          const svg = shown?.querySelector<SVGSVGElement>(
+            ":scope > svg, :scope > figure > svg"
+          );
+          if (!svg) return { texts: 0, cut: [], overlap: [] };
+          const box = svg.getBoundingClientRect();
+          const scale = box.width / svg.viewBox.baseVal.width;
+          const texts = [...svg.querySelectorAll("text")]
+            .filter((t) => (t.textContent ?? "").trim())
+            .map((t) => {
+              const r = t.getBoundingClientRect();
+              // 文字の箱は、字の上下に行の余白が付き、整数の px に切り上がるので、字の大きさより
+              // 2〜3px 太い。字の形は字の大きさの中に収まるので、重なりは行の太さの方向(縦書きは
+              // 横、横書きは縦)だけを字の大きさまで縮めた箱で比べる
+              const em = parseFloat(getComputedStyle(t).fontSize) * scale;
+              const vertical = /rotate\(-?90\)/.test(
+                t.getAttribute("transform") ?? ""
+              );
+              const inset = Math.max(
+                0,
+                ((vertical ? r.width : r.height) - em) / 2
+              );
+              return {
+                text: t.textContent!.trim(),
+                r,
+                em: vertical
+                  ? {
+                      left: r.left + inset,
+                      right: r.right - inset,
+                      top: r.top,
+                      bottom: r.bottom,
+                    }
+                  : {
+                      left: r.left,
+                      right: r.right,
+                      top: r.top + inset,
+                      bottom: r.bottom - inset,
+                    },
+              };
+            })
+            .filter(({ r }) => r.width > 0);
+          const overlap: string[] = [];
+          for (let i = 0; i < texts.length; i++) {
+            for (let j = i + 1; j < texts.length; j++) {
+              const a = texts[i].em;
+              const b = texts[j].em;
+              const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+              const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+              if (w > 0 && h > 0) {
+                overlap.push(
+                  `${texts[i].text} と ${texts[j].text}(${w.toFixed(1)}×${h.toFixed(1)})`
                 );
-              })
-              .map((t) => t.textContent ?? "");
-          })
-        );
-        expect(cut, `${path} の ${width}px で切れた文字`).toEqual([]);
-        checked += 1;
+              }
+            }
+          }
+          return {
+            texts: texts.length,
+            cut: texts
+              .filter(
+                ({ r }) => r.left < box.left - 0.5 || r.right > box.right + 0.5
+              )
+              .map(({ text }) => text),
+            overlap,
+          };
+        })
+      );
+    const check = async (where: string) => {
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        const charts = await measure();
+        expect(
+          charts.length,
+          `${where} の ${width}px の図の数`
+        ).toBeGreaterThan(0);
+        for (const c of charts) {
+          // 図が見つからない・文字が 1 つも無いときに、下の 2 つが空回りして通らないようにする
+          expect
+            .soft(c.texts, `${where} の ${width}px の図の文字の数`)
+            .toBeGreaterThan(0);
+          expect.soft(c.cut, `${where} の ${width}px で切れた文字`).toEqual([]);
+          expect
+            .soft(c.overlap, `${where} の ${width}px で重なった文字`)
+            .toEqual([]);
+        }
       }
+    };
+    for (const path of pages) {
+      await page.goto(path);
+      await check(path);
     }
-    expect(checked).toBe(9);
+    // トップの地図は、選んだ指標の地図を差し替えて出すので、経年の図のある指標を選んで見る。
+    // 集め方が丸ごと壊れたとき(印の文字列が変わったなど)にも赤にする。一部のページだけが
+    // 落ちる壊れ方は捕まえない(図の数はデータセットの取り下げで変わるので、下限を置かない)
+    expect(pages.length).toBeGreaterThan(1);
+    expect(trendMaps.length).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/");
+    const entries = await page.evaluate(
+      () =>
+        JSON.parse(
+          document.getElementById("indicator-registry")!.textContent!
+        ) as Array<{ key: string; tab: string }>
+    );
+    for (const key of trendMaps) {
+      const entry = entries.find((e) => e.key === key);
+      expect(entry, `${key} が指標の一覧にある`).toBeDefined();
+      await page.evaluate(async ({ key, tab }) => {
+        document
+          .querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)!
+          .click();
+        const select = document.getElementById(
+          "indicator-select"
+        ) as HTMLSelectElement;
+        select.value = key;
+        // 選択欄に無い指標だと値が変わらず、下の待ちが抜けなくなる
+        if (select.value !== key) throw new Error(`${key} を選べない`);
+        select.dispatchEvent(new Event("change"));
+        const stage = document.getElementById("map-stage")!;
+        const error = document.getElementById("map-error")!;
+        while (
+          error.hidden &&
+          !(
+            history.state?.indicator === key && !stage.hasAttribute("aria-busy")
+          )
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+      }, entry!);
+      await expect(page.locator("#map-error")).toBeHidden();
+      await check(`トップの ${key}`);
+    }
   });
 
   test("狭い画面で開いてから印刷しても、折れ線が描きかけにならない", async ({
