@@ -217,7 +217,7 @@ Playwright ではないテストが 3 つある。いずれも `npm run check:al
     決まった形であること(`env` の `ZIZMOR_OFFLINE`・`continue-on-error`・`if`・Checkout の中身も足せない)。
     `uses:` は Dependabot が上げるので形だけを見る(同じ action の古い SHA への差し替えは通る)
 
-YAML をパースして見る検査(ci-summary・link-check・auto-merge の build.yml 配線と各 workflow のトリガー・zizmor-workflow)は、共通の
+YAML をパースして見る検査(ci-summary・link-check・auto-merge の全体の形と build.yml 配線と各 workflow のトリガー・zizmor-workflow)は、共通の
 `scripts/__tests__/workflow-yaml.mjs` を使う。**マージキー(`<<:`)は、使っていること自体を
 違反にする** — GitHub Actions は展開しないので、`merge: true` で読むと
 GitHub では効かない値が「ある」と見え、「あること」を求める検査が緩む。`!!merge <<:` と
@@ -233,7 +233,7 @@ GitHub では効かない値が「ある」と見え、「あること」を求�
 のような組が食い違う)、エイリアスをキーにした形(yaml はエイリアスで書いたキー(`&k t: 99` と `*k : 5`)の重複を検出
 せず後に書いた値で読み、runner はアンカーを拒むか、読み直したうえで重複として拒む)、文字列のキーの重複(runner は大文字小文字を区別
 せずに重複を判定するので、大文字小文字をそろえて比べる)。どれも yaml はエラーにせず読むので、同じ値に読めればパース結果で
-比べる全体の固定(ci-summary・zizmor)を素通りする(Hayato-Isagawa/edu-evidence#868。このリポでも
+比べる全体の固定(ci-summary・zizmor・auto-merge)を素通りする(Hayato-Isagawa/edu-evidence#868。このリポでも
 `runs-on: !foo ubuntu-latest` が素通りした)。yaml のエラー(yaml が検出するキーの重複など)も拾うが、こちらは
 `parseWorkflow` が例外を投げるので、全部の workflow を読む auto-merge・ci-summary のテストでも赤になる。
 GitHub 側で読みが変わって挙動が変わるかは、actions/runner と YamlDotNet 5.3.0 のソースを読んで確かめただけで、

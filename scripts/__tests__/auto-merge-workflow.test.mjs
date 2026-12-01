@@ -495,12 +495,15 @@ test("workflow 全体が決まった形(ステップ・env・if・権限を足�
 });
 
 // 実ファイルでは「形が合っている」ことしか見えない。判定が緩んで何でも通すようになっても緑のままなので、
-// 実ファイルを 1 か所ずつ書き換えて、落ちることを見る。どれも、ほかのテストだけでは緑のまま通る。
-const USES_LINE =
-  /^ {8}uses: dependabot\/fetch-metadata@[0-9a-f]{40} # v\d+\n/m;
+// 実ファイルを 1 か所ずつ書き換えて、落ちることを見る。多くは、ほかのテストだけでは緑のまま通る
+// (job を足す・timeout を外す・トリガーを替える・if: を書き換える、は別のテストでも落ちる)。
+// uses: の行は SHA も後ろのコメントも Dependabot が書き換えるので、どちらも決め打ちしない。
+const USES_LINE = /^ {8}uses: dependabot\/fetch-metadata@[0-9a-f]{40}[^\n]*\n/m;
 const METADATA_WITH =
   "        with:\n          github-token: ${{ secrets.GITHUB_TOKEN }}\n";
 const MERGE_STEP = "      - name: Wait for CI, then merge\n";
+const MERGE_IF =
+  "        if: steps.metadata.outputs.update-type != 'version-update:semver-major'";
 const JOB_HEAD = "    runs-on: ubuntu-latest\n    timeout-minutes: 30\n";
 const usesLine = (src) => {
   const m = USES_LINE.exec(src);
@@ -625,6 +628,51 @@ const SHAPE_MUTATIONS = [
   [
     "job の timeout を外す",
     (s) => replaceOnce(s, "    timeout-minutes: 30\n", ""),
+  ],
+  ["major を外す if: を消す", (s) => replaceOnce(s, `${MERGE_IF}\n`, "")],
+  [
+    "major を外す if: を metadata のステップへ移す",
+    (s) =>
+      replaceOnce(
+        replaceOnce(s, `${MERGE_IF}\n`, ""),
+        "        id: metadata\n",
+        `        id: metadata\n${MERGE_IF}\n`
+      ),
+  ],
+  [
+    "major を外す if: に always() を足す",
+    (s) =>
+      replaceOnce(
+        s,
+        MERGE_IF,
+        `${MERGE_IF.replace("if: ", "if: always() || ")}`
+      ),
+  ],
+  [
+    "job の if: から actor の条件を外す",
+    (s) => replaceOnce(s, " && github.actor == 'dependabot[bot]' #", " #"),
+  ],
+  [
+    "job の if: から作成者の条件を外す",
+    (s) =>
+      replaceOnce(
+        s,
+        "if: github.event.pull_request.user.login == 'dependabot[bot]' && ",
+        "if: "
+      ),
+  ],
+  [
+    "metadata の with に入力を足す",
+    (s) =>
+      replaceOnce(
+        s,
+        METADATA_WITH,
+        `${METADATA_WITH}          skip-verification: true\n`
+      ),
+  ],
+  [
+    "metadata の id を替える",
+    (s) => replaceOnce(s, "        id: metadata\n", "        id: meta\n"),
   ],
 ];
 
