@@ -1872,4 +1872,120 @@ test.describe("図の文字", () => {
     expect(lines.length).toBeGreaterThan(0);
     for (const dash of lines) expect(dash).toBe("none");
   });
+
+  test("地図の文字(凡例の帯と位置の地図の地名)は、320px の画面でも 11px 以上で、svg の外へ出ない", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    // 凡例の帯(都道府県の地図)と位置の地図(沖縄の市町村の地図)を持つページと、トップで
+    // 切り替えて出す地図を dist から集める
+    const dist = "dist";
+    const hasMapText = (html: string) =>
+      html.includes("-ramp") || html.includes(">本島<");
+    const pages = readdirSync(dist, { recursive: true, encoding: "utf8" })
+      .filter(
+        (f) =>
+          (f === "index.html" || f.endsWith("/index.html")) &&
+          hasMapText(readFileSync(`${dist}/${f}`, "utf8"))
+      )
+      .map((f) => `/${f.replace(/index\.html$/, "")}`);
+    const maps = readdirSync(`${dist}/maps`)
+      .filter((f) => hasMapText(readFileSync(`${dist}/maps/${f}`, "utf8")))
+      .map((f) => f.replace(/\.svg$/, ""));
+    expect(pages.length).toBeGreaterThan(1);
+    expect(maps.length).toBeGreaterThan(1);
+    const measure = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<SVGSVGElement>("main svg")]
+          .filter(
+            (svg) =>
+              !svg.closest(".chart-switch") &&
+              (svg.viewBox?.baseVal?.width ?? 0) >= 100 &&
+              svg.getBoundingClientRect().width > 0
+          )
+          .flatMap((svg) => {
+            const box = svg.getBoundingClientRect();
+            const scale = box.width / svg.viewBox.baseVal.width;
+            return [...svg.querySelectorAll("text")]
+              .filter(
+                (t) =>
+                  (t.textContent ?? "").trim() &&
+                  t.getBoundingClientRect().width > 0
+              )
+              .map((t) => {
+                const r = t.getBoundingClientRect();
+                return {
+                  text: t.textContent!.trim(),
+                  font: parseFloat(getComputedStyle(t).fontSize) * scale,
+                  // 外へ出た向きと量(px)。左右は 0.5px、上下は 1.5px まで許す(字の箱は
+                  // 字の上下の余白を含むので、字そのものより上下に広い)。失敗したときに、
+                  // どの向きにどれだけ出たかが分かるように書き出す
+                  out: [
+                    ["左", box.left - r.left, 0.5],
+                    ["右", r.right - box.right, 0.5],
+                    ["上", box.top - r.top, 1.5],
+                    ["下", r.bottom - box.bottom, 1.5],
+                  ]
+                    .filter(([, d, allow]) => (d as number) > (allow as number))
+                    .map(
+                      ([side, d]) => `${side}へ ${(d as number).toFixed(2)}px`
+                    )
+                    .join("、"),
+                };
+              });
+          })
+      );
+    const check = async (where: string) => {
+      const texts = await measure();
+      // 地図の文字が 1 つも無いときに、下の判定が空回りして通らないようにする
+      expect(texts.length, `${where} の地図の文字の数`).toBeGreaterThan(0);
+      for (const { text, font, out } of texts) {
+        expect.soft(font, `${where} の「${text}」`).toBeGreaterThanOrEqual(11);
+        expect.soft(out, `${where} の「${text}」が svg の外へ出る`).toBe("");
+      }
+    };
+    // 320px は地図がいちばん縮む幅。390px と 1280px も見る
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const path of pages) {
+        await page.goto(path);
+        await check(`${path} の ${width}px`);
+      }
+      await page.goto("/");
+      const entries = await page.evaluate(
+        () =>
+          JSON.parse(
+            document.getElementById("indicator-registry")!.textContent!
+          ) as Array<{ key: string; tab: string }>
+      );
+      for (const key of maps) {
+        const entry = entries.find((e) => e.key === key);
+        expect(entry, `${key} が指標の一覧にある`).toBeDefined();
+        await page.evaluate(async ({ key, tab }) => {
+          document
+            .querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)!
+            .click();
+          const select = document.getElementById(
+            "indicator-select"
+          ) as HTMLSelectElement;
+          select.value = key;
+          if (select.value !== key) throw new Error(`${key} を選べない`);
+          select.dispatchEvent(new Event("change"));
+          const stage = document.getElementById("map-stage")!;
+          const error = document.getElementById("map-error")!;
+          while (
+            error.hidden &&
+            !(
+              history.state?.indicator === key &&
+              !stage.hasAttribute("aria-busy")
+            )
+          ) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
+        }, entry!);
+        await expect(page.locator("#map-error")).toBeHidden();
+        await check(`トップの ${key} の ${width}px`);
+      }
+    }
+  });
 });
