@@ -11,8 +11,9 @@
 - 可視化: Observable Plot を**ビルド時に静的 SVG 生成**(クライアント JS を増やさない)。チャートには必ず等価なデータテーブルを併設する。
   例外は立体地図のページ(`/explore/`)だけで、three.js をクライアントで動かす(ADR 0009)。**three の minor 以上の定期の更新は
   Dependabot が出さない**(`dependabot.yml` の ignore)。上げるときは手で上げ、ページを目で確かめる。
-  この ignore はセキュリティ更新には効かない — three に脆弱性が出ると minor の更新の PR が出て、major でなければ
-  自動マージに乗るので、そのときもページを目で確かめる(ADR 0009)
+  この ignore はセキュリティ更新には効かない — three に脆弱性が出ると minor の更新の PR が出る。
+  **three と `@types/three` を含む Dependabot の PR は、patch も含めて自動ではマージされない**
+  (`dependabot-auto-merge.yml` の `HOLD`)。開いたまま残るので、ページを目で確かめてから手でマージする(ADR 0009)
 
 **Node の版を上げるときは、Cloudflare 側のビルド変数 `NODE_VERSION` も同じ値に上げる。**(姉妹リポでの決定の記録: Hayato-Isagawa/edu-evidence の ADR 0046 / 0047)Workers Builds は `.tool-versions` を読むが、その版ではビルドしない(2026-11-12 実測: 24.22.2 を指定しても既定の 24.22.1 で走った)。ビルドの版を決めるのは Worker `okinawa-in-data` の `NODE_VERSION` で、`.node-version` より優先される(2026-11-13 実測: `.node-version` に 26.13.1 を置いても `NODE_VERSION` の 24.22.3 で走った)。ダッシュボードのビルド変数は、本番(`main`)とプレビュー(それ以外のブランチ)の 2 つのトリガーに同じ値をまとめて保存する。出たばかりの版は、Workers Builds のツールのインストール段階でビルドが落ちる(2026-11 の 24.22.3 は通るまで 1 日以上かかった)。Workers Builds の npm は `package.json` の `packageManager` でしか変わらず、無ければ既定の 10.9.2 になる。新しい Node に同梱の npm の版(nodejs.org の `dist/index.json` の `npm` 欄)に合わせる。このため次の順で上げる。
 
@@ -143,7 +144,11 @@ Playwright ではないテストが 3 つある。いずれも `npm run check:al
   **6 本とも壊れ方が静かで、CI は緑のまま結果だけが変わる**:
   - `dependabot-auto-merge.yml` の待機ロジック — **main への唯一の自動書き込み経路**。
     2026-08-09 に a11y.yml を e2e.yml に置き換えて job 名が変わったとき、30 分沈黙 → CANCELLED に
-    化け、PR が 2 本溜まるまで気づけなかった(2026-08-11 に修正)
+    化け、PR が 2 本溜まるまで気づけなかった(2026-08-11 に修正)。
+    three と `@types/three` を含む更新は、CI が緑でもマージの手順に入らず正常に終わること(名前は完全一致。
+    大文字と小文字は区別しない)、更新される依存の名前を読めないときと、名前の一覧が fetch-metadata の
+    出す形(`", "` 区切り)でないときは落ちることも固定している。**metadata のステップが fetch-metadata であることと、
+    ステップの並びは固定していない**(別のステップでマージする形は素通りする)
   - `link-check.yml` の通知分岐 — open な Issue があると検出を捨てていたため、
     2026-08-17 に見つかった 404 が 2 日間どこにも出なかった(404 自体は 2026-08-19 に直し、
     通知の穴は 2026-08-20 に塞いだ)。既存 Issue の**探し方**(ラベル・状態)と**扱い方**

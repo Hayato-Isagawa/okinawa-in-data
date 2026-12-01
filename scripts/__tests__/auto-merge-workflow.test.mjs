@@ -217,8 +217,9 @@ const API_ERROR = Symbol("api error");
  * @param responses 1 回目・2 回目…の check-runs 応答。足りなくなったら最後のものを繰り返す。
  *                  API_ERROR を混ぜると gh api が失敗する。
  * @param anchors   ANCHORS を差し替える。名前の照合規則そのものを試すときだけ使う。
+ * @param deps      fetch-metadata の dependency-names の値(", " 区切り)。null なら渡さない。
  */
-function runLoop(responses, { anchors } = {}) {
+function runLoop(responses, { anchors, deps = "astro", noGh = false } = {}) {
   const dir = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), "automerge-"))
   );
@@ -288,15 +289,23 @@ esac
       REPO: "owner/repo",
       SHA: "deadbeef",
       PR_URL: "https://example.invalid/pr/1",
+      ...(deps === null ? {} : { DEPENDENCY_NAMES: deps }),
     },
   });
 
-  const polls =
-    Number(fs.readFileSync(path.join(dir, "counter"), "utf8").trim()) - 1;
-  const ghArgs = fs
-    .readFileSync(path.join(dir, "gh-args"), "utf8")
-    .trim()
-    .split("\n");
+  // gh を 1 回も呼ばずに終わる経路(依存の名前で止める)では、どちらのファイルも出来ない。
+  // **noGh を渡したテストでだけ許す。** ほかのテストは、gh を呼ぶ前に終わったら
+  // ここの読み取りで落ちる(それらしい文言だけ出して先に終わる壊れ方を通さない)。
+  const counter = path.join(dir, "counter");
+  const argsFile = path.join(dir, "gh-args");
+  if (noGh) {
+    assert.ok(!fs.existsSync(counter), "gh api を呼んでいる");
+    assert.ok(!fs.existsSync(argsFile), "gh を呼んでいる");
+  }
+  const polls = noGh ? 0 : Number(fs.readFileSync(counter, "utf8").trim()) - 1;
+  const ghArgs = noGh
+    ? []
+    : fs.readFileSync(argsFile, "utf8").trim().split("\n");
   fs.rmSync(dir, { recursive: true, force: true });
 
   return { code: res.status, out: `${res.stdout}${res.stderr}`, polls, ghArgs };
@@ -955,4 +964,99 @@ test("check-runs を解釈できないときも、黙って死なずに理由を
   assert.equal(r.code, 1);
   assert.match(r.out, /check-runs を解釈できない/);
   assert.equal(r.polls, 1);
+});
+
+// --- 人が目で確かめてから入れる依存 ---------------------------------------
+//
+// three は 0.x 系で minor の更新が破壊的変更を含みうるのに、立体地図のページのテストは
+// 描いた絵を見ない(ADR 0009)。dependabot.yml の ignore はセキュリティ更新には効かないので、
+// 自動マージの側で外す。CI が全部緑でも、マージの手順に入らないことを見る。
+
+test("three を含む更新は、CI が緑でもマージせず、PR を開いたまま正常に終わる", () => {
+  const r = runLoop([checkRuns(...ANCHORS_OK)], { deps: "three", noGh: true });
+  assert.equal(r.code, 0);
+  assert.doesNotMatch(r.out, /MERGED/);
+  assert.match(r.out, /three を含む更新は自動でマージしない/);
+  // check を待たずに終わる。gh は 1 回も呼ばない(マージも、その前の取得も)。
+  assert.deepEqual(r.ghArgs, []);
+});
+
+// fetch-metadata は名前を ", " でつないで出す(グループの更新では複数が並ぶ)。
+for (const deps of [
+  "@types/three",
+  "three, @types/three",
+  "astro, three",
+  "three, astro",
+  "astro, @types/three, tailwindcss",
+  "Three",
+  "astro, @Types/Three",
+]) {
+  test(`止める依存が一覧のどこにあってもマージしない(${deps})`, () => {
+    const r = runLoop([checkRuns(...ANCHORS_OK)], { deps, noGh: true });
+    assert.equal(r.code, 0);
+    assert.doesNotMatch(r.out, /MERGED/);
+    assert.match(r.out, /を含む更新は自動でマージしない/);
+    assert.deepEqual(r.ghArgs, []);
+  });
+}
+
+test("名前が似ているだけの別の依存は、これまでどおりマージする", () => {
+  // 完全一致で見る。部分一致にすると、止めると決めていない依存まで黙って溜まる。
+  const r = runLoop([checkRuns(...ANCHORS_OK)], {
+    deps: "three-stdlib, @react-three/fiber, @types/three-extra, threejs",
+  });
+  assert.equal(r.code, 0);
+  assert.match(r.out, /MERGED/);
+});
+
+for (const [label, deps] of [
+  ["空", ""],
+  ["渡されていない", null],
+]) {
+  test(`依存の名前を読めないとき(${label})は、マージせず落ちる`, () => {
+    // env の配線や metadata の出力が欠けると、名前は空になる。空を「止める依存は無い」と
+    // 読むと、three を含む更新が素通りする。
+    const r = runLoop([checkRuns(...ANCHORS_OK)], { deps, noGh: true });
+    assert.equal(r.code, 1);
+    assert.match(r.out, /想定の形でない/);
+    assert.doesNotMatch(r.out, /MERGED/);
+  });
+}
+
+// fetch-metadata 自身も Dependabot が上げる。出力の形が変わったとき、名前を取り違えて
+// 「止める依存は無い」と読むのではなく、判定せずに落ちること。
+for (const [label, deps] of [
+  ["空白だけ", " "],
+  ["カンマだけ", ","],
+  ["末尾のカンマ", "three,"],
+  ["余分な空白", "astro ,  three "],
+  ["末尾にタブ", "three\t"],
+  ["末尾に CR", "three\r"],
+  ["空白区切り", "astro three"],
+  ["JSON の形", '["three"]'],
+  ["改行区切り", "astro\n three"],
+  ["末尾に改行", "astro\n"],
+  ["空白の無いカンマ", "astro,three"],
+  ["先頭に空白", " astro"],
+]) {
+  test(`依存の名前が想定の形でないとき(${label})は、マージせず落ちる`, () => {
+    const r = runLoop([checkRuns(...ANCHORS_OK)], { deps, noGh: true });
+    assert.equal(r.code, 1);
+    assert.match(r.out, /想定の形でない/);
+    assert.doesNotMatch(r.out, /MERGED/);
+  });
+}
+
+test("止める依存は three と型定義で、名前は metadata の出力から渡している", () => {
+  assert.deepEqual(shellArray("HOLD"), ["three", "@types/three"]);
+  // runLoop は自分で渡した値しか見られない。YAML 側の束縛が外れると名前は空になり、
+  // 上のとおり全部の PR が落ちる(止まる側だが、原因が分かる形で固定しておく)。
+  const steps = parseWorkflow(fs.readFileSync(WORKFLOW, "utf8")).jobs[
+    "auto-merge"
+  ].steps;
+  const merge = steps.find((s) => s.name === "Wait for CI, then merge");
+  assert.equal(
+    merge?.env?.DEPENDENCY_NAMES,
+    "${{ steps.metadata.outputs.dependency-names }}"
+  );
 });

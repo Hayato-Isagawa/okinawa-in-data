@@ -44,8 +44,42 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.pull_request.head.sha }}
+          DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
         run: |
           set -euo pipefail
+
+          # 人がページを目で確かめてから入れる依存(ADR 0009)。three は 0.x 系で minor の更新が
+          # 破壊的変更を含みうるのに、立体地図のページのテストは描いた絵を見ないので、CI が
+          # 緑でも壊れていないとは言えない。dependabot.yml の ignore はセキュリティ更新には
+          # 効かないので、ここで外す。**完全一致で見る** — 似た名前の別の依存まで巻き込まない。
+          HOLD=("three" "@types/three")
+
+          # fetch-metadata は名前を ", " でつないで出す。**この形でなければ(空も含む)、判定せずに
+          # 落とす** — 名前を読めないまま、または取り違えたまま進むと、上の依存を含む更新を
+          # 「含まない」と読んで素通りさせる。
+          deps="${DEPENDENCY_NAMES:-}"
+          form='^[A-Za-z0-9@._/-]+(, [A-Za-z0-9@._/-]+)*$'
+          if ! [[ "$deps" =~ $form ]]; then
+            echo "更新される依存の名前が想定の形でない: \"$deps\"。判定できないのでマージしない。" >&2
+            exit 1
+          fi
+          # here-string の中のコマンド置換は失敗しても止まらないので、先に変数で受ける。
+          # 大文字と小文字の違いでは見逃さない。
+          if ! names=$(printf '%s' "$deps" | tr ',' '\n' | tr '[:upper:]' '[:lower:]'); then
+            echo "更新される依存の名前を分けられない。判定できないのでマージしない。" >&2
+            exit 1
+          fi
+          held=""
+          while IFS= read -r dep; do
+            dep="${dep# }"
+            for hold in "${HOLD[@]}"; do
+              [ "$dep" != "$hold" ] || held="$dep"
+            done
+          done <<< "$names"
+          if [ -n "$held" ]; then
+            echo "${held} を含む更新は自動でマージしない。ページを目で確かめてから、人がマージする。"
+            exit 0
+          fi
 
           # **待つ check を列挙しない。** 列挙は古くなる。実際 2026-08-09 に a11y.yml を
           # e2e.yml に差し替えたとき、ここが "Playwright a11y" のまま残り、それ以降の
