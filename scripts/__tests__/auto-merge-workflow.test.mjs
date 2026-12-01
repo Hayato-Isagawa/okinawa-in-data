@@ -428,7 +428,7 @@ test("check-runs を読む権限と、見に行く SHA が宣言されている"
 // どちらも、その外側の書き換えは見えない — `id: metadata` を残したままステップの中身を差し替える、
 // 判定なしでマージするステップを前に足す、continue-on-error で失敗を隠す、workflow や job の env・
 // defaults で本体の動きを変える、など。そこでパースした workflow 全体を、決まった形と比べる。
-// uses: の SHA は Dependabot が上げるので形だけを見る。run: の中身はここでは固定せず(写しを置かない)、
+// uses: の SHA は Dependabot が上げるので形だけを見る。run: の中身はここでは比べず(下の写しとの照合が見る)、
 // テストが走らせる本文(字面で取り出したもの)が、パースしたマージのステップの run: そのものであることを見る。
 // 読みが食い違いうる書き方とマージキーは、全部の workflow に当てる別のテストが落とす
 // (zizmor-workflow.test.mjs の ambiguousYaml と、このファイルの parseWorkflowFile)。
@@ -487,6 +487,68 @@ function assertWorkflowShape(src) {
         ],
       },
     },
+  });
+}
+
+// --- マージのステップの本体 ------------------------------------------------
+//
+// 下の待機ループのテストは本体を走らせて挙動を見るが、止められるのは与えた入力で結果が変わる書き換えだけ。
+// 与えていない入力でだけ効く書き換え(判定の前後に別のマージを足す、見ない check の配列に後から足す、
+// 1 ページに収まるかの閾値をずらす、jq で app を絞る、など)と、テストの環境でだけ判定を残す書き換えは
+// 緑のまま通る(Hayato-Isagawa/okinawa-in-data#100 で、8 通りを実際に試して通った)。そこで本体の写しを置き、
+// 1 文字ずつ比べる。**本体を変えたら、写しもコピーで直す**(コメントの手直しでも落ちる)。
+// 本体と写しを同じ変更で両方書き換える形は通る — それは PR の差分で見る。
+const RUN_COPY = path.join(HERE, "fixtures", "auto-merge", "merge-run.sh");
+
+function assertRunIsTheCopy(src) {
+  const steps = parseWorkflow(src)?.jobs?.["auto-merge"]?.steps;
+  const merge = (Array.isArray(steps) ? steps : []).filter(
+    (s) => s?.name === "Wait for CI, then merge"
+  );
+  assert.equal(merge.length, 1, "マージのステップが 1 つでない");
+  assert.equal(
+    merge[0].run,
+    fs.readFileSync(RUN_COPY, "utf8"),
+    "マージのステップの run: が写し(fixtures/auto-merge/merge-run.sh)と違う"
+  );
+}
+
+test("マージのステップの run: は、写しと 1 文字ずつ同じ", () => {
+  assertRunIsTheCopy(fs.readFileSync(WORKFLOW, "utf8"));
+});
+
+// 挙動のテストが 1 本も赤にならない書き換え(#100 のレビューで通ったもの)で、写しとの照合が落ちることを見る。
+for (const [label, from, to] of [
+  [
+    "失敗の分岐で、出力を捨ててマージする",
+    '              exit 1\n            fi\n\n            if [ "$pending" -eq 0 ]; then',
+    '              gh pr merge --squash "$PR_URL" > /dev/null\n              exit 1\n            fi\n\n            if [ "$pending" -eq 0 ]; then',
+  ],
+  [
+    "見ない check の配列に後から足す",
+    '          seen=""\n',
+    '          IGNORE_EXACT+=("npm audit" "zizmor")\n          seen=""\n',
+  ],
+  [
+    "1 ページに収まるかの閾値をずらす",
+    'if [ "$total" -gt "$got" ]; then',
+    'if [ "$total" -gt "$((got + 100))" ]; then',
+  ],
+  [
+    "結論が空の完了を成功に読み替える",
+    '(.conclusion // "unknown")',
+    '(.conclusion // "success")',
+  ],
+  [
+    "テストの環境でだけ判定を残す",
+    "          set -euo pipefail\n",
+    '          set -euo pipefail\n          [ -n "${DIR:-}" ] || exec gh pr merge --squash "$PR_URL"\n',
+  ],
+  ["コメントを 1 文字変える", "# 自分自身。待つと", "# 自分自身。待つ と"],
+]) {
+  test(`fixture: 本体の${label}と、写しとの照合が落ちる`, () => {
+    const mutated = replaceOnce(fs.readFileSync(WORKFLOW, "utf8"), from, to);
+    assert.throws(() => assertRunIsTheCopy(mutated), assert.AssertionError);
   });
 }
 
