@@ -57,6 +57,23 @@ astro dev --background
 external-links はテストの中で `dist/` を走査し、headers は `dist/_headers` を読む。datasets は `data/` から対象を作り、公開範囲のテストは `dist/datasets/`・`dist/data/`・sitemap も走査する。external-links と headers 以外は `scripts/serve-dist.mjs` が配る `dist/` をブラウザで開く(同じポートに残っているサーバーは使わず、ポートが埋まっていれば起動の時点で止まる)。spec が読むパスはリポのルートから解決するので、別のディレクトリから `-c playwright.config.ts` で起動しても同じ対象を見る(config を渡さないと webServer・globalSetup・`forbidOnly` が効かない)。
 CI では `test.only` が混ざると落ちる(`forbidOnly`)。
 
+**全部を Chromium と WebKit の 2 つで回す**(`playwright.config.ts` の `projects`。日本では Safari が全端末の 2 割強、
+スマートフォンの 4 割を占める — StatCounter、2026-11)。手元で WebKit を初めて回すときは `npx playwright install webkit` が要る。
+**WebKit のビルドは Safari そのものではなく、CI(Linux)のものは macOS のものとも別**なので、通ることは Safari で
+動くことの保証ではない。Firefox は回していない(同じ統計で全端末の約 3%)。WebKit で書き方を変えている所:
+
+- **Tab キー** — macOS の WebKit は、Safari の既定と同じく Tab ではリンクやボタンに止まらない。`tests/keys.ts` の
+  `tabKey()` が、そのときだけ Option+Tab を返す。**テストで Tab を押すときは `tabKey()` を使う**(素の `"Tab"` だと、
+  WebKit ではフォーカスが移らず、落ちるか、何も確かめないまま通る)
+- **強制カラー** — WebKit は `forced-colors: active` のメディアクエリには当たるが、色は置き換えない。色が置き換わることを
+  前提にしたテスト(地図の凡例とタブ)は WebKit では skip する。メディアクエリの中の CSS を見るテストは回る
+- **計測のビーコン** — `explore.spec.ts` は、Cloudflare Web Analytics の送信に、テストの中で代わりに応答する。
+  localhost からの送信が断られ、WebKit がそれをページのエラーとして報告するため。スクリプトは本物を読み込み、
+  送信も試みるので、CSP の `script-src` と `connect-src` の検査はどちらも残る(スクリプトごと差し替えない)
+- **起動のフラグ** — `explore.spec.ts` のソフトウェア描画のフラグは Chromium にだけ渡す。Linux の WebKit は、
+  知らない引数で起動に失敗する。WebKit で地図が代替表示に黙って落ちないことは、地図の枠が見えることの検査が担う
+- ブラウザを足す・外すときは、`e2e.yml` の導入のステップと、キャッシュのキー(入れるブラウザの名前を含む)も直す
+
 - **`a11y.spec.ts`** — dist の全ページを axe にかける
 - **`datasets.spec.ts`** — データセットページが「サイトの約束」を守っているか。
   `npm run check:data` は meta.json のスキーマを見るが、**それが実際にページへ出ているかは

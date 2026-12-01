@@ -17,6 +17,13 @@ export default defineConfig({
   use: {
     baseURL,
   },
+  // Chromium(Chrome と Edge)に加えて WebKit(Safari のエンジン)でも全部を回す。画面の大きさや
+  // UA は既定のまま(devices の端末設定は使わない — テストが自分で幅を決めている)。
+  // WebKit のビルドは Safari そのものではなく、CI(Linux)のものは macOS のものとも別。
+  projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
+    { name: "webkit", use: { browserName: "webkit" } },
+  ],
   webServer: {
     // astro preview ではなく scripts/serve-dist.mjs で dist を配る。astro 7 の preview は
     // エージェントの下では常駐に切り替わり、webServer が「exited early」で落ちる。

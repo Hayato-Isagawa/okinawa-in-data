@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
+import { tabKey } from "./keys";
 
 const DATASET = "/datasets/gakuryoku-chosa-r7-todofuken/";
 
@@ -142,7 +143,7 @@ test.describe("モバイルメニュー", () => {
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await page.locator("#mobile-menu a").last().focus();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey());
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 
@@ -151,7 +152,7 @@ test.describe("モバイルメニュー", () => {
     const toggle = page.locator("#menu-toggle");
     await toggle.click();
     await page.locator("#mobile-menu a").first().focus();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey());
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
   });
 });
@@ -159,7 +160,7 @@ test.describe("モバイルメニュー", () => {
 test.describe("ページ内リンクの着地", () => {
   test("「本文へスキップ」の着地点がヘッダーに隠れない", async ({ page }) => {
     await page.goto(DATASET);
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey());
     await page.keyboard.press("Enter");
     await page.waitForTimeout(700);
     const { header, first } = await page.evaluate(() => ({
@@ -425,7 +426,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 
     await page.mouse.move(0, 0);
     await expect.poll(async () => (await read()).size).toMatch(/^0%/);
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey());
     await link.focus();
     await expect.poll(async () => (await read()).size).toBe("100% 2px");
     await context.close();
@@ -504,7 +505,14 @@ test.describe("強制カラー", () => {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`地図の凡例の色と、選ばれているタブが区別できる(${colorScheme})`, async ({
       page,
+      browserName,
     }) => {
+      // WebKit は forced-colors: active のメディアクエリには当たるが、色そのものは置き換えない
+      // (タブの塗りが元の色のまま残り、下の比が 1.99 になる)。Safari に強制カラーの機能は無い。
+      test.skip(
+        browserName === "webkit",
+        "WebKit は強制カラーで色を置き換えない"
+      );
       // 地図のカードが現れる動きの途中だと、下のスクリーンショットが別の場所を撮る
       await page.emulateMedia({
         forcedColors: "active",
@@ -549,8 +557,8 @@ test.describe("強制カラー", () => {
       // 地の色の板が敷かれて HighlightText の文字が消える)、フォーカスの輪郭はシステムの色
       const selected = page.locator('[data-tab][aria-pressed="true"]');
       await selected.focus();
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey(true));
+      await page.keyboard.press(tabKey());
       const look = await selected.evaluate((el) => {
         const system = (name: string) => {
           const probe = document.createElement("span");
