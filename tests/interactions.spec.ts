@@ -1584,41 +1584,110 @@ test.describe("図の文字", () => {
     expect(checked).toBeGreaterThanOrEqual(20);
   });
 
-  test("ランキングの図は、幅 680 の図を縮める幅(置き場所 540〜679px)でも文字が 11px 以上", async ({
+  test("図の文字は、どの版でも、縮んで出る幅で 11px 以上(版の切り替わる境目も)", async ({
     page,
   }) => {
-    await page.goto("/datasets/shugaku-enjo-r4-todofuken/");
-    // 置き場所 540px(幅 680 の図に切り替わる境目)から、置き場所が図の幅に届くまで
-    for (const width of [614, 640, 680, 700, 725, 753]) {
-      await page.setViewportSize({ width, height: 900 });
-      const fonts = await page.locator(".chart-switch").evaluateAll((els) =>
+    test.setTimeout(120_000);
+    // 600〜1296px を 8px 刻みで回し、版の切り替わる境目(データセットのページで 613/614・
+    // 873/874px、トップで 645/646px)と、そのすぐ後の幅も足す。幅 640/680・950 の版は、
+    // 置き場所が図の幅より狭いほど縮むので、切り替わった直後の幅で文字がいちばん小さくなる。
+    // 狭い幅用の版はこの幅では広げて出るので、縮む幅(414px 未満)は 320px のテストで見る
+    const widths = [
+      ...Array.from({ length: 88 }, (_, i) => 600 + i * 8),
+      613,
+      614,
+      615,
+      645,
+      646,
+      647,
+      873,
+      874,
+      875,
+      877,
+    ].sort((a, b) => a - b);
+    const measure = () =>
+      page.locator(".chart-switch").evaluateAll((els) =>
         els.map((el) => {
           const shown = [...el.children].find(
             (c) => (c as HTMLElement).offsetWidth > 0
-          )!;
-          const svg = shown.querySelector<SVGSVGElement>(
+          );
+          const svg = shown?.querySelector<SVGSVGElement>(
             ":scope > svg, :scope > figure > svg"
-          )!;
+          );
+          if (!shown || !svg) return { version: "", min: NaN };
           const scale =
             svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+          const fonts = [...svg.querySelectorAll("text")]
+            .filter((t) => (t.textContent ?? "").trim())
+            .map((t) => parseFloat(getComputedStyle(t).fontSize) * scale);
+          // 文字が 1 つも無いときは NaN にして、下の判定で赤にする
           return {
             version: shown.className,
-            min: Math.min(
-              ...[...svg.querySelectorAll("text")]
-                .filter((t) => (t.textContent ?? "").trim())
-                .map((t) => parseFloat(getComputedStyle(t).fontSize) * scale)
-            ),
+            min: fonts.length > 0 ? Math.min(...fonts) : NaN,
           };
         })
       );
-      expect(fonts.length, `${width}px の図の数`).toBeGreaterThan(0);
-      for (const { version, min } of fonts) {
-        expect(version, `${width}px の版`).toBe("chart-wide");
-        // 文字が 1 つも無いと最小値は Infinity になり、下の判定を素通りする
-        expect(min, `${width}px の図の文字が見つかる`).toBeLessThan(Infinity);
-        expect(min, `${width}px の図の文字`).toBeGreaterThanOrEqual(11);
+    const check = async (where: string, versions: string[]) => {
+      const seen = new Set<string>();
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        const charts = await measure();
+        expect(
+          charts.length,
+          `${where} の ${width}px の図の数`
+        ).toBeGreaterThan(0);
+        for (const { version, min } of charts) {
+          seen.add(version);
+          expect(
+            min,
+            `${where} の ${width}px の ${version} の文字`
+          ).toBeGreaterThanOrEqual(11);
+        }
       }
+      // 幅の回し方が崩れて、見るはずの版が 1 度も出ないまま緑にならないようにする
+      expect([...seen].sort(), `${where} で出た版`).toEqual(
+        [...versions].sort()
+      );
+    };
+    // 折れ線(児童扶養手当)、上位 10 件のランキング(幅 680 の版だけ文字が 14px)、テーマページの棒
+    for (const path of [
+      "/datasets/jido-fuyo-teate-keinen/",
+      "/datasets/shugaku-enjo-r4-todofuken/",
+      "/themes/education-poverty/",
+    ]) {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto(path);
+      await check(path, ["chart-narrow", "chart-wide", "chart-full"]);
     }
+    // トップの地図の経年の図は、置き場所の幅がデータセットのページと違い、幅 950 の版が無い
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/");
+    await page.evaluate(async () => {
+      document
+        .querySelector<HTMLButtonElement>('[data-tab="national"]')!
+        .click();
+      const select = document.getElementById(
+        "indicator-select"
+      ) as HTMLSelectElement;
+      select.value = "national-suimin";
+      if (select.value !== "national-suimin") {
+        throw new Error("national-suimin を選べない");
+      }
+      select.dispatchEvent(new Event("change"));
+      const stage = document.getElementById("map-stage")!;
+      const error = document.getElementById("map-error")!;
+      while (
+        error.hidden &&
+        !(
+          history.state?.indicator === "national-suimin" &&
+          !stage.hasAttribute("aria-busy")
+        )
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    });
+    await expect(page.locator("#map-error")).toBeHidden();
+    await check("トップの national-suimin", ["chart-narrow", "chart-wide"]);
   });
 
   test("図の文字が、図の左右の端で切れず、互いに重ならない(図のある全ページとトップの経年の図)", async ({
