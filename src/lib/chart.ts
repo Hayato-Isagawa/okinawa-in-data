@@ -27,9 +27,15 @@ export function renderPlotSvg(options: PlotOptions): string {
 
 /**
  * 狭い幅用の図の幅。幅 640・680 の図は 390px の画面で 6px 前後の文字まで縮むので、
- * この幅でもう 1 枚描く(390px の画面のカードの内側は約 316px で、縮んでも 12px 前後に残る)
+ * この幅でもう 1 枚描く
  */
 export const NARROW_CHART_WIDTH = 340;
+
+/**
+ * 狭い幅用の図の文字の大きさ。320px の画面ではカードの内側が 246px になり、図が 0.72 倍に
+ * 縮むので、縮んでも 11px を割らない大きさにする(幅の広い図の 13〜14px より大きい)
+ */
+export const NARROW_FONT_SIZE = 15.5;
 
 /**
  * 広い置き場所用の図の幅。データセットのページとテーマページでは、1024px 以上の画面で
@@ -163,36 +169,44 @@ export function renderLineChartSvg(params: {
 
   const plotWidth = width ?? 640;
   const narrow = plotWidth < 480;
+  const fontSize = narrow ? NARROW_FONT_SIZE : 13;
+  // 13px のときに決めた余白や間隔を、文字の大きさに合わせて広げる倍率
+  const em = fontSize / 13;
   const xDomain = [...new Set(rows.map((r) => r[xIdx]))];
   // 縦軸の目盛りの数字が左端で切れないよう、Plot が実際に書く目盛りの文字(小数の桁や
   // 3 桁ごとのカンマも Plot の書式のまま)の幅から左の余白を決める。目盛りの線(6)と
-  // 間(3)に、字の幅の見積もりの誤差の分(4)を足す。狭くて済む図は 56 のまま
+  // 間(3)に、字の幅の見積もりの誤差の分(13px で 4)を足す。狭くて済む図は 56 のまま
   const marginLeft = Math.max(
     56,
     Math.ceil(
       Math.max(
         0,
-        ...yTickLabels(points, xDomain, plotWidth).map(estimateNumberWidth)
-      )
-    ) + 13
+        ...yTickLabels(points, xDomain, plotWidth).map((label) =>
+          estimateNumberWidth(label, fontSize)
+        )
+      ) +
+        4 * em
+    ) + 9
   );
   // 和暦ラベルは 1 つ 5〜7 文字あり、10 個を超えると横書きでは隣と重なる。
   // 重なる図(狭い幅では帯の幅に収まらない図も)だけ縦書きにし、その分の下余白と
   // 軸ラベル位置を確保する(幅 640 で 5 ラベル程度の図は横書きで読めるため従来のまま)
   const bandWidth = (plotWidth - marginLeft - 20) / xDomain.length;
-  const widestLabel = Math.max(...xDomain.map(estimateLabelWidth));
+  const widestLabel = Math.max(
+    ...xDomain.map((label) => estimateLabelWidth(label, fontSize))
+  );
   const rotateTicks = xDomain.length >= 10 || widestLabel + 6 > bandWidth;
   const tickSpace = rotateTicks ? Math.ceil(widestLabel) + 16 : 0;
-  // 縦書きの目盛りは 1 本に約 16px 要る。帯がそれより狭い図(狭い幅の長い経年)は
-  // 最新の年から数えて間引く
-  const tickStep = Math.ceil(16 / bandWidth);
+  // 縦書きの目盛りは 1 本に約 16px(13px のとき)要る。帯がそれより狭い図(狭い幅の長い
+  // 経年)は最新の年から数えて間引く
+  const tickStep = Math.ceil((16 * em) / bandWidth);
   const xTicks = xDomain.filter(
     (_, i) => (xDomain.length - 1 - i) % tickStep === 0
   );
   // 横書きのままの図でも、Plot 既定の labelOffset(27)では軸ラベル(「調査年」など)が
   // 中央の目盛りラベルと重なる。どちらの図も軸ラベルを目盛りの下へ逃がす
-  const labelOffset = rotateTicks ? tickSpace + 20 : 40;
-  const marginBottom = rotateTicks ? tickSpace + 40 : 44;
+  const labelOffset = rotateTicks ? tickSpace + 20 : Math.round(40 * em);
+  const marginBottom = rotateTicks ? tickSpace + 40 : Math.round(44 * em);
   const multi = yColumns.length > 1;
   const styles = seriesStyles(yColumns);
   const dashed = new Set(yColumns.filter((_, i) => styles.dashed[i]));
@@ -200,12 +214,13 @@ export function renderLineChartSvg(params: {
   return renderPlotSvg({
     width: plotWidth,
     // 余白でプロット領域が潰れないよう、図全体を余白の増分(上 10 + 下)だけ縦に伸ばす
-    height: (narrow ? 300 : 370) + (rotateTicks ? tickSpace : 14),
+    height:
+      (narrow ? 300 : 370) + (rotateTicks ? tickSpace : 14 + marginBottom - 44),
     marginLeft,
     // y 軸の単位ラベル(「↑ 人」など)は Plot 既定の marginTop 20 では最上位の目盛りと重なる
     marginTop: 30,
     marginBottom,
-    style: { fontSize: "13px", background: "transparent" },
+    style: { fontSize: `${fontSize}px`, background: "transparent" },
     // band 軸の既定は辞書順ソート。和暦ラベル(平成/令和混在)が崩れるため行順を明示する
     x: { label: xColumn, type: "band", domain: xDomain },
     // 既定の domain はデータの min/max そのもので、目盛りはその内側にしか立たない
@@ -258,11 +273,11 @@ export function renderLineChartSvg(params: {
   });
 }
 
-/** 目盛りラベルの幅の見積もり(13px。半角は約 0.62 文字分) */
-function estimateLabelWidth(label: string): number {
+/** 目盛りラベルの幅の見積もり(半角は約 0.62 文字分) */
+function estimateLabelWidth(label: string, fontSize: number): number {
   return (
     [...label].reduce((w, ch) => w + (ch.charCodeAt(0) < 128 ? 0.62 : 1), 0) *
-    13
+    fontSize
   );
 }
 
@@ -289,13 +304,13 @@ function yTickLabels(
   ].map((t) => t.textContent ?? "");
 }
 
-/** 目盛りの数字の幅の見積もり(13px。数字と符号は約 0.62 文字分、カンマと小数点は約 0.3 文字分) */
-function estimateNumberWidth(label: string): number {
+/** 目盛りの数字の幅の見積もり(数字と符号は約 0.62 文字分、カンマと小数点は約 0.3 文字分) */
+function estimateNumberWidth(label: string, fontSize: number): number {
   return (
     [...label].reduce(
       (w, ch) => w + (ch === "," || ch === "." ? 0.3 : 0.62),
       0
-    ) * 13
+    ) * fontSize
   );
 }
 
@@ -361,27 +376,37 @@ export function renderBarRankingSvg(params: {
   }
   // 軸ラベル用の下余白 14px を加算(labelOffset 40 とプロット領域維持のセット。折れ線と同じ幾何)
   const height = sorted.length * (topN ? 24 : 17) + 60 + 14;
+  const narrow = width !== undefined && width < 480;
+  // 上位 N の図は行の高さが 24px あるので、文字を大きくできる。幅 680 の図は置き場所
+  // 540px まで縮めて使う(0.79 倍)ので、14px にして 11px を割らない。幅 950 の図は 13px
+  // (置き場所 800px で 0.84 倍になり、10.95px まで下がる)。狭い幅の図は NARROW_FONT_SIZE
+  const fontSize = !topN
+    ? 11.5
+    : narrow
+      ? NARROW_FONT_SIZE
+      : width === undefined
+        ? 14
+        : 13;
 
   return renderPlotSvg({
     width: width ?? 680,
-    height,
+    height: height + (narrow && topN ? 8 : 0),
     marginLeft: topN ? 118 : 84,
-    // 棒の右の値の分。幅 680 の図は文字を 14px にしたので、11.5px のときの 44 を同じ比で広げる
-    marginRight: topN && width === undefined ? 54 : 44,
-    marginBottom: 44,
-    // 上位 N の図は行の高さが 24px あるので、文字を大きくできる。幅 680 の図は置き場所
-    // 540px まで縮めて使う(0.79 倍)ので、14px にして 11px を割らない。狭い幅の図と幅 950 の
-    // 図は 13px(幅 950 の図は置き場所 800px で 0.84 倍になり、10.95px まで下がる)
+    // 棒の右の値の分。文字が 14px 以上の図(幅 680 と狭い幅の上位 N の図)は、値の文字が
+    // 長くなるので 54 にする
+    marginRight: topN && fontSize >= 14 ? 54 : 44,
+    marginBottom: 44 + (narrow && topN ? 8 : 0),
     style: {
-      fontSize: !topN ? "11.5px" : width === undefined ? "14px" : "13px",
+      fontSize: `${fontSize}px`,
       background: "transparent",
     },
     x: { label: valueLabel, grid: true },
     y: { label: null, domain: sorted.map((d) => d.label) },
     marks: [
       // Plot 既定の labelOffset(27)では長い軸ラベル(列名)が最終目盛りと重なる。
-      // 目盛りの下の行へ逃がす(renderLineChartSvg の横書き分岐と同じ値)
-      Plot.axisX({ labelOffset: 40 }),
+      // 目盛りの下の行へ逃がす(renderLineChartSvg の横書き分岐と同じ値。狭い幅の図は
+      // 文字が大きい分だけ下げる)
+      Plot.axisX({ labelOffset: narrow && topN ? 48 : 40 }),
       Plot.barX(sorted, {
         y: "label",
         x: "value",
