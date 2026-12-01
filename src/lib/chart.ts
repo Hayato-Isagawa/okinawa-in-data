@@ -8,9 +8,14 @@ import { parseHTML } from "linkedom";
 
 type PlotOptions = Parameters<typeof Plot.plot>[0];
 
-export function renderPlotSvg(options: PlotOptions): string {
+/** finish は、描いた図(svg か figure)に文字列にする前に手を入れる */
+export function renderPlotSvg(
+  options: PlotOptions,
+  finish?: (element: Element) => void
+): string {
   const { document } = parseHTML("<!doctype html><html><body></body></html>");
   const element = Plot.plot({ ...options, document });
+  finish?.(element);
   // Plot.plot は svg 単体または figure(svg+凡例)を返す。
   // Plot は <g aria-label="bar"> のように role のない要素へ aria-label を
   // 付与するが、これは ARIA 仕様違反(axe: aria-prohibited-attr)。
@@ -81,6 +86,12 @@ export const SERIES_COLORS = [
   "#2563eb",
   "#854d0e",
 ];
+/**
+ * 同じ地域の 2 本目から順に使う破線の模様。1 つの地域に系列が上限(SERIES_SYMBOLS の数)
+ * まであっても足りる数を置く。線は幅 2 で端が丸いので、見た目は線が 2 長く隙間が 2 短い
+ * (順に、破線 8/2・短い破線 4/1・点 2/3・一点鎖線 14/2,4/2・長い破線 18/3)
+ */
+const DASH_PATTERNS = ["6,4", "2,3", "0,5", "12,4,2,4", "16,5"];
 /** 系列の点の形。色の違いが分かりにくい人と白黒の印刷のために、色と一緒に変える */
 const SERIES_SYMBOLS = [
   "circle",
@@ -95,13 +106,14 @@ const SERIES_SYMBOLS = [
  * 系列名から色と点の形を決める(series と同じ順の配列で返す)。色は地域で決め、
  * 同じ地域の系列どうしは点の形で見分ける。形は図の中で系列ごとに違うものにし、
  * 最初の沖縄の系列は丸、最初の全国の系列は四角にする(沖縄と全国が 1 本ずつの図で、
- * どの図でも同じ形になる)。同じ地域の 2 本目からの系列は破線にする(同じ色の線が
- * 年でつながって 1 本に見えないように)
+ * どの図でも同じ形になる)。同じ地域の 2 本目からの系列は破線にし(同じ色の線が
+ * 年でつながって 1 本に見えないように)、模様は同じ地域の何本目かで変える。dashes は
+ * 破線の模様(stroke-dasharray)で、実線は null
  */
 export function seriesStyles(series: string[]): {
   colors: string[];
   symbols: string[];
-  dashed: boolean[];
+  dashes: Array<string | null>;
 } {
   if (series.length > SERIES_SYMBOLS.length) {
     throw new Error(`系列が多すぎます(${series.length} 本)`);
@@ -129,14 +141,18 @@ export function seriesStyles(series: string[]): {
   const used = new Set(symbolIndexes.values());
   const rest = SERIES_SYMBOLS.map((_, i) => i).filter((i) => !used.has(i));
   let nextSymbol = 0;
+  const seen = { okinawa: 0, national: 0 };
   return {
     colors,
     symbols: series.map(
       (s) => SERIES_SYMBOLS[symbolIndexes.get(s) ?? rest[nextSymbol++]]
     ),
-    dashed: series.map(
-      (s) => region(s) !== null && s !== firstOkinawa && s !== firstNational
-    ),
+    dashes: series.map((s) => {
+      const r = region(s);
+      if (r === null) return null;
+      const n = seen[r]++;
+      return n === 0 ? null : DASH_PATTERNS[n - 1];
+    }),
   };
 }
 
@@ -209,68 +225,113 @@ export function renderLineChartSvg(params: {
   const marginBottom = rotateTicks ? tickSpace + 40 : Math.round(44 * em);
   const multi = yColumns.length > 1;
   const styles = seriesStyles(yColumns);
-  const dashed = new Set(yColumns.filter((_, i) => styles.dashed[i]));
+  const dashOf = new Map(yColumns.map((s, i) => [s, styles.dashes[i]]));
+  const patterns = [
+    ...new Set(styles.dashes.filter((d): d is string => d !== null)),
+  ];
 
-  return renderPlotSvg({
-    width: plotWidth,
-    // 余白でプロット領域が潰れないよう、図全体を余白の増分(上 10 + 下)だけ縦に伸ばす
-    height:
-      (narrow ? 300 : 370) + (rotateTicks ? tickSpace : 14 + marginBottom - 44),
-    marginLeft,
-    // y 軸の単位ラベル(「↑ 人」など)は Plot 既定の marginTop 20 では最上位の目盛りと重なる
-    marginTop: 30,
-    marginBottom,
-    style: { fontSize: `${fontSize}px`, background: "transparent" },
-    // band 軸の既定は辞書順ソート。和暦ラベル(平成/令和混在)が崩れるため行順を明示する
-    x: { label: xColumn, type: "band", domain: xDomain },
-    // 既定の domain はデータの min/max そのもので、目盛りはその内側にしか立たない
-    // (=最上位・最下位の目盛りの外側に線が描かれる)。nice で目盛り値まで domain を広げる。
-    // nice と目盛り描画で tick 数が違うと domain 上端と最上位目盛りがずれて同じ問題が残るため、
-    // 両方に同じ数を渡して上端・下端の目盛りを domain の端に一致させる
-    y: { label: yLabel ?? "", grid: true, nice: Y_TICKS, ticks: Y_TICKS },
-    // 凡例は色と点の形をまとめた symbol の凡例 1 つにする(Plot は color と symbol が
-    // 同じ列なら、形の見本を色で塗る)。文字の大きさは global.css の .chart-switch で決める
-    color: multi ? { domain: yColumns, range: styles.colors } : undefined,
-    symbol: multi
-      ? { legend: true, domain: yColumns, range: styles.symbols }
-      : undefined,
-    marks: [
-      // labelOffset は scale 側では軸に伝わらないため、軸 mark を明示する
-      Plot.axisX({
-        labelOffset,
-        ticks: xTicks,
-        ...(rotateTicks ? { tickRotate: -90 } : {}),
-      }),
-      Plot.line(points, {
-        x: "x",
-        y: "y",
-        stroke: multi ? "series" : OKINAWA_COLOR,
-        strokeWidth: 2,
-        className: "draw-line",
-        filter: (d: { series: string }) => !dashed.has(d.series),
-      }),
-      // 破線は線を描く動き(global.css の .draw-line。stroke-dasharray を使う)と両立しないので、
-      // 動きなしで出す
-      ...(dashed.size > 0
-        ? [
-            Plot.line(points, {
-              x: "x",
-              y: "y",
-              stroke: "series",
-              strokeWidth: 2,
-              strokeDasharray: "6,4",
-              filter: (d: { series: string }) => dashed.has(d.series),
-            }),
-          ]
-        : []),
-      Plot.dot(points, {
-        x: "x",
-        y: "y",
-        fill: multi ? "series" : OKINAWA_COLOR,
-        ...(multi ? { symbol: "series", r: 4 } : { r: 3 }),
-      }),
-    ],
-  });
+  return renderPlotSvg(
+    {
+      width: plotWidth,
+      // 余白でプロット領域が潰れないよう、図全体を余白の増分(上 10 + 下)だけ縦に伸ばす
+      height:
+        (narrow ? 300 : 370) +
+        (rotateTicks ? tickSpace : 14 + marginBottom - 44),
+      marginLeft,
+      // y 軸の単位ラベル(「↑ 人」など)は Plot 既定の marginTop 20 では最上位の目盛りと重なる
+      marginTop: 30,
+      marginBottom,
+      style: { fontSize: `${fontSize}px`, background: "transparent" },
+      // band 軸の既定は辞書順ソート。和暦ラベル(平成/令和混在)が崩れるため行順を明示する
+      x: { label: xColumn, type: "band", domain: xDomain },
+      // 既定の domain はデータの min/max そのもので、目盛りはその内側にしか立たない
+      // (=最上位・最下位の目盛りの外側に線が描かれる)。nice で目盛り値まで domain を広げる。
+      // nice と目盛り描画で tick 数が違うと domain 上端と最上位目盛りがずれて同じ問題が残るため、
+      // 両方に同じ数を渡して上端・下端の目盛りを domain の端に一致させる
+      y: { label: yLabel ?? "", grid: true, nice: Y_TICKS, ticks: Y_TICKS },
+      // 凡例は色と点の形をまとめた symbol の凡例 1 つにする(Plot は color と symbol が
+      // 同じ列なら、形の見本を色で塗る)。文字の大きさは global.css の .chart-switch で決める
+      color: multi ? { domain: yColumns, range: styles.colors } : undefined,
+      symbol: multi
+        ? { legend: true, domain: yColumns, range: styles.symbols }
+        : undefined,
+      marks: [
+        // labelOffset は scale 側では軸に伝わらないため、軸 mark を明示する
+        Plot.axisX({
+          labelOffset,
+          ticks: xTicks,
+          ...(rotateTicks ? { tickRotate: -90 } : {}),
+        }),
+        Plot.line(points, {
+          x: "x",
+          y: "y",
+          stroke: multi ? "series" : OKINAWA_COLOR,
+          strokeWidth: 2,
+          className: "draw-line",
+          filter: (d: { series: string }) => dashOf.get(d.series) === null,
+        }),
+        // 破線は線を描く動き(global.css の .draw-line。stroke-dasharray を使う)と両立しないので、
+        // 動きなしで出す。模様は mark ごとの指定なので、模様ごとに 1 つ描く
+        ...patterns.map((pattern) =>
+          Plot.line(points, {
+            x: "x",
+            y: "y",
+            stroke: "series",
+            strokeWidth: 2,
+            strokeDasharray: pattern,
+            filter: (d: { series: string }) => dashOf.get(d.series) === pattern,
+          })
+        ),
+        Plot.dot(points, {
+          x: "x",
+          y: "y",
+          fill: multi ? "series" : OKINAWA_COLOR,
+          ...(multi ? { symbol: "series", r: 4 } : { r: 3 }),
+        }),
+      ],
+    },
+    multi ? (element) => addLegendLines(element, yColumns, styles) : undefined
+  );
+}
+
+/**
+ * 折れ線の凡例の見本(Plot は点の形だけを描く)を横に広げ、その系列と同じ色・模様の線を
+ * 点の形の下に引く。破線の系列がどれかを凡例で分かるようにする
+ */
+function addLegendLines(
+  element: Element,
+  series: string[],
+  styles: { colors: string[]; dashes: Array<string | null> }
+): void {
+  const swatches = [...element.querySelectorAll("[class$='-swatch']")];
+  // Plot の凡例の作りが変わって見本が見つからないときに、線の無い凡例を黙って出さない
+  if (swatches.length !== series.length) {
+    throw new Error(
+      `凡例の見本が ${swatches.length} 個(系列は ${series.length} 本)`
+    );
+  }
+  for (const swatch of swatches) {
+    const i = series.indexOf(swatch.textContent ?? "");
+    const svg = swatch.querySelector("svg");
+    if (i === -1 || svg === null) {
+      throw new Error(`凡例の見本が読めません: ${swatch.textContent}`);
+    }
+    svg.setAttribute("width", "30");
+    svg.setAttribute("viewBox", "-15 -8 30 16");
+    const line = svg.ownerDocument.createElementNS(
+      "http://www.w3.org/2000/svg",
+      "line"
+    );
+    line.setAttribute("x1", "-14");
+    line.setAttribute("x2", "14");
+    line.setAttribute("stroke", styles.colors[i]);
+    line.setAttribute("stroke-width", "2");
+    // 図の線(Plot.line)と同じ丸い端にする。端の形が違うと、同じ模様の指定でも違って見える
+    line.setAttribute("stroke-linecap", "round");
+    const dash = styles.dashes[i];
+    if (dash !== null) line.setAttribute("stroke-dasharray", dash);
+    svg.insertBefore(line, svg.firstChild);
+  }
 }
 
 /** 目盛りラベルの幅の見積もり(半角は約 0.62 文字分) */
