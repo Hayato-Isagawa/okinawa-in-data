@@ -1909,13 +1909,20 @@ test.describe("図の文字", () => {
                 return {
                   text: t.textContent!.trim(),
                   font: parseFloat(getComputedStyle(t).fontSize) * scale,
-                  // 上下は 1.5px まで許す。凡例の見出しは、字の箱(字の上下の余白を含む)が
-                  // svg の上端を約 1px 越えるが、字そのものは中に収まっている
-                  out:
-                    r.left < box.left - 0.5 ||
-                    r.right > box.right + 0.5 ||
-                    r.top < box.top - 1.5 ||
-                    r.bottom > box.bottom + 1.5,
+                  // 外へ出た向きと量(px)。左右は 0.5px、上下は 1.5px まで許す(字の箱は
+                  // 字の上下の余白を含むので、字そのものより上下に広い)。失敗したときに、
+                  // どの向きにどれだけ出たかが分かるように書き出す
+                  out: [
+                    ["左", box.left - r.left, 0.5],
+                    ["右", r.right - box.right, 0.5],
+                    ["上", box.top - r.top, 1.5],
+                    ["下", r.bottom - box.bottom, 1.5],
+                  ]
+                    .filter(([, d, allow]) => (d as number) > (allow as number))
+                    .map(
+                      ([side, d]) => `${side}へ ${(d as number).toFixed(2)}px`
+                    )
+                    .join("、"),
                 };
               });
           })
@@ -1926,7 +1933,7 @@ test.describe("図の文字", () => {
       expect(texts.length, `${where} の地図の文字の数`).toBeGreaterThan(0);
       for (const { text, font, out } of texts) {
         expect.soft(font, `${where} の「${text}」`).toBeGreaterThanOrEqual(11);
-        expect.soft(out, `${where} の「${text}」が svg の外へ出る`).toBe(false);
+        expect.soft(out, `${where} の「${text}」が svg の外へ出る`).toBe("");
       }
     };
     // 320px は地図がいちばん縮む幅。390px と 1280px も見る
