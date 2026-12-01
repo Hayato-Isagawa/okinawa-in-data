@@ -366,17 +366,14 @@ export function renderBarRankingSvg(params: {
     width: width ?? 680,
     height,
     marginLeft: topN ? 118 : 84,
-    marginRight: 44,
+    // 棒の右の値の分。幅 680 の図は文字を 14px にしたので、11.5px のときの 44 を同じ比で広げる
+    marginRight: topN && width === undefined ? 54 : 44,
     marginBottom: 44,
-    // 狭い幅の図は縮み方が小さいので、上位 N の行の高さ(24px)に収まる 13px まで上げる。
-    // 広い幅の図は置き場所 800px まで縮めて使うので、同じく 13px にする
+    // 上位 N の図は行の高さが 24px あるので、文字を大きくできる。幅 680 の図は置き場所
+    // 540px まで縮めて使う(0.79 倍)ので、14px にして 11px を割らない。狭い幅の図と幅 950 の
+    // 図は 13px(幅 950 の図は置き場所 800px で 0.84 倍になり、10.95px まで下がる)
     style: {
-      fontSize:
-        width !== undefined &&
-        (width >= FULL_CHART_WIDTH || width < 480) &&
-        topN
-          ? "13px"
-          : "11.5px",
+      fontSize: !topN ? "11.5px" : width === undefined ? "14px" : "13px",
       background: "transparent",
     },
     x: { label: valueLabel, grid: true },
