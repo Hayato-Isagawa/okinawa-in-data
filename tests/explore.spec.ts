@@ -3,12 +3,13 @@
  *
  * 地図は WebGL で描くが、指標の切替・市町村の選択・表・出典は HTML なので、ここでは DOM で確かめる
  * (描いた絵そのものは見ていない)。WebGL が動かない環境で「使えないときの代替」に黙って落ちて
- * 緑になるのを避けるため、ソフトウェア描画を明示して起動し、地図が出ていることを最初に確かめる。
+ * 緑になるのを避けるため、Chromium はソフトウェア描画を明示して起動し、どのブラウザでも地図が出ていることを最初に確かめる。
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
+import { tabKey } from "./keys";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const csp = fs
@@ -23,10 +24,41 @@ const municipalities = (
   ) as { features: { properties: { name: string } }[] }
 ).features.map((f) => f.properties.name);
 
+// ソフトウェア描画のフラグは Chromium のもの。ほかのブラウザには渡さない — Linux の WebKit は
+// 知らない引数を渡すと起動に失敗する(macOS の WebKit は無視する)。
 test.use({
-  launchOptions: {
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-  },
+  launchOptions: [
+    async ({ browserName }, use) => {
+      await use(
+        browserName === "chromium"
+          ? { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }
+          : {}
+      );
+    },
+    { scope: "worker" },
+  ],
+});
+
+// 計測のビーコン(Cloudflare Web Analytics)の送信には、ここで代わりに応答する。テストのアドレス
+// (localhost)からの送信は相手に断られ、WebKit はそれをページのエラーとして報告するので、エラーが
+// 無いことを見るテストが落ちる。本番のアドレスでは起きない。**代えるのは送信への応答だけ** —
+// スクリプトは本物を読み込み、送信も試みるので、CSP の script-src と connect-src の検査はどちらも通る
+// (スクリプトごと空に差し替えると送信が起きず、connect-src の退行をこのテストが見なくなる)。
+test.beforeEach(async ({ context }) => {
+  await context.route("https://cloudflareinsights.com/**", (route) => {
+    const request = route.request();
+    return route.fulfill({
+      status: 204,
+      headers: {
+        "access-control-allow-origin":
+          request.headers()["origin"] ?? new URL(request.frame().url()).origin,
+        "access-control-allow-credentials": "true",
+        "access-control-allow-methods": "POST, OPTIONS",
+        "access-control-allow-headers":
+          request.headers()["access-control-request-headers"] ?? "content-type",
+      },
+    });
+  });
 });
 
 const shown = "[data-explore-panel]:not(.explore-off)";
@@ -498,8 +530,8 @@ test.describe("地図の上の操作", () => {
     const colors = async (selector: string) => {
       const el = page.locator(selector).first();
       await el.focus();
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey(true));
+      await page.keyboard.press(tabKey());
       return el.evaluate((node) => {
         const style = getComputedStyle(node);
         return [style.outlineColor, style.backgroundColor, style.outlineStyle];
