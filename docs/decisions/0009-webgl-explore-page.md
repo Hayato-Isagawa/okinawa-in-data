@@ -30,6 +30,7 @@ WebGL でも、最初から斜めに見せると地図として読みにくか�
 - **CSP は変えない。** three は Vite が束ねて自サイト(`'self'`)から配る。
 - **three の定期の更新(version update)は、patch だけ受ける。** three は 0.x 系で、minor の更新が破壊的変更を含みうる。テストは描いた絵そのものを見ないので、壊れる更新を CI が止められず、自動マージに乗ると人が見ないまま main に入る。`.github/dependabot.yml` で `three` と `@types/three` の minor・major を ignore し、上げるときは手で上げて、ページを目で確かめる。
   - **この ignore は、セキュリティ更新には効かない。** Dependabot は、セキュリティ更新では `update-types` の ignore を使わない(dependabot-core の `ignore_condition.rb` が `security_updates_only` のとき条件を捨てる。公式文書には書かれていないので、実装を読んで確かめた)。このリポはセキュリティ更新の自動 PR が有効なので、three に脆弱性が出れば minor の更新の PR が出て、major でなければ自動マージに乗る。そのときはページを目で確かめる。自動マージの側で three を外すかどうかは、別に決める。
+  - (2026-12-01 追記)自動マージの側でも外した。`three` または `@types/three` を含む Dependabot の PR は、定期の更新(patch を含む)でもセキュリティ更新でも、`dependabot-auto-merge.yml` が自動ではマージしない。PR は開いたまま残り、ページを目で確かめてから人がマージする。代わりに、three のセキュリティ更新は人が見るまで入らない。
   - 週次の `npm audit` は lockfile 全体を見るが、知らせるのは high 以上だけ。
 
 ## 帰結

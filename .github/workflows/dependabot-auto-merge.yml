@@ -44,8 +44,30 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.pull_request.head.sha }}
+          DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
         run: |
           set -euo pipefail
+
+          # 人がページを目で確かめてから入れる依存(ADR 0009)。three は 0.x 系で minor の更新が
+          # 破壊的変更を含みうるのに、立体地図のページのテストは描いた絵を見ないので、CI が
+          # 緑でも壊れていないとは言えない。dependabot.yml の ignore はセキュリティ更新には
+          # 効かないので、ここで外す。**完全一致で見る** — 似た名前の別の依存まで巻き込まない。
+          HOLD=("three" "@types/three")
+
+          # 名前を読めないまま進むと、上の依存を含む更新でも素通りする。判定できないなら止める。
+          if [ -z "${DEPENDENCY_NAMES:-}" ]; then
+            echo "更新される依存の名前を読めない。判定できないのでマージしない。" >&2
+            exit 1
+          fi
+          # fetch-metadata は名前を ", " でつないで出す。
+          while IFS= read -r dep; do
+            for hold in "${HOLD[@]}"; do
+              if [ "$dep" = "$hold" ]; then
+                echo "${dep} を含む更新は自動でマージしない。ページを目で確かめてから、人がマージする。"
+                exit 0
+              fi
+            done
+          done <<< "$(printf '%s' "$DEPENDENCY_NAMES" | tr ',' '\n' | sed 's/^ *//; s/ *$//')"
 
           # **待つ check を列挙しない。** 列挙は古くなる。実際 2026-08-09 に a11y.yml を
           # e2e.yml に差し替えたとき、ここが "Playwright a11y" のまま残り、それ以降の
