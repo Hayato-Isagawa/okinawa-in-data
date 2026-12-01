@@ -38,9 +38,16 @@ export const NARROW_CHART_WIDTH = 340;
 
 /**
  * 狭い幅用の図の文字の大きさ。320px の画面ではカードの内側が 246px になり、図が 0.72 倍に
- * 縮むので、縮んでも 11px を割らない大きさにする(幅の広い図の 13〜14px より大きい)
+ * 縮むので、縮んでも 11px を割らない大きさにする(幅の広い図の 13.2〜14px より大きい)
  */
 export const NARROW_FONT_SIZE = 15.5;
+
+/**
+ * 幅 640・950 の図の文字の大きさ。幅 640 の図は置き場所 540px まで、幅 950 の図は置き場所
+ * 800px まで縮めて使い、どちらも 0.84 倍になるので、縮んでも 11px を割らない大きさにする
+ * (13px では 10.95px まで下がった)
+ */
+export const WIDE_FONT_SIZE = 13.2;
 
 /**
  * 広い置き場所用の図の幅。データセットのページとテーマページでは、1024px 以上の画面で
@@ -185,7 +192,7 @@ export function renderLineChartSvg(params: {
 
   const plotWidth = width ?? 640;
   const narrow = plotWidth < 480;
-  const fontSize = narrow ? NARROW_FONT_SIZE : 13;
+  const fontSize = narrow ? NARROW_FONT_SIZE : WIDE_FONT_SIZE;
   // 13px のときに決めた余白や間隔を、文字の大きさに合わせて広げる倍率
   const em = fontSize / 13;
   const xDomain = [...new Set(rows.map((r) => r[xIdx]))];
@@ -439,15 +446,15 @@ export function renderBarRankingSvg(params: {
   const height = sorted.length * (topN ? 24 : 17) + 60 + 14;
   const narrow = width !== undefined && width < 480;
   // 上位 N の図は行の高さが 24px あるので、文字を大きくできる。幅 680 の図は置き場所
-  // 540px まで縮めて使う(0.79 倍)ので、14px にして 11px を割らない。幅 950 の図は 13px
-  // (置き場所 800px で 0.84 倍になり、10.95px まで下がる)。狭い幅の図は NARROW_FONT_SIZE
+  // 540px まで縮めて使う(0.79 倍)ので、14px にして 11px を割らない。幅 950 の図は
+  // WIDE_FONT_SIZE、狭い幅の図は NARROW_FONT_SIZE
   const fontSize = !topN
     ? 11.5
     : narrow
       ? NARROW_FONT_SIZE
       : width === undefined
         ? 14
-        : 13;
+        : WIDE_FONT_SIZE;
 
   return renderPlotSvg({
     width: width ?? 680,
