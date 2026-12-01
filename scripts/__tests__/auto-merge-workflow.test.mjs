@@ -428,7 +428,7 @@ test("check-runs を読む権限と、見に行く SHA が宣言されている"
 // どちらも、その外側の書き換えは見えない — `id: metadata` を残したままステップの中身を差し替える、
 // 判定なしでマージするステップを前に足す、continue-on-error で失敗を隠す、workflow や job の env・
 // defaults で本体の動きを変える、など。そこでパースした workflow 全体を、決まった形と比べる。
-// uses: の SHA は Dependabot が上げるので形だけを見る。run: の中身はここでは固定せず(写しを置かない)、
+// uses: の SHA は Dependabot が上げるので形だけを見る。run: の中身はここでは比べず(下の写しとの照合が見る)、
 // テストが走らせる本文(字面で取り出したもの)が、パースしたマージのステップの run: そのものであることを見る。
 // 読みが食い違いうる書き方とマージキーは、全部の workflow に当てる別のテストが落とす
 // (zizmor-workflow.test.mjs の ambiguousYaml と、このファイルの parseWorkflowFile)。
@@ -487,6 +487,68 @@ function assertWorkflowShape(src) {
         ],
       },
     },
+  });
+}
+
+// --- マージのステップの本体 ------------------------------------------------
+//
+// 下の待機ループのテストは本体を走らせて挙動を見るが、止められるのは与えた入力で結果が変わる書き換えだけ。
+// 与えていない入力でだけ効く書き換え(判定の前後に別のマージを足す、見ない check の配列に後から足す、
+// 1 ページに収まるかの閾値をずらす、jq で app を絞る、など)と、テストの環境でだけ判定を残す書き換えは
+// 緑のまま通る(Hayato-Isagawa/okinawa-in-data#100 で、8 通りを実際に試して通った)。そこで本体の写しを置き、
+// 1 文字ずつ比べる。**本体を変えたら、写しもコピーで直す**(コメントの手直しでも落ちる)。
+// 本体と写しを同じ変更で両方書き換える形は通る — それは PR の差分で見る。
+const RUN_COPY = path.join(HERE, "fixtures", "auto-merge", "merge-run.sh");
+
+function assertRunIsTheCopy(src) {
+  const steps = parseWorkflow(src)?.jobs?.["auto-merge"]?.steps;
+  const merge = (Array.isArray(steps) ? steps : []).filter(
+    (s) => s?.name === "Wait for CI, then merge"
+  );
+  assert.equal(merge.length, 1, "マージのステップが 1 つでない");
+  assert.equal(
+    merge[0].run,
+    fs.readFileSync(RUN_COPY, "utf8"),
+    "マージのステップの run: が写し(fixtures/auto-merge/merge-run.sh)と違う"
+  );
+}
+
+test("マージのステップの run: は、写しと 1 文字ずつ同じ", () => {
+  assertRunIsTheCopy(fs.readFileSync(WORKFLOW, "utf8"));
+});
+
+// 挙動のテストが 1 本も赤にならない書き換え(#100 のレビューで通ったもの)で、写しとの照合が落ちることを見る。
+for (const [label, from, to] of [
+  [
+    "失敗の分岐で、出力を捨ててマージする",
+    '              exit 1\n            fi\n\n            if [ "$pending" -eq 0 ]; then',
+    '              gh pr merge --squash "$PR_URL" > /dev/null\n              exit 1\n            fi\n\n            if [ "$pending" -eq 0 ]; then',
+  ],
+  [
+    "見ない check の配列に後から足す",
+    '          seen=""\n',
+    '          IGNORE_EXACT+=("npm audit" "zizmor")\n          seen=""\n',
+  ],
+  [
+    "1 ページに収まるかの閾値をずらす",
+    'if [ "$total" -gt "$got" ]; then',
+    'if [ "$total" -gt "$((got + 100))" ]; then',
+  ],
+  [
+    "結論が空の完了を成功に読み替える",
+    '(.conclusion // "unknown")',
+    '(.conclusion // "success")',
+  ],
+  [
+    "テストの環境でだけ判定を残す",
+    "          set -euo pipefail\n",
+    '          set -euo pipefail\n          [ -n "${DIR:-}" ] || exec gh pr merge --squash "$PR_URL"\n',
+  ],
+  ["コメントを 1 文字変える", "# 自分自身。待つと", "# 自分自身。待つ と"],
+]) {
+  test(`fixture: 本体の${label}と、写しとの照合が落ちる`, () => {
+    const mutated = replaceOnce(fs.readFileSync(WORKFLOW, "utf8"), from, to);
+    assert.throws(() => assertRunIsTheCopy(mutated), assert.AssertionError);
   });
 }
 
@@ -1052,6 +1114,30 @@ test("同名の check-run が複数あるなら、決着していない方を優
   assert.doesNotMatch(r.out, /MERGED/);
 });
 
+// 順序は 実行中 > 失敗 > 成功。決着していない状態のどれか 1 つを「実行中」の一覧から落とすと、
+// その状態と失敗が同名で並んだときに、待たずに失敗として落ちる(待てば通るかもしれない PR を落とす)。
+for (const status of [
+  "queued",
+  "in_progress",
+  "waiting",
+  "requested",
+  "pending",
+]) {
+  test(`同名の check-run に失敗と ${status} が並んだら、決着するまで待つ`, () => {
+    const r = runLoop([
+      checkRuns(
+        ...ANCHORS_OK,
+        { name: "Visual Regression", conclusion: "failure" },
+        { name: "Visual Regression", status }
+      ),
+      checkRuns(...ANCHORS_OK, { name: "Visual Regression" }),
+    ]);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /MERGED/);
+    assert.equal(r.polls, 2);
+  });
+}
+
 test("同名の check-run に失敗が混ざっていたら止める", () => {
   const r = runLoop([
     checkRuns(
@@ -1075,6 +1161,23 @@ test("check を見に行く先は、この PR の head SHA である", () => {
   // 名前ごとに 1 件返る前提と、1 ページに収まる前提の上に判定が乗っている。
   assert.match(api, /filter=latest/);
   assert.match(api, /per_page=100/);
+});
+
+test("check の取得は、絞り込みを足さないこの形だけ", () => {
+  // gh のスタブはクエリを解釈しないので、含まれるかどうかだけを見ていると、絞り込みを足しても通る。
+  // `status=completed` を足すと実行中の check が応答から消え、錨が終わった時点で、まだ走っている
+  // check を待たずにマージする。`check_name` や `app_id` で絞っても、見えない check は無いのと同じになる。
+  const r = runLoop([
+    checkRuns({ name: "Build site", status: "in_progress" }),
+    checkRuns(...ANCHORS_OK),
+  ]);
+  const api = r.ghArgs.filter((a) => a.startsWith("api "));
+  assert.equal(api.length, 2);
+  for (const call of api)
+    assert.equal(
+      call,
+      "api repos/owner/repo/commits/deadbeef/check-runs?filter=latest&per_page=100"
+    );
 });
 
 test("check-runs が 1 ページに収まっていなければ、判定せずに落ちる", () => {
@@ -1201,6 +1304,81 @@ test("条件付きで走る check は skipped でも通す", () => {
   assert.equal(r.code, 0);
   assert.match(r.out, /MERGED/);
 });
+
+// 通すと決めた結論(錨は success、錨以外は success・neutral・skipped)以外は、名前を挙げていない
+// ものも含めて止める。失敗の入力が failure だけだと、通す結論を足す書き換え(timed_out や cancelled を
+// 通す)が緑のまま通る。check-run の応答に出る結論(failure・cancelled・timed_out・action_required)に、
+// 作成の API にだけある stale、check-suite の結論の startup_failure、どこにも無い値を加えて回す。
+const NOT_SUCCESS = [
+  "failure",
+  "cancelled",
+  "timed_out",
+  "action_required",
+  "stale",
+  "startup_failure",
+  "something_new",
+];
+
+for (const conclusion of NOT_SUCCESS) {
+  test(`条件付きで走る check が ${conclusion} ならマージしない`, () => {
+    const r = runLoop([
+      checkRuns(...ANCHORS_OK, { name: "Visual Regression", conclusion }),
+    ]);
+    assert.equal(r.code, 1);
+    assert.ok(r.out.includes(`Visual Regression=${conclusion}`), r.out);
+    assert.doesNotMatch(r.out, /MERGED/);
+  });
+}
+
+// 錨は skipped に加えて neutral も通さない(「必ず走って成功する」ことを求める対象)。
+for (const conclusion of [...NOT_SUCCESS, "neutral"]) {
+  test(`錨が ${conclusion} ならマージしない`, () => {
+    const r = runLoop([
+      checkRuns(
+        { name: "Build site", conclusion },
+        { name: "Playwright E2E" },
+        { name: "auto-merge", status: "in_progress" }
+      ),
+    ]);
+    assert.equal(r.code, 1);
+    assert.ok(r.out.includes(`Build site=${conclusion}`), r.out);
+    assert.doesNotMatch(r.out, /MERGED/);
+  });
+}
+
+test("条件付きで走る check は neutral でも通す", () => {
+  const r = runLoop([
+    checkRuns(...ANCHORS_OK, {
+      name: "Visual Regression",
+      conclusion: "neutral",
+    }),
+  ]);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /MERGED/);
+});
+
+// 決着していない状態は、どれも待つ。1 つでも「成功」や「失敗」に読み替えると、
+// 走っている途中の check を待たずにマージするか、待てば通る PR を落とす。
+for (const status of [
+  "queued",
+  "in_progress",
+  "waiting",
+  "requested",
+  "pending",
+]) {
+  for (const name of ["Playwright E2E", "Visual Regression"]) {
+    test(`${name} が ${status} の間は待ち、終わってからマージする`, () => {
+      const others = ANCHORS_OK.filter((c) => c.name !== name);
+      const r = runLoop([
+        checkRuns(...others, { name, status }),
+        checkRuns(...others, { name }),
+      ]);
+      assert.equal(r.code, 0);
+      assert.match(r.out, /MERGED/);
+      assert.equal(r.polls, 2);
+    });
+  }
+}
 
 // --- 待ち切ったとき / API そのものが読めないとき --------------------------
 
