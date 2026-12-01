@@ -219,7 +219,7 @@ const API_ERROR = Symbol("api error");
  * @param anchors   ANCHORS を差し替える。名前の照合規則そのものを試すときだけ使う。
  * @param deps      fetch-metadata の dependency-names の値(", " 区切り)。null なら渡さない。
  */
-function runLoop(responses, { anchors, deps = "astro" } = {}) {
+function runLoop(responses, { anchors, deps = "astro", noGh = false } = {}) {
   const dir = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), "automerge-"))
   );
@@ -294,14 +294,18 @@ esac
   });
 
   // gh を 1 回も呼ばずに終わる経路(依存の名前で止める)では、どちらのファイルも出来ない。
+  // **noGh を渡したテストでだけ許す。** ほかのテストは、gh を呼ぶ前に終わったら
+  // ここの読み取りで落ちる(それらしい文言だけ出して先に終わる壊れ方を通さない)。
   const counter = path.join(dir, "counter");
-  const polls = fs.existsSync(counter)
-    ? Number(fs.readFileSync(counter, "utf8").trim()) - 1
-    : 0;
   const argsFile = path.join(dir, "gh-args");
-  const ghArgs = fs.existsSync(argsFile)
-    ? fs.readFileSync(argsFile, "utf8").trim().split("\n")
-    : [];
+  if (noGh) {
+    assert.ok(!fs.existsSync(counter), "gh api を呼んでいる");
+    assert.ok(!fs.existsSync(argsFile), "gh を呼んでいる");
+  }
+  const polls = noGh ? 0 : Number(fs.readFileSync(counter, "utf8").trim()) - 1;
+  const ghArgs = noGh
+    ? []
+    : fs.readFileSync(argsFile, "utf8").trim().split("\n");
   fs.rmSync(dir, { recursive: true, force: true });
 
   return { code: res.status, out: `${res.stdout}${res.stderr}`, polls, ghArgs };
@@ -969,7 +973,7 @@ test("check-runs を解釈できないときも、黙って死なずに理由を
 // 自動マージの側で外す。CI が全部緑でも、マージの手順に入らないことを見る。
 
 test("three を含む更新は、CI が緑でもマージせず、PR を開いたまま正常に終わる", () => {
-  const r = runLoop([checkRuns(...ANCHORS_OK)], { deps: "three" });
+  const r = runLoop([checkRuns(...ANCHORS_OK)], { deps: "three", noGh: true });
   assert.equal(r.code, 0);
   assert.doesNotMatch(r.out, /MERGED/);
   assert.match(r.out, /three を含む更新は自動でマージしない/);
@@ -984,9 +988,11 @@ for (const deps of [
   "astro, three",
   "three, astro",
   "astro, @types/three, tailwindcss",
+  "Three",
+  "astro, @Types/Three",
 ]) {
   test(`止める依存が一覧のどこにあってもマージしない(${deps})`, () => {
-    const r = runLoop([checkRuns(...ANCHORS_OK)], { deps });
+    const r = runLoop([checkRuns(...ANCHORS_OK)], { deps, noGh: true });
     assert.equal(r.code, 0);
     assert.doesNotMatch(r.out, /MERGED/);
     assert.match(r.out, /を含む更新は自動でマージしない/);
@@ -1010,11 +1016,34 @@ for (const [label, deps] of [
   test(`依存の名前を読めないとき(${label})は、マージせず落ちる`, () => {
     // env の配線や metadata の出力が欠けると、名前は空になる。空を「止める依存は無い」と
     // 読むと、three を含む更新が素通りする。
-    const r = runLoop([checkRuns(...ANCHORS_OK)], { deps });
+    const r = runLoop([checkRuns(...ANCHORS_OK)], { deps, noGh: true });
     assert.equal(r.code, 1);
-    assert.match(r.out, /依存の名前を読めない/);
+    assert.match(r.out, /想定の形でない/);
     assert.doesNotMatch(r.out, /MERGED/);
-    assert.deepEqual(r.ghArgs, []);
+  });
+}
+
+// fetch-metadata 自身も Dependabot が上げる。出力の形が変わったとき、名前を取り違えて
+// 「止める依存は無い」と読むのではなく、判定せずに落ちること。
+for (const [label, deps] of [
+  ["空白だけ", " "],
+  ["カンマだけ", ","],
+  ["末尾のカンマ", "three,"],
+  ["余分な空白", "astro ,  three "],
+  ["末尾にタブ", "three\t"],
+  ["末尾に CR", "three\r"],
+  ["空白区切り", "astro three"],
+  ["JSON の形", '["three"]'],
+  ["改行区切り", "astro\n three"],
+  ["末尾に改行", "astro\n"],
+  ["空白の無いカンマ", "astro,three"],
+  ["先頭に空白", " astro"],
+]) {
+  test(`依存の名前が想定の形でないとき(${label})は、マージせず落ちる`, () => {
+    const r = runLoop([checkRuns(...ANCHORS_OK)], { deps, noGh: true });
+    assert.equal(r.code, 1);
+    assert.match(r.out, /想定の形でない/);
+    assert.doesNotMatch(r.out, /MERGED/);
   });
 }
 
