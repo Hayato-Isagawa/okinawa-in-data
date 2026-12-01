@@ -175,7 +175,11 @@ test("fixture: parseWorkflowFile はマージキーを使った workflow を落�
  * テストしたいのは出荷される本体であって、その写しではない。
  */
 function extractRunBlock(yamlPath) {
-  const lines = fs.readFileSync(yamlPath, "utf8").split("\n");
+  return runBlockOf(fs.readFileSync(yamlPath, "utf8"));
+}
+
+function runBlockOf(text) {
+  const lines = text.split("\n");
   const start = lines.findIndex((l) => /^\s+run: \|\s*$/.test(l));
   assert.notEqual(start, -1, "run: | ブロックが見つからない");
 
@@ -417,6 +421,223 @@ test("check-runs を読む権限と、見に行く SHA が宣言されている"
     "SHA が head.sha に束縛されていない"
   );
 });
+
+// --- workflow 全体の形 ---------------------------------------------------
+//
+// 上の 2 本は決まった行の字面を、下の待機ループのテストはマージのステップの run: の挙動を見る。
+// どちらも、その外側の書き換えは見えない — `id: metadata` を残したままステップの中身を差し替える、
+// 判定なしでマージするステップを前に足す、continue-on-error で失敗を隠す、workflow や job の env・
+// defaults で本体の動きを変える、など。そこでパースした workflow 全体を、決まった形と比べる。
+// uses: の SHA は Dependabot が上げるので形だけを見る。run: の中身はここでは固定せず(写しを置かない)、
+// テストが走らせる本文(字面で取り出したもの)が、パースしたマージのステップの run: そのものであることを見る。
+// 読みが食い違いうる書き方とマージキーは、全部の workflow に当てる別のテストが落とす
+// (zizmor-workflow.test.mjs の ambiguousYaml と、このファイルの parseWorkflowFile)。
+function assertWorkflowShape(src) {
+  const doc = parseWorkflow(src);
+  const steps = doc?.jobs?.["auto-merge"]?.steps;
+  assert.ok(
+    Array.isArray(steps) && steps.length === 2,
+    "ステップが 2 つでない"
+  );
+  assert.match(
+    String(steps[0].uses),
+    /^dependabot\/fetch-metadata@[0-9a-f]{40}$/,
+    "metadata のステップが、SHA で pin した dependabot/fetch-metadata でない"
+  );
+  steps[0].uses = "<dependabot/fetch-metadata>";
+  assert.equal(
+    steps[1].run,
+    runBlockOf(src).replace(/\n*$/, "\n"),
+    "テストが走らせる本文が、マージのステップの run: と一致しない"
+  );
+  steps[1].run = "<run>";
+  assert.deepEqual(doc, {
+    name: "Dependabot auto-merge",
+    on: "pull_request",
+    permissions: {
+      contents: "write",
+      "pull-requests": "write",
+      checks: "read",
+    },
+    jobs: {
+      "auto-merge": {
+        if: "github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == github.event.pull_request.head.repo.full_name && github.actor == 'dependabot[bot]'",
+        "runs-on": "ubuntu-latest",
+        "timeout-minutes": 30,
+        steps: [
+          {
+            name: "Fetch Dependabot metadata",
+            id: "metadata",
+            uses: "<dependabot/fetch-metadata>",
+            with: { "github-token": "${{ secrets.GITHUB_TOKEN }}" },
+          },
+          {
+            name: "Wait for CI, then merge",
+            if: "steps.metadata.outputs.update-type != 'version-update:semver-major'",
+            env: {
+              GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}",
+              PR_URL: "${{ github.event.pull_request.html_url }}",
+              REPO: "${{ github.repository }}",
+              SHA: "${{ github.event.pull_request.head.sha }}",
+              DEPENDENCY_NAMES:
+                "${{ steps.metadata.outputs.dependency-names }}",
+            },
+            run: "<run>",
+          },
+        ],
+      },
+    },
+  });
+}
+
+test("workflow 全体が決まった形(ステップ・env・if・権限を足しも差し替えもできない)", () => {
+  assertWorkflowShape(fs.readFileSync(WORKFLOW, "utf8"));
+});
+
+// 実ファイルでは「形が合っている」ことしか見えない。判定が緩んで何でも通すようになっても緑のままなので、
+// 実ファイルを 1 か所ずつ書き換えて、落ちることを見る。どれも、ほかのテストだけでは緑のまま通る。
+const USES_LINE =
+  /^ {8}uses: dependabot\/fetch-metadata@[0-9a-f]{40} # v\d+\n/m;
+const METADATA_WITH =
+  "        with:\n          github-token: ${{ secrets.GITHUB_TOKEN }}\n";
+const MERGE_STEP = "      - name: Wait for CI, then merge\n";
+const JOB_HEAD = "    runs-on: ubuntu-latest\n    timeout-minutes: 30\n";
+const usesLine = (src) => {
+  const m = USES_LINE.exec(src);
+  assert.ok(m, "fetch-metadata の uses: の行が見つからない");
+  return m[0];
+};
+
+const SHAPE_MUTATIONS = [
+  [
+    "metadata のステップを、id を残したまま別のコマンドに差し替える",
+    (s) =>
+      replaceOnce(
+        replaceOnce(
+          s,
+          usesLine(s),
+          '        run: echo "dependency-names=astro" >> "$GITHUB_OUTPUT"\n'
+        ),
+        METADATA_WITH,
+        ""
+      ),
+  ],
+  [
+    "metadata の action を fork に差し替える",
+    (s) =>
+      replaceOnce(
+        s,
+        "uses: dependabot/fetch-metadata@",
+        "uses: someone/fetch-metadata@"
+      ),
+  ],
+  [
+    "metadata の action を SHA でなくタグで指す",
+    (s) =>
+      replaceOnce(
+        s,
+        usesLine(s),
+        "        uses: dependabot/fetch-metadata@v3\n"
+      ),
+  ],
+  [
+    "判定なしでマージするステップを前に足す",
+    (s) =>
+      replaceOnce(
+        s,
+        MERGE_STEP,
+        `      - name: Merge now\n        run: gh pr merge --squash "$PR_URL"\n${MERGE_STEP}`
+      ),
+  ],
+  [
+    "マージするステップを後ろに足す",
+    (s) =>
+      `${s}      - name: Merge anyway\n        if: always()\n        run: gh pr merge --squash "$PR_URL"\n`,
+  ],
+  [
+    "metadata のステップに continue-on-error を足す",
+    (s) =>
+      replaceOnce(
+        s,
+        "        id: metadata\n",
+        "        id: metadata\n        continue-on-error: true\n"
+      ),
+  ],
+  [
+    "マージのステップに continue-on-error を足す",
+    (s) =>
+      replaceOnce(
+        s,
+        MERGE_STEP,
+        `${MERGE_STEP}        continue-on-error: true\n`
+      ),
+  ],
+  [
+    "job に continue-on-error を足す",
+    (s) => replaceOnce(s, JOB_HEAD, `${JOB_HEAD}    continue-on-error: true\n`),
+  ],
+  [
+    "job に env を足す(本体が読む名前を上書きできる)",
+    (s) =>
+      replaceOnce(s, JOB_HEAD, `${JOB_HEAD}    env:\n      BASH_ENV: ./x.sh\n`),
+  ],
+  [
+    "workflow に env を足す",
+    (s) => replaceOnce(s, "\njobs:\n", "\nenv:\n  BASH_ENV: ./x.sh\n\njobs:\n"),
+  ],
+  [
+    "defaults で shell を替える",
+    (s) =>
+      replaceOnce(
+        s,
+        "\njobs:\n",
+        "\ndefaults:\n  run:\n    shell: sh\n\njobs:\n"
+      ),
+  ],
+  [
+    "マージのステップに shell を足す",
+    (s) => replaceOnce(s, MERGE_STEP, `${MERGE_STEP}        shell: sh\n`),
+  ],
+  [
+    "マージのステップの env に 1 つ足す",
+    (s) =>
+      replaceOnce(
+        s,
+        "          REPO: ${{ github.repository }}\n",
+        "          REPO: ${{ github.repository }}\n          GH_REPO: someone/else\n"
+      ),
+  ],
+  [
+    "権限を広げる",
+    (s) =>
+      replaceOnce(s, "  checks: read\n", "  checks: read\n  actions: write\n"),
+  ],
+  [
+    "トリガーを pull_request_target に替える",
+    (s) =>
+      replaceOnce(s, "\non: pull_request\n", "\non: pull_request_target\n"),
+  ],
+  [
+    "job を 1 つ足す",
+    (s) =>
+      `${s}  second:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh pr merge --squash "$PR_URL"\n`,
+  ],
+  [
+    "job の timeout を外す",
+    (s) => replaceOnce(s, "    timeout-minutes: 30\n", ""),
+  ],
+];
+
+for (const [label, mutate] of SHAPE_MUTATIONS) {
+  test(`fixture: 全体の形は、${label}と落ちる`, () => {
+    const src = fs.readFileSync(WORKFLOW, "utf8");
+    const mutated = mutate(src);
+    assert.notEqual(mutated, src);
+    // 書き換えた結果が YAML として読めること(読めないから落ちた、を形の検査の発火と取り違えない)
+    assert.ok(parseWorkflow(mutated)?.jobs?.["auto-merge"]);
+    assert.throws(() => assertWorkflowShape(mutated), assert.AssertionError);
+  });
+}
 
 test("PR で必ず走る job は、すべて ANCHORS に入っている", () => {
   // 片方向（ANCHORS ⊆ 無条件 job）だけでは、錨を減らす変更を止められない。錨を 1 本
