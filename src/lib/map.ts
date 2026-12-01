@@ -13,7 +13,7 @@ import path from "node:path";
 import * as topojson from "topojson-client";
 import type { Topology, GeometryCollection } from "topojson-specification";
 import * as Plot from "@observablehq/plot";
-import { renderPlotSvg } from "./chart";
+import { NARROW_FONT_SIZE, renderPlotSvg } from "./chart";
 
 type PrefProps = { N03_001: string };
 
@@ -114,34 +114,56 @@ export function renderPrefectureMapSvg(params: {
       : `${name}: ${v.toLocaleString("ja-JP")}${unit}`;
   };
 
-  return renderPlotSvg({
-    width: 720,
-    height: 640,
-    projection: { type: "mercator", domain: VIEW_BBOX },
-    style: { fontSize: "13px", background: "transparent" },
-    color: {
-      type: "quantize",
-      n: 5,
-      scheme: "blues",
-      label,
-      legend: true,
+  return renderPlotSvg(
+    {
+      width: 720,
+      height: 640,
+      projection: { type: "mercator", domain: VIEW_BBOX },
+      style: { fontSize: "13px", background: "transparent" },
+      color: {
+        type: "quantize",
+        n: 5,
+        scheme: "blues",
+        label,
+        legend: true,
+        // 凡例の帯の文字は下の setRampFontSize で 13px にする。大きくした数値の分だけ下を
+        // 広げ(色の帯の高さは既定の 10 のまま)、長い見出し(「1000人当たり不登校児童生徒数
+        // (小中計)(人)」で約 260)が帯の外へ出ないよう、幅を既定の 240 から広げる。置き場所が
+        // 280px より狭いと帯ごと縮み、320px の画面(約 246px)で文字は約 11.4px になる
+        width: 280,
+        height: 56,
+        marginBottom: 28,
+      },
+      marks: [
+        Plot.geo(features, {
+          fill: (f) => values.get(f.properties.N03_001),
+          stroke: "#ffffff",
+          strokeWidth: 0.5,
+          clip: true,
+          title: (f: (typeof features)[number]) =>
+            tooltip(f.properties.N03_001),
+        }),
+        Plot.geo(highlightFeature, {
+          stroke: "#b45309",
+          strokeWidth: 2,
+          fill: "none",
+          clip: true,
+        }),
+      ],
     },
-    marks: [
-      Plot.geo(features, {
-        fill: (f) => values.get(f.properties.N03_001),
-        stroke: "#ffffff",
-        strokeWidth: 0.5,
-        clip: true,
-        title: (f: (typeof features)[number]) => tooltip(f.properties.N03_001),
-      }),
-      Plot.geo(highlightFeature, {
-        stroke: "#b45309",
-        strokeWidth: 2,
-        fill: "none",
-        clip: true,
-      }),
-    ],
-  });
+    setRampFontSize
+  );
+}
+
+/**
+ * 色の凡例の帯の文字を、図の凡例と同じ 13px にする(Plot の既定は 10px)。帯は幅 280 で、
+ * 置き場所がそれより狭いときだけ縮む(320px の画面で約 11.4px)。Plot の型は色の凡例の
+ * style を持たないので、描いた後に付ける。帯が見つからないときに、小さい文字のまま黙って出さない
+ */
+function setRampFontSize(element: Element): void {
+  const ramp = element.querySelector("svg[class$='-ramp']");
+  if (ramp === null) throw new Error("地図の凡例の帯が見つかりません");
+  ramp.setAttribute("style", "font-size:13px");
 }
 
 /** d3 schemeBlues[9](Plot の "blues" と同系)。fill と凡例で同じ色を共有する */
@@ -229,7 +251,9 @@ function renderLocatorSvg(
       domain: clockwise([122.0, 23.6, 131.9, 27.6]),
       inset: 4,
     },
-    style: { fontSize: "11px", background: "transparent" },
+    // 幅 340 の図をカードの幅に合わせて縮めて出すので、狭い幅用の図と同じ文字の大きさにし、
+    // 320px の画面(0.72 倍)でも 11px を割らないようにする
+    style: { fontSize: `${NARROW_FONT_SIZE}px`, background: "transparent" },
     marks: [
       Plot.geo(fc.features, {
         fill: "#c9dce4",
@@ -245,7 +269,8 @@ function renderLocatorSvg(
         x: "lon",
         y: "lat",
         text: "label",
-        dy: -7,
+        // 枠の上に置く。11px のときの -7 を文字の大きさの比で広げ、字の下端を枠の線から離す
+        dy: -10,
         fill: "#0c4a6e",
         clip: false,
       }),
