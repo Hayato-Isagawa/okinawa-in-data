@@ -1052,6 +1052,30 @@ test("同名の check-run が複数あるなら、決着していない方を優
   assert.doesNotMatch(r.out, /MERGED/);
 });
 
+// 順序は 実行中 > 失敗 > 成功。決着していない状態のどれか 1 つを「実行中」の一覧から落とすと、
+// その状態と失敗が同名で並んだときに、待たずに失敗として落ちる(待てば通るかもしれない PR を落とす)。
+for (const status of [
+  "queued",
+  "in_progress",
+  "waiting",
+  "requested",
+  "pending",
+]) {
+  test(`同名の check-run に失敗と ${status} が並んだら、決着するまで待つ`, () => {
+    const r = runLoop([
+      checkRuns(
+        ...ANCHORS_OK,
+        { name: "Visual Regression", conclusion: "failure" },
+        { name: "Visual Regression", status }
+      ),
+      checkRuns(...ANCHORS_OK, { name: "Visual Regression" }),
+    ]);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /MERGED/);
+    assert.equal(r.polls, 2);
+  });
+}
+
 test("同名の check-run に失敗が混ざっていたら止める", () => {
   const r = runLoop([
     checkRuns(
@@ -1075,6 +1099,23 @@ test("check を見に行く先は、この PR の head SHA である", () => {
   // 名前ごとに 1 件返る前提と、1 ページに収まる前提の上に判定が乗っている。
   assert.match(api, /filter=latest/);
   assert.match(api, /per_page=100/);
+});
+
+test("check の取得は、絞り込みを足さないこの形だけ", () => {
+  // gh のスタブはクエリを解釈しないので、含まれるかどうかだけを見ていると、絞り込みを足しても通る。
+  // `status=completed` を足すと実行中の check が応答から消え、錨が終わった時点で、まだ走っている
+  // check を待たずにマージする。`check_name` や `app_id` で絞っても、見えない check は無いのと同じになる。
+  const r = runLoop([
+    checkRuns({ name: "Build site", status: "in_progress" }),
+    checkRuns(...ANCHORS_OK),
+  ]);
+  const api = r.ghArgs.filter((a) => a.startsWith("api "));
+  assert.equal(api.length, 2);
+  for (const call of api)
+    assert.equal(
+      call,
+      "api repos/owner/repo/commits/deadbeef/check-runs?filter=latest&per_page=100"
+    );
 });
 
 test("check-runs が 1 ページに収まっていなければ、判定せずに落ちる", () => {
@@ -1201,6 +1242,81 @@ test("条件付きで走る check は skipped でも通す", () => {
   assert.equal(r.code, 0);
   assert.match(r.out, /MERGED/);
 });
+
+// 通すと決めた結論(錨は success、錨以外は success・neutral・skipped)以外は、名前を挙げていない
+// ものも含めて止める。失敗の入力が failure だけだと、通す結論を足す書き換え(timed_out や cancelled を
+// 通す)が緑のまま通る。check-run の応答に出る結論(failure・cancelled・timed_out・action_required)に、
+// 作成の API にだけある stale、check-suite の結論の startup_failure、どこにも無い値を加えて回す。
+const NOT_SUCCESS = [
+  "failure",
+  "cancelled",
+  "timed_out",
+  "action_required",
+  "stale",
+  "startup_failure",
+  "something_new",
+];
+
+for (const conclusion of NOT_SUCCESS) {
+  test(`条件付きで走る check が ${conclusion} ならマージしない`, () => {
+    const r = runLoop([
+      checkRuns(...ANCHORS_OK, { name: "Visual Regression", conclusion }),
+    ]);
+    assert.equal(r.code, 1);
+    assert.ok(r.out.includes(`Visual Regression=${conclusion}`), r.out);
+    assert.doesNotMatch(r.out, /MERGED/);
+  });
+}
+
+// 錨は skipped に加えて neutral も通さない(「必ず走って成功する」ことを求める対象)。
+for (const conclusion of [...NOT_SUCCESS, "neutral"]) {
+  test(`錨が ${conclusion} ならマージしない`, () => {
+    const r = runLoop([
+      checkRuns(
+        { name: "Build site", conclusion },
+        { name: "Playwright E2E" },
+        { name: "auto-merge", status: "in_progress" }
+      ),
+    ]);
+    assert.equal(r.code, 1);
+    assert.ok(r.out.includes(`Build site=${conclusion}`), r.out);
+    assert.doesNotMatch(r.out, /MERGED/);
+  });
+}
+
+test("条件付きで走る check は neutral でも通す", () => {
+  const r = runLoop([
+    checkRuns(...ANCHORS_OK, {
+      name: "Visual Regression",
+      conclusion: "neutral",
+    }),
+  ]);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /MERGED/);
+});
+
+// 決着していない状態は、どれも待つ。1 つでも「成功」や「失敗」に読み替えると、
+// 走っている途中の check を待たずにマージするか、待てば通る PR を落とす。
+for (const status of [
+  "queued",
+  "in_progress",
+  "waiting",
+  "requested",
+  "pending",
+]) {
+  for (const name of ["Playwright E2E", "Visual Regression"]) {
+    test(`${name} が ${status} の間は待ち、終わってからマージする`, () => {
+      const others = ANCHORS_OK.filter((c) => c.name !== name);
+      const r = runLoop([
+        checkRuns(...others, { name, status }),
+        checkRuns(...others, { name }),
+      ]);
+      assert.equal(r.code, 0);
+      assert.match(r.out, /MERGED/);
+      assert.equal(r.polls, 2);
+    });
+  }
+}
 
 // --- 待ち切ったとき / API そのものが読めないとき --------------------------
 
