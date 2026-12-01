@@ -126,12 +126,15 @@ export function renderPrefectureMapSvg(params: {
         scheme: "blues",
         label,
         legend: true,
-        // 凡例の帯の文字は下の setRampFontSize で 13px にする。大きくした数値の分だけ下を
+        // 凡例の帯の文字は下の setRampFontSize で 13px にする。大きくした文字の分だけ上下を
         // 広げ(色の帯の高さは既定の 10 のまま)、長い見出し(「1000人当たり不登校児童生徒数
         // (小中計)(人)」で約 260)が帯の外へ出ないよう、幅を既定の 240 から広げる。置き場所が
-        // 280px より狭いと帯ごと縮み、320px の画面(約 246px)で文字は約 11.4px になる
+        // 280px より狭いと帯ごと縮み、320px の画面(約 246px)で文字は約 11.4px になる。
+        // 見出しは上の余白から 6 上に字の下端をそろえて描かれるので、既定の 18 のままでは
+        // 13px の字の上端が帯の外へ出る(Linux の書体では 1.5px を超えた)。24 にして 6 下げる
         width: 280,
-        height: 56,
+        height: 62,
+        marginTop: 24,
         marginBottom: 28,
       },
       marks: [
