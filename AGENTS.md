@@ -57,7 +57,10 @@ astro dev --background
 external-links はテストの中で `dist/` を走査し、headers は `dist/_headers` を読む。datasets は `data/` から対象を作り、公開範囲のテストは `dist/datasets/`・`dist/data/`・sitemap も走査する。external-links と headers 以外は `scripts/serve-dist.mjs` が配る `dist/` をブラウザで開く(同じポートに残っているサーバーは使わず、ポートが埋まっていれば起動の時点で止まる)。spec が読むパスはリポのルートから解決するので、別のディレクトリから `-c playwright.config.ts` で起動しても同じ対象を見る(config を渡さないと webServer・globalSetup・`forbidOnly` が効かない)。
 CI では `test.only` が混ざると落ちる(`forbidOnly`)。
 
-**全部を Chromium と WebKit の 2 つで回す**(`playwright.config.ts` の `projects`。日本では Safari が全端末の 2 割強、
+**a11y.spec.ts 以外を、Chromium と WebKit の 2 つで回す**(`playwright.config.ts` の `projects`。a11y.spec.ts は Chromium だけ —
+全ページの axe の検査は WebKit でも結果が同じで、WebKit のテスト時間の半分から 6 割を使っていた。WebKit でだけ崩れる
+a11y の退行は見えなくなる。外すのがこの 1 ファイルだけで、Chromium が何も外していないことは
+`scripts/lib/__tests__/playwright-config.test.ts` が見る(外れたテストは落ちないので、E2E は緑のまま検査だけが消える)。日本では Safari が全端末の 2 割強、
 スマートフォンの 4 割を占める — StatCounter、2026-11)。手元で WebKit を初めて回すときは `npx playwright install webkit` が要る。
 **WebKit のビルドは Safari そのものではなく、CI(Linux)のものは macOS のものとも別**なので、通ることは Safari で
 動くことの保証ではない。Firefox は回していない(同じ統計で全端末の約 3%)。WebKit で書き方を変えている所:
@@ -74,7 +77,7 @@ CI では `test.only` が混ざると落ちる(`forbidOnly`)。
   知らない引数で起動に失敗する。WebKit で地図が代替表示に黙って落ちないことは、地図の枠が見えることの検査が担う
 - ブラウザを足す・外すときは、`e2e.yml` の導入のステップと、キャッシュのキー(入れるブラウザの名前を含む)も直す
 
-- **`a11y.spec.ts`** — dist の全ページを axe にかける
+- **`a11y.spec.ts`** — dist の全ページを axe にかける(Chromium だけ)
 - **`datasets.spec.ts`** — データセットページが「サイトの約束」を守っているか。
   `npm run check:data` は meta.json のスキーマを見るが、**それが実際にページへ出ているかは
   見ていない**。ここがその隙間を埋める:
