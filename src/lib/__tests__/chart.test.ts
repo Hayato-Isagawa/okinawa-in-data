@@ -67,35 +67,63 @@ test("地域でない系列には沖縄・全国の色を使わず、点の形�
   assert.equal(new Set(mixed.symbols).size, 3);
 });
 
-test("同じ地域の 2 本目からの系列は破線にし、1 本目と地域でない系列は実線にする", () => {
+test("同じ地域の 2 本目からの系列は、何本目かで違う破線にし、1 本目と地域でない系列は実線にする", () => {
+  const dashes = seriesStyles([
+    "受給者数_沖縄",
+    "全部支給_沖縄",
+    "一部支給_沖縄",
+    "受給者数_全国",
+    "全部支給_全国",
+    "一部支給_全国",
+  ]).dashes;
   assert.deepEqual(
-    seriesStyles([
-      "受給者数_沖縄",
-      "全部支給_沖縄",
-      "一部支給_沖縄",
-      "受給者数_全国",
-      "全部支給_全国",
-      "一部支給_全国",
-    ]).dashed,
+    dashes.map((d) => d !== null),
     [false, true, true, false, true, true]
   );
-  assert.deepEqual(seriesStyles(["値_全国", "値_沖縄"]).dashed, [false, false]);
-  assert.deepEqual(seriesStyles(["困窮層", "非困窮層"]).dashed, [false, false]);
-  // 描いた図でも、破線の線は破線の系列の数だけあり、線を描く動きは付かない
-  const yColumns = ["受給者数_沖縄", "全部支給_沖縄", "受給者数_全国"];
+  // 同じ地域の 2 本目と 3 本目は別の模様。地域が違えば、同じ何本目には同じ模様
+  assert.notEqual(dashes[1], dashes[2]);
+  assert.equal(dashes[1], dashes[4]);
+  assert.equal(dashes[2], dashes[5]);
+  // 1 つの地域に系列が上限まであっても、2 本目からの模様はどれも違う
+  const many = seriesStyles([
+    "a_沖縄",
+    "b_沖縄",
+    "c_沖縄",
+    "d_沖縄",
+    "e_沖縄",
+    "f_沖縄",
+  ]);
+  assert.equal(new Set(many.dashes.slice(1)).size, 5);
+  assert.ok(many.dashes.slice(1).every((d) => d !== null));
+  assert.deepEqual(seriesStyles(["値_全国", "値_沖縄"]).dashes, [null, null]);
+  assert.deepEqual(seriesStyles(["困窮層", "非困窮層"]).dashes, [null, null]);
+  // 描いた図でも、破線の線は破線の系列ごとにその模様で描き、線を描く動きは付かない
+  const yColumns = [
+    "受給者数_沖縄",
+    "全部支給_沖縄",
+    "一部支給_沖縄",
+    "受給者数_全国",
+  ];
   const svg = renderLineChartSvg({
     header: ["年", ...yColumns],
     rows: [
-      ["2020", "1", "2", "3"],
-      ["2021", "2", "3", "4"],
+      ["2020", "1", "2", "3", "4"],
+      ["2021", "2", "3", "4", "5"],
     ],
     xColumn: "年",
     yColumns,
   });
   const { document } = parseHTML(`<body>${svg}</body>`);
-  const dashedLines = [...document.querySelectorAll("[stroke-dasharray] path")];
-  assert.equal(dashedLines.length, 1);
-  assert.equal(dashedLines[0].closest(".draw-line"), null);
+  const dashedLines = [
+    ...document.querySelectorAll("g[stroke-dasharray] path"),
+  ];
+  assert.equal(dashedLines.length, 2);
+  assert.deepEqual(
+    dashedLines.map((p) => p.closest("g")!.getAttribute("stroke-dasharray")),
+    seriesStyles(yColumns).dashes.slice(1, 3)
+  );
+  for (const line of dashedLines)
+    assert.equal(line.closest(".draw-line"), null);
   assert.equal(document.querySelectorAll(".draw-line path").length, 2);
 });
 
@@ -148,4 +176,49 @@ test("複数系列の折れ線は、凡例に色と形の両方を出し、沖�
   assert.notEqual(legend[0][2], legend[1][2]);
   const reversed = legendOf(["値_全国", "値_沖縄"]);
   assert.equal(reversed[1][2], legend[0][2]);
+});
+
+test("凡例の見本には、その系列と同じ色と模様の線を、点の形の下に引く", () => {
+  const yColumns = [
+    "受給者数_沖縄",
+    "全部支給_沖縄",
+    "一部支給_沖縄",
+    "受給者数_全国",
+    "困窮層",
+  ];
+  const svg = renderLineChartSvg({
+    header: ["年", ...yColumns],
+    rows: [
+      ["2020", "1", "2", "3", "4", "5"],
+      ["2021", "2", "3", "4", "5", "6"],
+    ],
+    xColumn: "年",
+    yColumns,
+  });
+  const { document } = parseHTML(`<body>${svg}</body>`);
+  const styles = seriesStyles(yColumns);
+  const dashes = styles.dashes;
+  const swatches = [...document.querySelectorAll("[class$='-swatch']")];
+  assert.deepEqual(
+    swatches.map((s) => s.textContent),
+    yColumns
+  );
+  swatches.forEach((swatch, i) => {
+    const line = swatch.querySelector("svg > line");
+    assert.ok(line, `${yColumns[i]} の見本に線がある`);
+    assert.equal(line.getAttribute("stroke"), styles.colors[i]);
+    assert.equal(line.getAttribute("stroke-dasharray"), styles.dashes[i]);
+    // 端の形も図の線と同じにする(線の幅 2 では、丸い端で破線の線が 2 長く、隙間が 2 短く
+    // 見える。端の形が違うと、同じ模様の指定でも違う模様に見える)
+    const chartLine = document.querySelector(
+      dashes[i] === null ? "g.draw-line" : `g[stroke-dasharray="${dashes[i]}"]`
+    );
+    assert.ok(chartLine, `${yColumns[i]} の図の線がある`);
+    assert.equal(
+      line.getAttribute("stroke-linecap"),
+      chartLine.getAttribute("stroke-linecap")
+    );
+    // 点の形を線の上に描く(線が形を隠さない)
+    assert.equal(line.nextElementSibling?.tagName.toLowerCase(), "path");
+  });
 });
