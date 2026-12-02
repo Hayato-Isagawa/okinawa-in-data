@@ -99,6 +99,19 @@ export const SERIES_COLORS = [
  * (順に、破線 8/2・短い破線 4/1・点 2/3・一点鎖線 14/2,4/2・長い破線 18/3)
  */
 const DASH_PATTERNS = ["6,4", "2,3", "0,5", "12,4,2,4", "16,5"];
+/**
+ * 凡例の見本で破線の模様を始める位置(stroke-dashoffset)。見本の線は短く、点の形の左右に
+ * 見えるのは 7〜10 ほどなので、周期の長い模様は始まりのままだと形の左右がどちらも線の部分になり、
+ * 実線と同じに見える。6 つの形のどれでも形の左右に隙間が出る範囲の、中ほどの値にしている
+ * (2,3 は周期が短く、ずらさなくても隙間が出る)
+ */
+const LEGEND_DASH_OFFSETS: Record<string, number> = {
+  "6,4": 4,
+  "2,3": 0,
+  "0,5": 3.5,
+  "12,4,2,4": 11,
+  "16,5": 15,
+};
 /** 系列の点の形。色の違いが分かりにくい人と白黒の印刷のために、色と一緒に変える */
 const SERIES_SYMBOLS = [
   "circle",
@@ -336,7 +349,10 @@ export function addLegendLines(
     // 図の線(Plot.line)と同じ丸い端にする。端の形が違うと、同じ模様の指定でも違って見える
     line.setAttribute("stroke-linecap", "round");
     const dash = styles.dashes[i];
-    if (dash !== null) line.setAttribute("stroke-dasharray", dash);
+    if (dash !== null) {
+      line.setAttribute("stroke-dasharray", dash);
+      line.setAttribute("stroke-dashoffset", String(LEGEND_DASH_OFFSETS[dash]));
+    }
     svg.insertBefore(line, svg.firstChild);
   }
 }
