@@ -4,6 +4,11 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 // サイト全体の更新履歴(ユーザーに見える変化のみを記載する運用)
 const entries: Array<{ date: string; description: string }> = [
   {
+    date: "2026-12-03",
+    description:
+      "折れ線グラフの横軸の目盛りの間隔を、実際に描かれる幅で計算するよう直しました。児童扶養手当の経年のグラフは、狭い画面で年度の目盛りが詰まっていたため、1年おきに表示します。",
+  },
+  {
     date: "2026-12-02",
     description:
       "折れ線グラフの短い破線の隙間を広げました。児童扶養手当のグラフの一部支給の線は、画面によっては隙間が薄く、実線に近く見えていました。",
