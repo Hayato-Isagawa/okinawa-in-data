@@ -555,6 +555,118 @@ test("凡例の見本の線は見本の枠に収まり、どの点の形でも�
   assert.equal(symbols.size, 6, [...symbols].join(","));
 });
 
+/** 線 [x1, x2] に破線の模様を描いたときの、線の部分(丸い端を含む)の区間。模様の始まりは x1 - offset */
+function dashSegments(
+  x1: number,
+  x2: number,
+  pattern: number[],
+  offset: number,
+  cap: number
+): Array<[number, number]> {
+  const p = pattern.length % 2 === 1 ? [...pattern, ...pattern] : pattern;
+  const period = p.reduce((a, b) => a + b, 0);
+  const segments: Array<[number, number]> = [];
+  let pos = x1 - (offset % period) - period;
+  while (pos < x2) {
+    for (let k = 0; k < p.length; k++) {
+      const a = Math.max(pos, x1);
+      const b = Math.min(pos + p[k], x2);
+      // 線の端にちょうど乗る線の部分は、描くかが描画系しだいなので数えない(数えないと、
+      // 外側の端から最初の線までが隙間に入らず、隙間を少なめに見積もる)
+      const inside = a < b || (p[k] === 0 && x1 < pos && pos < x2);
+      if (k % 2 === 0 && inside) segments.push([a - cap, b + cap]);
+      pos += p[k];
+    }
+  }
+  return segments;
+}
+
+/**
+ * [outer, inner] の中で、outer の側から見て最初の線の部分より内側にある、線の無い長さ。
+ * 線の外側の端の手前の空きは、線が短く見えるだけで破線には見えないので数えない。最後の
+ * 線の部分と形(inner)の間の空きは数える(実線の見本は形に接するので、そこも実線との違いになる)
+ */
+function innerGap(
+  segments: Array<[number, number]>,
+  outer: number,
+  inner: number
+): number {
+  const clipped = segments
+    .map(([a, b]): [number, number] => [Math.max(a, outer), Math.min(b, inner)])
+    .filter(([a, b]) => a < b)
+    .sort((s, t) => s[0] - t[0]);
+  if (clipped.length === 0) return 0;
+  let covered = 0;
+  let end = clipped[0][0];
+  for (const [a, b] of clipped) {
+    if (b > end) {
+      covered += b - Math.max(a, end);
+      end = b;
+    }
+  }
+  return inner - clipped[0][0] - covered;
+}
+
+test("破線の見本は、どの点の形でも形の左右に隙間が見え、形に接する実線と見分けられる", () => {
+  // 1 つの地域に 6 本で、2 本目から 5 つの破線の模様がすべて出る
+  const yColumns = ["a_沖縄", "b_沖縄", "c_沖縄", "d_沖縄", "e_沖縄", "f_沖縄"];
+  const html = renderLineChartSvg({
+    header: ["年", ...yColumns],
+    rows: [
+      ["2020", ...yColumns.map(() => "1")],
+      ["2021", ...yColumns.map(() => "2")],
+    ],
+    xColumn: "年",
+    yColumns,
+  });
+  const { document } = parseHTML(`<body>${html}</body>`);
+  const svgs = [...document.querySelectorAll("[class$='-swatch'] svg")];
+  const halves = svgs.map((svg) =>
+    halfWidthOfSymbol(svg.querySelector("path")!.getAttribute("d")!)
+  );
+  assert.equal(new Set(halves.map((h) => h.toFixed(2))).size, 6);
+  const patterns = new Set<string>();
+  for (const svg of svgs) {
+    const line = svg.querySelector("line")!;
+    const dash = line.getAttribute("stroke-dasharray");
+    if (dash === null) continue;
+    patterns.add(dash);
+    const where = `模様 ${dash} の見本`;
+    const offset = Number(line.getAttribute("stroke-dashoffset") ?? 0);
+    assert.ok(Number.isFinite(offset), `${where}: ずらす量 ${offset}`);
+    const viewBox = svg
+      .getAttribute("viewBox")!
+      .split(/[\s,]+/)
+      .map(Number);
+    const scale = Math.min(
+      Number(svg.getAttribute("width")) / viewBox[2],
+      Number(svg.getAttribute("height")) / viewBox[3]
+    );
+    const x1 = Number(line.getAttribute("x1"));
+    const x2 = Number(line.getAttribute("x2"));
+    const cap = Number(line.getAttribute("stroke-width")) / 2;
+    const segments = dashSegments(
+      x1,
+      x2,
+      dash.split(",").map(Number),
+      offset,
+      cap
+    );
+    const mirrored = segments.map(([a, b]): [number, number] => [-b, -a]);
+    // ずらす量は模様だけで決まるので、どの模様も 6 つの形のすべてと組み合わせて見る(図に
+    // 出ない組み合わせも含む)。0.9px はいまの最小(2,3 の模様の隙間 1 つ分の 0.94px)を
+    // 切り捨てた値で、見え方から決めた値ではない。ずらさないと、6,4・12,4,2,4・16,5 は形によって 0 になる
+    for (const half of halves) {
+      const left = innerGap(segments, x1 - cap, -half) * scale;
+      const right = innerGap(mirrored, -(x2 + cap), -half) * scale;
+      const shape = `${where}・幅 ±${half.toFixed(2)} の形`;
+      assert.ok(left >= 0.9, `${shape}: 左の隙間 ${left.toFixed(2)}px`);
+      assert.ok(right >= 0.9, `${shape}: 右の隙間 ${right.toFixed(2)}px`);
+    }
+  }
+  assert.equal(patterns.size, 5, [...patterns].join(" / "));
+});
+
 test("図の版は、幅 950(あれば)・640/680・480・340 の順に、版ごとの名前で 1 つずつ並ぶ", () => {
   const versions = (html: string) => {
     const { document } = parseHTML(`<!doctype html><body>${html}</body>`);

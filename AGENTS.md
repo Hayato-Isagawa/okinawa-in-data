@@ -67,7 +67,7 @@ fixture が、計測のスクリプト(`https://static.cloudflareinsights.com/**
 `browser.newContext` で自分で作る context には fixture が効かないので、作った直後に `blockBeacon(context)` を呼ぶ。
 応答が返らないときを見るテストは、`page.route` で応答しないハンドラーを足す(page の route は context の route より先に当たる)。
 spec が fixtures から読むことと `blockBeacon` の呼び出しは `scripts/lib/__tests__/e2e-fixtures.test.ts` が字面で、
-差し替えが効くことは `beacon.spec.ts` が見る。VRT(`vrt/`)も同じ fixture を通す(下の VRT の節)。
+差し替えが効くことは `beacon.spec.ts` が見る。VRT(`vrt/`)も同じ fixture を通す(下の VRT の節。字面の検査は `vrt/` の spec にも当てる)。
 
 **a11y.spec.ts 以外を、Chromium と WebKit の 2 つで回す**(`playwright.config.ts` の `projects`。a11y.spec.ts は Chromium だけ —
 全ページの axe の検査は WebKit でも結果が同じで、WebKit のテスト時間の半分から 6 割を使っていた。WebKit でだけ崩れる
@@ -177,8 +177,8 @@ Playwright ではないテストが 3 つある。いずれも `npm run check:al
   データセットのローダーが meta.json の無いディレクトリを読まないこと、`check:data` が meta.json の無い
   (取り下げ中・準備中の)データセットを指す relatedDatasets をエラーにすること、`check:package-manager` の判定
   (`packageManager` の形・`.tool-versions` と動いている Node の一致・同梱の npm との一致)、折れ線の系列の色と点の形
-  (沖縄の系列は何本でも沖縄の色・全国は全国の色、地域でない系列には使わないこと、沖縄と全国の両方を名前に含む系列は地域でないこと、最初の沖縄の系列は丸・最初の全国の系列は四角(列の順によらない)、図の中で点の形が重ならないこと、同じ地域の 2 本目からの系列が破線(何本目かで模様が違う)で線を描く動きを持たないこと、白と黒との 3:1、凡例に色と形の両方が出ること、凡例の見本にその系列と同じ色・模様の線が引かれること、見本の線が見本の枠に収まり点の形の左右に 6px 以上見えること、見本の数や名前が系列と合わないときにビルドを止めること)、折れ線の x 軸の目盛り(最新の年から等間隔に間引き、約 16px より詰めず間引きすぎないこと、10 個以上か帯の幅に収まらないときだけ縦書きにすること、軸ラベルが目盛りの文字の下に来ること。幅 340・480・640・950 と目盛り 2〜30 個で描いて見る)、図の版が決まった順に版ごとの名前で並ぶこと、
-  E2E の spec が `tests/fixtures.ts` を通ること(Playwright と同じく `tests/` の下を再帰的に既定の testMatch で集め、字面で見る。動的な import、別名で受けた browser、作った context を別の変数に移す形は捕まえない)
+  (沖縄の系列は何本でも沖縄の色・全国は全国の色、地域でない系列には使わないこと、沖縄と全国の両方を名前に含む系列は地域でないこと、最初の沖縄の系列は丸・最初の全国の系列は四角(列の順によらない)、図の中で点の形が重ならないこと、同じ地域の 2 本目からの系列が破線(何本目かで模様が違う)で線を描く動きを持たないこと、白と黒との 3:1、凡例に色と形の両方が出ること、凡例の見本にその系列と同じ色・模様の線が引かれること、見本の線が見本の枠に収まり点の形の左右に 6px 以上見えること、破線の見本ではどの点の形でも形の左右に隙間が見えること(線の部分どうしの間か、線の部分と形の間。線の外側の端の手前の空きと、線の端にちょうど乗る線の部分は数えない)、見本の数や名前が系列と合わないときにビルドを止めること)、折れ線の x 軸の目盛り(最新の年から等間隔に間引き、約 16px より詰めず間引きすぎないこと、10 個以上か帯の幅に収まらないときだけ縦書きにすること、軸ラベルが目盛りの文字の下に来ること。幅 340・480・640・950 と目盛り 2〜30 個で描いて見る)、図の版が決まった順に版ごとの名前で並ぶこと、
+  E2E と VRT の spec が `tests/fixtures.ts` を通ること(Playwright と同じく `tests/` と `vrt/` の下を再帰的に既定の testMatch で集め、字面で見る。VRT の config に testMatch が無く、testDir が `vrt/` であることもここで見る。動的な import、別名で受けた browser、作った context を別の変数に移す形は捕まえない。入れ子のディレクトリの spec は、import のパスが `./fixtures`(`vrt/` は `../tests/fixtures`)でないので、正しく読んでいても落ちる)
 - **`.githooks/__tests__/`**(`npm run test:githooks`) — pre-commit / pre-push
 - **`scripts/__tests__/`**(`npm run test:workflows`) — ワークフローに埋め込まれた判定ロジックと、VRT と E2E が使う配信スクリプト。
   auto-merge・link-check・ci-summary の 3 本はワークフローから `run:` ブロックを取り出し、`gh`(auto-merge は
@@ -339,6 +339,7 @@ CI 内で `main` と PR の両方をビルドし、同一環境で撮り比べ�
   時間切れになる)。main 側も PR 側も PR の spec で撮るので、両方に効く。スクリプトは何も描かないので絵は変わらない
   (2026-12-02 に手元で、本物と差し替えで同じビルドの 15 ページ × 2 幅を撮り、PNG がバイト単位で一致した)。
   差し替えが外れても CDN が答えている間は差分 0 で通るので、撮る前に差し替えたスクリプトが動いたことを各テストで見る。
+  `vrt/` に spec を足したときに fixture を通さない形は、`scripts/lib/__tests__/e2e-fixtures.test.ts` が字面で止める(`test:lib`)。
   fixture を読むので、`vrt.yml` の `paths` に `tests/fixtures.ts` も入れてある
 - **依存の更新でも起動する**(`package.json` / `package-lock.json`。ADR 0003)。astro や tailwind の
   minor は生成される HTML と CSS を変えうるのに、以前は Dependabot PR で誰も見ていなかった。
