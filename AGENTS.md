@@ -321,7 +321,10 @@ CI 内で `main` と PR の両方をビルドし、同一環境で撮り比べ�
   ローカルで撮り比べるときは `main` と PR の 2 ビルドを用意し、`VRT_DIST` を差し替えて
   2 回走らせる。`reuseExistingServer` は切ってあるので、ポート 4179 を**別のプロセスが
   掴んでいる**と起動の時点で止まる(以前は手元だけ再利用が有効で、居座っているプロセスを
-  そのまま使い、別物を撮って差分 0 で通った)
+  そのまま使い、別物を撮って差分 0 で通った)。E2E の設定とあわせて、切ってあることは
+  `scripts/lib/__tests__/playwright-config.test.ts` が、手元に当たる環境(`CI` も `GITHUB_ACTIONS` も無い)と
+  GitHub Actions に当たる環境(`CI=true`・`GITHUB_ACTIONS=true`)の両方で見る(ほかに渡すのは PATH・HOME・TMPDIR だけ。
+  この 2 つ以外の環境変数で切り替える書き方は捕まえない)
 
 ## セキュリティ
 
