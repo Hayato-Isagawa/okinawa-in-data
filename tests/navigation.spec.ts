@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 
 test.describe("主要導線", () => {
   test("トップからデータセット一覧・詳細まで辿れる", async ({ page }) => {

@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { parseHTML } from "linkedom";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));

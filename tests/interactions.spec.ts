@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { test, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { test, expect, blockBeacon } from "./fixtures";
 import { tabKey } from "./keys";
 
 const DATASET = "/datasets/gakuryoku-chosa-r7-todofuken/";
@@ -420,6 +421,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     browser,
   }) => {
     const context = await browser.newContext({ reducedMotion });
+    await blockBeacon(context);
     const page = await context.newPage();
     await page.goto("/datasets/gakuryoku-chosa-r7-todofuken/");
     const link = page.locator("main p .link-underline").first();
@@ -523,6 +525,7 @@ for (const theme of ["light"] as const) {
       browser,
     }) => {
       const context = await browser.newContext({ colorScheme: theme });
+      await blockBeacon(context);
       const page = await context.newPage();
       await page.goto(path);
       const lines = await page.locator("main").evaluate(underlineRatios);
