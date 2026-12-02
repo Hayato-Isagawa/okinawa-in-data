@@ -1686,6 +1686,90 @@ test.describe("図の文字", () => {
     await check("トップの national-suimin", ["chart-narrow", "chart-wide"]);
   });
 
+  test("ランキングの右の余白は、文字を大きくした版でも、文字のいちばん小さい版より字数で狭くない", async ({
+    page,
+  }) => {
+    // 値の札は棒の右端から始まり、図の右端までに収まらないと切れる。最大の値の札が入るのは、
+    // 値の範囲の右端から図の右端まで(右の余白)なので、どの長さの値まで入るかは、右の余白を
+    // 札の文字の大きさで割った値(字数の目安)で決まる。文字を大きくした版(幅 680 と狭い幅用)で
+    // 右の余白を文字のいちばん小さい版と同じにすると、この値が小さくなり、その版の出る幅でだけ
+    // 値が切れる。2026-12 時点のデータの値は最長 5 字で、幅 680 の版の余白を 44 に狭めても
+    // 切れないので、実際に切れるかではなく、この値を版ごとに比べる
+    const dist = "dist";
+    const pages = readdirSync(dist, { recursive: true, encoding: "utf8" })
+      .filter(
+        (f) =>
+          (f === "index.html" || f.endsWith("/index.html")) &&
+          readFileSync(`${dist}/${f}`, "utf8").includes('— ランキング"')
+      )
+      .map((f) => `/${f.replace(/index\.html$/, "")}`);
+    expect(pages.length, "ランキングのあるページ").toBeGreaterThan(1);
+    for (const path of pages) {
+      await page.goto(path);
+      const room = new Map<string, { size: number; em: number }>();
+      // 狭い幅用(340)・幅 680・幅 950 の版がそれぞれ出る幅
+      for (const width of [390, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const r = await page
+          .locator('[role="img"][aria-label$="— ランキング"] .chart-switch')
+          .evaluate((el) => {
+            const shown = [...el.children].find(
+              (c) => (c as HTMLElement).offsetWidth > 0
+            );
+            const svg = shown?.querySelector<SVGSVGElement>(
+              ":scope > svg, :scope > figure > svg"
+            );
+            const labels = svg
+              ? [...svg.querySelectorAll('g[text-anchor="start"] > text')]
+              : [];
+            const bars = svg ? [...svg.querySelectorAll("rect")] : [];
+            if (!shown || !svg || labels.length === 0 || bars.length === 0) {
+              return null;
+            }
+            const box = svg.getBoundingClientRect();
+            const font =
+              (parseFloat(getComputedStyle(labels[0]).fontSize) * box.width) /
+              svg.viewBox.baseVal.width;
+            // 値の範囲の右端。札の左端からは測らない — 基準線(全国の値)が最大の値より右に
+            // あるときや、範囲を切りのよい値まで延ばしたときは、最大の値の棒が範囲の右端に届かず、
+            // 余り(図の幅に比例する)が空きに足されて版の比べ方が崩れる。範囲は棒・基準線・
+            // 目盛りの線の全部を覆うので、そのいちばん右を右端とみなす
+            const end = Math.max(
+              ...[...bars, ...svg.querySelectorAll("line")].map(
+                (e) => e.getBoundingClientRect().right
+              )
+            );
+            return {
+              version: shown.className,
+              drawn: svg.viewBox.baseVal.width,
+              // 図の中での文字の大きさ(縮める前)。どの版の文字がいちばん小さいかに使う
+              size: parseFloat(getComputedStyle(labels[0]).fontSize),
+              em: (box.right - end) / font,
+            };
+          });
+        expect(r, `${path} の ${width}px の値の札`).not.toBeNull();
+        room.set(`${r!.version}:${r!.drawn}`, { size: r!.size, em: r!.em });
+      }
+      // 版の切り替えが崩れて同じ版を 2 回測ると、比べる相手がいなくなって緑になる
+      expect([...room.keys()].sort(), `${path} で出た版`).toEqual([
+        "chart-full:950",
+        "chart-narrow:340",
+        "chart-wide:680",
+      ]);
+      // 文字のいちばん小さい版(右の余白を広げていない版)を基準にする。どの版が基準かは、
+      // 版の名前で決めず、測った文字の大きさで決める
+      const base = [...room.entries()].reduce((a, c) =>
+        c[1].size < a[1].size ? c : a
+      );
+      for (const [version, { em }] of room) {
+        expect(
+          em,
+          `${path} の ${version} の右の余白(字数の目安。基準の ${base[0]} は ${base[1].em.toFixed(2)})`
+        ).toBeGreaterThanOrEqual(base[1].em);
+      }
+    }
+  });
+
   test("図の文字が、図の左右の端で切れず、互いに重ならない(図のある全ページとトップの経年の図)", async ({
     page,
   }) => {
