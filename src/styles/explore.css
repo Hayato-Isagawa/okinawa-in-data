@@ -80,7 +80,8 @@
   background: var(--color-card);
 }
 .explore-nomap .explore-seg {
-  opacity: 0.45;
+  /* 押せない操作は見せず、読み上げでも代替の説明より先に読ませない。場所は残す(下の内容を動かさない) */
+  visibility: hidden;
 }
 .explore-nomap .explore-stage {
   /* 地図が無いので、枠の上のドラッグはページのスクロールに返す */
