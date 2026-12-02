@@ -320,11 +320,22 @@ test("見る範囲と見る角度のボタンは、押した状態が切り替�
 
 // 地図の枠がスクリプトの実行後に現れると、下の読み取り欄・出典・表が押し下げられる
 // (2026-12 の本番の計測で CLS 0.19〜0.24)。スクリプトを止めた状態で位置を測り、流した後と比べる。
-for (const width of [390, 1280]) {
-  test(`${width}px で、スクリプトが動く前と後で、地図の下の要素が動かない`, async ({
+// WebGL が使えないときも同じ: 枠を消すと、下の要素が上へ動く(390px では枠が隠れて始まっていた頃より大きい)。
+for (const [width, webgl] of [
+  [390, true],
+  [1280, true],
+  [390, false],
+  [1280, false],
+] as const) {
+  test(`${width}px で、スクリプトが動く前と後で、地図の下の要素が動かない${webgl ? "" : "(WebGL が使えないとき)"}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
+    if (!webgl) {
+      await page.addInitScript(() => {
+        HTMLCanvasElement.prototype.getContext = () => null;
+      });
+    }
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     let scripts = 0;
@@ -348,9 +359,14 @@ for (const width of [390, 1280]) {
     });
     const tops = () =>
       page.evaluate(() =>
-        ["explore-readout", "explore-table-heading"].map((id) =>
+        [
+          "#explore-readout",
+          "#explore-table-heading",
+          "[data-explore-panel]:not(.explore-off) table",
+        ].map((selector) =>
           Math.round(
-            document.getElementById(id)!.getBoundingClientRect().top + scrollY
+            document.querySelector(selector)!.getBoundingClientRect().top +
+              scrollY
           )
         )
       );
@@ -361,10 +377,35 @@ for (const width of [390, 1280]) {
       "true"
     );
     release();
-    await settled(page);
+    if (webgl) await settled(page);
+    else await expect(page.locator("#explore-fallback")).toBeVisible();
     expect(await tops()).toEqual(before);
   });
 }
+
+test("スクリプトが動くまで、ボタンは押せない状態で、動いたら押せるようになる", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/_astro\/[^?]*\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/explore/", { waitUntil: "commit" });
+  await page.waitForFunction(() => document.readyState !== "loading");
+  const buttons = page.locator("[data-explore-pick], .explore-seg button");
+  const enabled = () =>
+    buttons.evaluateAll(
+      (els) => els.filter((b) => !(b as HTMLButtonElement).disabled).length
+    );
+  const count = await buttons.count();
+  expect(count).toBeGreaterThan(municipalities.length);
+  expect(await enabled()).toBe(0);
+  release();
+  await settled(page);
+  expect(await enabled()).toBe(count);
+});
 
 test("WebGL が使えないときは、代替の説明と表が出て、表から値を読める", async ({
   page,
@@ -375,9 +416,17 @@ test("WebGL が使えないときは、代替の説明と表が出て、表か�
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(err.message));
   await page.goto("/explore/");
-  await expect(page.locator("#explore-fallback")).toBeVisible();
-  await expect(page.locator("#explore-map")).toBeHidden();
-  for (const el of await page.locator("[data-explore-webgl]").all()) {
+  // 代替の説明は地図の枠の中に出る。枠と操作の列は場所を残し、操作は押せないままにする
+  await expect(page.locator("#explore-stage #explore-fallback")).toBeVisible();
+  await expect(page.locator("#explore-canvas")).toBeHidden();
+  const controls = page.locator(".explore-seg button");
+  expect(await controls.count()).toBeGreaterThan(0);
+  for (const control of await controls.all()) {
+    await expect(control).toBeDisabled();
+  }
+  const texts = page.locator("[data-explore-webgl]");
+  expect(await texts.count()).toBeGreaterThan(0);
+  for (const el of await texts.all()) {
     await expect(el).toBeHidden();
   }
   const row = page.locator(`${shown} tbody tr`).first();
@@ -389,6 +438,33 @@ test("WebGL が使えないときは、代替の説明と表が出て、表か�
     )
   );
   expect(errors).toEqual([]);
+});
+
+// 代替の説明は高さの決まった枠の中に出す。低い画面(1280×1024 を 400% に拡大した大きさ)では枠より
+// 長くなるので、枠の中でスクロールして最後まで読めること
+test("WebGL が使えないときの説明は、低い画面でも最後まで読める", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 256 });
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.goto("/explore/");
+  const fallback = page.locator("#explore-fallback");
+  await expect(fallback).toBeVisible();
+  const m = await fallback.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    const stage = document
+      .getElementById("explore-stage")!
+      .getBoundingClientRect();
+    const text = el.querySelector("span")!.getBoundingClientRect();
+    return {
+      overflows: el.scrollHeight > el.clientHeight,
+      cut: Math.round(text.bottom - stage.bottom),
+    };
+  });
+  expect(m.overflows, "説明が枠に収まっていて、何も確かめていない").toBe(true);
+  expect(m.cut).toBeLessThanOrEqual(0);
 });
 
 test("JavaScript が無効でも、すべての指標の表が読める", async ({ browser }) => {

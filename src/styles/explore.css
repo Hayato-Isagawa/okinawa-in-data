@@ -58,6 +58,34 @@
   width: 100%;
   height: 100%;
 }
+/* 地図を出せないとき。見えなくする要素も場所は残す(消すと、下の内容が動く) */
+.explore-blank {
+  visibility: hidden;
+}
+.explore-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: start center;
+  /* 枠の高さは決まっている。低い画面や大きい文字で説明が枠より長くなったら、枠の中でスクロールして読む */
+  overflow: auto;
+  margin: 0;
+  padding: 1rem;
+}
+.explore-fallback span {
+  max-width: 28rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+  background: var(--color-card);
+}
+.explore-nomap .explore-seg {
+  opacity: 0.45;
+}
+.explore-nomap .explore-stage {
+  /* 地図が無いので、枠の上のドラッグはページのスクロールに返す */
+  touch-action: auto;
+}
 .explore-tip,
 .explore-frame-label {
   position: absolute;

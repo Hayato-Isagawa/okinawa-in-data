@@ -59,12 +59,15 @@ const map = createMap({
   canvas: $<HTMLCanvasElement>("explore-canvas"),
   tip: $("explore-tip"),
 });
-// WebGL が使えないときは、地図の操作を隠して代替の説明を出す(表と読み取り欄はそのまま使える)
-$("explore-map").hidden = !map;
+// WebGL が使えないときは、枠の中に代替の説明を出す(表と読み取り欄はそのまま使える)。
+// 枠も操作の列も場所は残す: 消すと、下の内容が上へ動く
 $("explore-fallback").hidden = !!map;
 if (!map) {
-  // 地図を前提にした文は隠し、表のボタンは「値を読む」ためのものとして出す
-  for (const el of all("[data-explore-webgl]")) el.hidden = true;
+  $("explore-map").classList.add("explore-nomap");
+  $("explore-canvas").hidden = true;
+  // 地図を前提にした文は見えなくし(場所は残す)、表のボタンは「値を読む」ためのものとして出す
+  for (const el of all("[data-explore-webgl]"))
+    el.classList.add("explore-blank");
   for (const b of all<HTMLButtonElement>("[data-explore-pick]")) {
     b.textContent = "値を読む";
     b.setAttribute("aria-label", `${b.dataset.explorePick}の値を読む`);
@@ -83,3 +86,10 @@ for (const button of all<HTMLButtonElement>("[data-explore-pick]")) {
 }
 // 「戻る」で開き直したとき、ブラウザが復元した選択欄の値に合わせる
 setIndicator(select.value);
+// ボタンは押せない状態で配り、動くようになってから押せるようにする(スクリプトが届くまで、
+// 押しても何も起きないボタンを「押せる」と伝えない)。地図が無いときは、地図の操作は押せないまま残す
+for (const button of all<HTMLButtonElement>(
+  map ? "[data-explore-pick], .explore-seg button" : "[data-explore-pick]"
+)) {
+  button.disabled = false;
+}

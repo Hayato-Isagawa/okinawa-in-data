@@ -16,10 +16,10 @@ const first = indicators[0].key;
 >
   <h1 class="text-3xl font-bold">立体でみる沖縄の市町村</h1>
   <p class="mt-3 text-sm" style="color: var(--color-sub);">
-    <span data-explore-js data-explore-webgl>
-      最初は真上から見た色分けの地図です。「傾ける」か地図のドラッグで、値の大きさが柱の高さになります。
-    </span>
     市町村ごとの値は、下の表で確かめられます。
+    <span data-explore-js data-explore-webgl>
+      地図は、最初は真上から見た色分けです。「傾ける」か地図のドラッグで、値の大きさが柱の高さになります。
+    </span>
   </p>
   <noscript>
     <p class="mt-4 rounded border px-3 py-2 text-sm" style="border-color: var(--color-line);">
@@ -77,21 +77,21 @@ const first = indicators[0].key;
     <div id="explore-map" data-explore-js>
       <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
         <div role="group" aria-label="見る範囲" class="explore-seg">
-          <button type="button" class="text-sm" data-explore-region="all" aria-pressed="true">全県</button>
-          <button type="button" class="text-sm" data-explore-region="south" aria-pressed="false">本島中南部</button>
-          <button type="button" class="text-sm" data-explore-region="sakishima" aria-pressed="false">宮古・八重山</button>
+          <button type="button" disabled class="text-sm" data-explore-region="all" aria-pressed="true">全県</button>
+          <button type="button" disabled class="text-sm" data-explore-region="south" aria-pressed="false">本島中南部</button>
+          <button type="button" disabled class="text-sm" data-explore-region="sakishima" aria-pressed="false">宮古・八重山</button>
         </div>
         <div role="group" aria-label="見る角度" class="explore-seg">
-          <button type="button" class="text-sm" data-explore-tilt="0" aria-pressed="true">真上から</button>
-          <button type="button" class="text-sm" data-explore-tilt="1" aria-pressed="false">傾ける</button>
+          <button type="button" disabled class="text-sm" data-explore-tilt="0" aria-pressed="true">真上から</button>
+          <button type="button" disabled class="text-sm" data-explore-tilt="1" aria-pressed="false">傾ける</button>
         </div>
         <div role="group" aria-label="回転" class="explore-seg">
-          <button type="button" class="text-sm" data-explore-rotate="-1">左へ回す</button>
-          <button type="button" class="text-sm" data-explore-rotate="1">右へ回す</button>
+          <button type="button" disabled class="text-sm" data-explore-rotate="-1">左へ回す</button>
+          <button type="button" disabled class="text-sm" data-explore-rotate="1">右へ回す</button>
         </div>
         <div role="group" aria-label="拡大と縮小" class="explore-seg">
-          <button type="button" class="text-sm" data-explore-zoom="1">寄る</button>
-          <button type="button" class="text-sm" data-explore-zoom="-1">離れる</button>
+          <button type="button" disabled class="text-sm" data-explore-zoom="1">寄る</button>
+          <button type="button" disabled class="text-sm" data-explore-zoom="-1">離れる</button>
         </div>
       </div>
       <div id="explore-stage" class="explore-stage mt-3 rounded-xl">
@@ -101,16 +101,18 @@ const first = indicators[0].key;
           aria-label="沖縄県の市町村を、選んだ指標の値で色分けした立体の地図。値は下の表で確かめられます"
         ></canvas>
         <p id="explore-tip" class="explore-tip text-sm font-bold" hidden></p>
+        <p id="explore-fallback" hidden class="explore-fallback text-sm">
+          <span>
+            このブラウザでは立体の地図を表示できません。値は下の表で確かめられます。色分けの地図は<a href="/" class="link-underline">トップページ</a>にあります。
+          </span>
+        </p>
       </div>
-      <p class="mt-2 text-xs" style="color: var(--color-sub);">
+      <p data-explore-webgl class="mt-2 text-xs" style="color: var(--color-sub);">
         地図の市町村を押すか、表の「地図で示す」で選べます。選んだ市町村は色を変えて示します(値は札と表で確かめてください)。
         柱の高さは0を基点に値に比例します。ごく小さい値と0は、地図に形を残すため同じ薄さで描いています。
         枠の中は位置を移して表示しています(宮古・八重山は縮尺も半分。柱の高さは同じ基準)。尖閣諸島などの離れた属島は描いていません。
       </p>
     </div>
-    <p id="explore-fallback" hidden class="mt-4 rounded border px-3 py-2 text-sm" style="border-color: var(--color-line);">
-      このブラウザでは立体の地図を表示できません。値は下の表で確かめられます。色分けの地図は<a href="/" class="link-underline">トップページ</a>にあります。
-    </p>
     <p id="explore-readout" data-explore-js class="mt-3 text-sm font-semibold" aria-live="polite">
       市町村を選ぶと値が出ます。
     </p>
@@ -185,6 +187,7 @@ const first = indicators[0].key;
                     <td data-explore-js class="border-b px-4 py-1" style="border-color: var(--color-line);">
                       <button
                         type="button"
+                        disabled
                         class="explore-pick text-sm"
                         data-explore-pick={row.name}
                         aria-pressed="false"
