@@ -67,8 +67,7 @@ fixture が、計測のスクリプト(`https://static.cloudflareinsights.com/**
 `browser.newContext` で自分で作る context には fixture が効かないので、作った直後に `blockBeacon(context)` を呼ぶ。
 応答が返らないときを見るテストは、`page.route` で応答しないハンドラーを足す(page の route は context の route より先に当たる)。
 **差し替えが外れて本物が届いたら、fixture が落とす** — `blockBeacon` を通した context(fixture の context も通る)で、
-差し替えの印の無い計測のスクリプトの応答を見たら記録し、テストの前と後に見る(`beforeAll` で届いた分は次のテストが、
-`afterAll` と最後のテストの後の分はワーカーの後始末が落とす)。route の書き方(別名・glob・関数・`continue`・`fetch`・
+差し替えの印の無い計測のスクリプトの応答を見たら記録し、テストの前と後に見る(テストの外 — `beforeAll`・`afterAll` — で届いた分は、同じワーカーで次に走るテストの前で落とす。そのテストは無関係でも落ちる。次のテストが無ければワーカーの後始末が落とす。retries を足すと、次のテストが retry で通って漏れる)。route の書き方(別名・glob・関数・`continue`・`fetch`・
 `unroute`)によらず、応答が届いたかで見る。`useRealBeacon` を呼んだ context だけは記録しない(VRT のテストの中で呼ぶと、
 別名で読んでいても例外になる。`vrt/beacon.spec.ts` が見る)。応答の来なかった回は記録されない — CDN が答えずに待ち続ければ
 `goto` が時間切れになるが、接続を断られるなどですぐ失敗した回(手元がオフラインのときなど)と、context を閉じた後に
@@ -101,7 +100,9 @@ a11y の退行は見えなくなる。外すのがこの 1 ファイルだけで
 - **`a11y.spec.ts`** — dist の全ページを axe にかける(Chromium だけ)
 - **`beacon.spec.ts`** — 計測のスクリプトが fixture の差し替えたもので、読み込みに失敗せずに動くこと(fixture の context ごと
   差し替えが外れると、後始末の判定も外れ、CDN が答えている間はほかのテストが通るため)。差し替えの印の無い応答が届くと fixture の後始末がテストを落とすこと
-  (`test.fail()`。外へは出ず、`page.route` で印の無い応答を返して見る)
+  (`test.fail()`。外へは出ず、`page.route` で印の無い応答を返して見る)。`beforeAll` と `afterAll` で届いた分が実行を落とす
+  ことは、Playwright を一時ディレクトリの設定で別に起動し、終了コードと出力で見る(前の判定はテストの本体より先に落ち、
+  ワーカーの判定はどのテストにも付かないので、`test.fail()` では見られない)
 - **`datasets.spec.ts`** — データセットページが「サイトの約束」を守っているか。
   `npm run check:data` は meta.json のスキーマを見るが、**それが実際にページへ出ているかは
   見ていない**。ここがその隙間を埋める:

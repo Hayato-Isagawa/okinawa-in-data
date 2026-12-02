@@ -13,8 +13,9 @@
  *
  * 差し替えが外れて本物が届いたら落とす(下の beaconGuard と beaconWorkerGuard)。blockBeacon を通した
  * context(fixture の context も通る)で、差し替えの印の無い計測のスクリプトの応答を見たら記録し、
- * テストの前と後に見る(beforeAll で届いた分は次のテストが、afterAll と最後のテストの後の分はワーカーの
- * 後始末が落とす)。route の書き方(別名・glob・関数・continue・fetch・unroute)によらず、応答が届いたかで見る。
+ * テストの前と後に見る。テストの外(beforeAll・afterAll)で届いた分は、同じワーカーで次に走るテストの前で落とす
+ * (そのテストは無関係でも落ちる)。次のテストが無ければワーカーの後始末で落とす。retries を足すと、次のテストが
+ * retry で通って漏れる(2026-12 時点で E2E も VRT も retries は 0)。route の書き方(別名・glob・関数・continue・fetch・unroute)によらず、応答が届いたかで見る。
  * useRealBeacon を呼んだ context だけは記録しない(VRT では useRealBeacon を呼ぶと例外にする。vrt/beacon.spec.ts が見る)。
  * 次は記録されない。
  * - fixture を通らないテスト(@playwright/test の test)と、blockBeacon を通らない context。e2e-fixtures.test.ts が
@@ -69,8 +70,8 @@ export const useRealBeacon = (context: BrowserContext) => {
   return context.route(BEACON, (route) => route.continue());
 };
 
-// 記録を取り出して空にし、本物が届いていたら落とす。テストの前にも見るのは、beforeAll とテストの間に届いた分を
-// 次のテストで落とすため。afterAll と、最後のテストの後に届いた分はワーカーの後始末で落とす
+// 記録を取り出して空にし、本物が届いていたら落とす。テストの前にも見るのは、テストの外(beforeAll・前のファイルの
+// afterAll)で届いた分を次のテストで落とすため。そのワーカーで最後に届いた分はワーカーの後始末で落とす
 const check = (when: string) =>
   expect(
     leaked.splice(0),
@@ -85,14 +86,16 @@ export const test = base.extend<
     // oxlint-disable-next-line no-empty-pattern -- Playwright は fixture の第 1 引数の分割代入を求める
     async ({}, use) => {
       await use();
-      check("afterAll か、最後のテストの後");
+      check("afterAll か、ワーカーで最後のテストの後");
     },
     { scope: "worker", auto: true },
   ],
   beaconGuard: [
     // oxlint-disable-next-line no-empty-pattern -- Playwright は fixture の第 1 引数の分割代入を求める
     async ({}, use) => {
-      check("このテストの前。beforeAll など");
+      check(
+        "このテストの前。beforeAll か、同じワーカーで前に走った afterAll など"
+      );
       await use();
       check("このテスト");
     },
