@@ -334,13 +334,18 @@ for (const width of [390, 1280]) {
       await route.continue();
     });
     await page.goto("/explore/", { waitUntil: "commit" });
-    // スタイルが当たり、本文の最後まで読み込まれるのを待つ(load はスクリプトを待つので使えない)
-    await page.waitForFunction(
-      () =>
+    // 本文の最後まで読み込まれ、スタイルシートが全部当たるのを待つ(load はスクリプトを待つので使えない)。
+    // 1 枚だけを目印にすると、もう 1 枚が届く前の位置を測って、直っていても食い違う
+    await page.waitForFunction(() => {
+      const sheets = [
+        ...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
+      ];
+      return (
         document.readyState !== "loading" &&
-        getComputedStyle(document.getElementById("explore-stage")!).position ===
-          "relative"
-    );
+        sheets.length > 0 &&
+        sheets.every((link) => link.sheet)
+      );
+    });
     const tops = () =>
       page.evaluate(() =>
         ["explore-readout", "explore-table-heading"].map((id) =>
