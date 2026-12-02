@@ -2,6 +2,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { test, expect, blockBeacon } from "./fixtures";
 import { tabKey } from "./keys";
+import {
+  FULL_CHART_WIDTH,
+  MID_CHART_WIDTH,
+  NARROW_CHART_WIDTH,
+  renderBarRankingSvg,
+} from "../src/lib/chart";
 
 const DATASET = "/datasets/gakuryoku-chosa-r7-todofuken/";
 
@@ -1775,8 +1781,8 @@ test.describe("図の文字", () => {
         "chart-narrow:340",
         "chart-wide:680",
       ]);
-      // 文字のいちばん小さい版(右の余白を広げていない版)を基準にする。どの版が基準かは、
-      // 版の名前で決めず、測った文字の大きさで決める
+      // 文字のいちばん小さい版を基準にする。どの版が基準かは、版の名前で決めず、測った文字の
+      // 大きさで決める
       const base = [...room.entries()].reduce((a, c) =>
         c[1].size < a[1].size ? c : a
       );
@@ -1789,6 +1795,69 @@ test.describe("図の文字", () => {
         ).toBeGreaterThanOrEqual(base[1].em - 0.01);
       }
     }
+  });
+
+  test("ランキングの値の札は、6 字以上の値でも 4 つの版のどれでも図の右端で切れない", async ({
+    page,
+  }) => {
+    // 2026-12 時点のデータの値は最長 5 字で、dist の図では長い値を試せないので、仮のデータで
+    // 描いた図を開く。札の幅はフォントで変わる(右の余白は字数からの見積もり)ので、ブラウザで測る
+    const versions = [
+      undefined,
+      MID_CHART_WIDTH,
+      NARROW_CHART_WIDTH,
+      FULL_CHART_WIDTH,
+    ];
+    // 100.000 は、札の表記(末尾の 0 を含む)の字数が数値(100)の字数より多い値。余白を表記では
+    // なく数値から見積もると、この値の図だけ切れる
+    const longest = ["99.123", "1234.56", "12345.678", "100.000"];
+    const svgs = longest.flatMap((top) => {
+      const decimals = top.split(".")[1].length;
+      const entries = Array.from({ length: 47 }, (_, i) => {
+        const value = Number((Number(top) * (1 - i * 0.015)).toFixed(decimals));
+        return {
+          name: i === 30 ? "沖縄県" : `県${i}`,
+          value,
+          display: i === 0 ? top : value.toFixed(decimals),
+        };
+      });
+      return versions.map((width) =>
+        renderBarRankingSvg({
+          entries,
+          highlight: "沖縄県",
+          valueLabel: "値",
+          topN: 10,
+          reference: { label: "全国", value: Number(top) * 0.8 },
+          width,
+        })
+      );
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.setContent(svgs.map((s) => `<div>${s}</div>`).join(""));
+    const charts = await page.locator("svg").evaluateAll((els) =>
+      els.map((svg) => {
+        const box = svg.getBoundingClientRect();
+        const labels = [
+          ...svg.querySelectorAll('g[text-anchor="start"] > text'),
+        ];
+        return {
+          width: (svg as SVGSVGElement).viewBox.baseVal.width,
+          labels: labels.map((t) => t.textContent),
+          cut: labels
+            .filter((t) => t.getBoundingClientRect().right > box.right + 0.5)
+            .map((t) => t.textContent),
+        };
+      })
+    );
+    expect(charts.map((c) => c.width)).toEqual(
+      longest.flatMap(() => [680, 480, 340, 950])
+    );
+    charts.forEach((c, i) => {
+      const top = longest[Math.floor(i / versions.length)];
+      // 札が見つからないと、切れた札も 0 件になって通る
+      expect(c.labels, `幅 ${c.width} の ${top} の図の札`).toContain(top);
+      expect(c.cut, `幅 ${c.width} の ${top} の図で切れた札`).toEqual([]);
+    });
   });
 
   test("図の文字が、図の左右の端で切れず、互いに重ならない(図のある全ページとトップの経年の図)", async ({
