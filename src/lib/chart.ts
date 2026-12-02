@@ -242,8 +242,9 @@ export function renderLineChartSvg(params: {
   // 軸ラベル位置を確保する(幅 640 で 5 ラベル程度の図は横書きで読めるため従来のまま)
   // 帯の幅は隣の目盛りとの間隔(d3 の step)で、Plot の band scale が描く値に合わせる。Plot は
   // 両端に余白(paddingOuter 0.1。帯の間は paddingInner 0.1)を取り、整数の px に切り捨てたときの
-  // 余りが 30px 以下なら step を切り捨てる(Plot の autoScaleRound と d3-scale の band)
-  const step = (plotWidth - marginLeft - 20) / (xDomain.length + 0.1);
+  // 余りが 30px 以下なら step を切り捨てる(Plot の autoScaleRound と d3-scale の band)。
+  // 分母は d3 と同じ順で足す(n + 0.1 と書くと、浮動小数点の誤差で切り捨ての結果が 1 ずれる入力がある)
+  const step = (plotWidth - marginLeft - 20) / (xDomain.length - 0.1 + 0.1 * 2);
   const bandWidth =
     (step - Math.floor(step)) * (xDomain.length - 0.1) <= 30
       ? Math.floor(step)

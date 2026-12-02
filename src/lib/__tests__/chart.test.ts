@@ -309,10 +309,13 @@ function xAxisOf(xLabels: string[], width: number): XAxis {
   const axis: XAxis = {
     height: Number(svg.getAttribute("height")),
     fontSize,
+    // 目盛りが 2 つ無い図は測れない(間引きのテストが「目盛りが N 個」で落とす)
     band:
-      (originOf(ticks[1]).x - originOf(ticks[0]).x) /
-      (xLabels.indexOf(ticks[1].textContent ?? "") -
-        xLabels.indexOf(ticks[0].textContent ?? "")),
+      ticks.length < 2
+        ? NaN
+        : (originOf(ticks[1]).x - originOf(ticks[0]).x) /
+          (xLabels.indexOf(ticks[1].textContent ?? "") -
+            xLabels.indexOf(ticks[0].textContent ?? "")),
     ticks,
     axisLabel: texts.find((t) => t.textContent === "年")!,
   };
@@ -336,13 +339,19 @@ const AXIS_CASES = [340, 480, 640, 950].flatMap((width) =>
     }))
   )
 );
-// Plot が帯を整数に切り捨てない図(目盛りが 31 個以上で、切り捨ての余りが 30px を超える)
+// Plot が帯を整数に切り捨てない図(目盛りが 31 個以上で、切り捨ての余りが 30px を超える)と、
+// 帯の式の足す順で切り捨ての結果が 1 ずれる図(幅 194 の 5 個。描く帯は 19 で、間引きが要る)
 AXIS_CASES.push(
-  ...Object.entries(X_LABEL_KINDS).map(([kind, label]) => ({
-    width: 340,
-    kind,
-    xLabels: Array.from({ length: 38 }, (_, i) => label(i)),
-  }))
+  ...Object.entries(X_LABEL_KINDS).flatMap(([kind, label]) =>
+    [
+      { width: 340, n: 38 },
+      { width: 194, n: 5 },
+    ].map(({ width, n }) => ({
+      width,
+      kind,
+      xLabels: Array.from({ length: n }, (_, i) => label(i)),
+    }))
+  )
 );
 
 test("x 軸の目盛りは最新の年から等間隔に間引き、縦書き 1 本分(約 16px)より詰めず、間引きすぎない", () => {
