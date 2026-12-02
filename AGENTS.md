@@ -18,7 +18,7 @@
 **Node の版を上げるときは、Cloudflare 側のビルド変数 `NODE_VERSION` も同じ値に上げる。**(姉妹リポでの決定の記録: Hayato-Isagawa/edu-evidence の ADR 0046 / 0047)Workers Builds は `.tool-versions` を読むが、その版ではビルドしない(2026-11-12 実測: 24.22.2 を指定しても既定の 24.22.1 で走った)。ビルドの版を決めるのは Worker `okinawa-in-data` の `NODE_VERSION` で、`.node-version` より優先される(2026-11-13 実測: `.node-version` に 26.13.1 を置いても `NODE_VERSION` の 24.22.3 で走った)。ダッシュボードのビルド変数は、本番(`main`)とプレビュー(それ以外のブランチ)の 2 つのトリガーに同じ値をまとめて保存する。出たばかりの版は、Workers Builds のツールのインストール段階でビルドが落ちる(2026-11 の 24.22.3 は通るまで 1 日以上かかった)。Workers Builds の npm は `package.json` の `packageManager` でしか変わらず、無ければ既定の 10.9.2 になる。新しい Node に同梱の npm の版(nodejs.org の `dist/index.json` の `npm` 欄)に合わせる。このため次の順で上げる。
 
 1. ダッシュボードで `NODE_VERSION` を新しい版にする(本番とプレビューの両方に入る)
-2. `.tool-versions` と、`package.json` の `packageManager` を上げる PR を出し、プレビュービルドのログに `Installing nodejs <新しい版>` が出て、`Detected the following tools from environment:` に `npm@<同梱の版>` が出て、成功するのを確かめる。ツールのインストール段階で落ちたら、`NODE_VERSION` を元の版に戻し、時間を置いてやり直す
+2. `.tool-versions` と、`package.json` の `packageManager` を上げる PR を出し、プレビュービルドのログに `Installing nodejs <新しい版>` が出て、`Detected the following tools from environment:` に `npm@<同梱の版>` が出て、成功するのを確かめる。`packageManager` を上げ忘れると、Build の `check:package-manager`(`.tool-versions` の Node に同梱の npm と比べる)が赤になる。ツールのインストール段階で落ちたら、`NODE_VERSION` を元の版に戻し、時間を置いてやり直す
 3. CI も通ったら PR をマージする
 
 手順 1 から手順 2 の確認までの間に `main` へ入った変更(Dependabot の自動マージを含む)は、そのビルドも新しい版で走り、入らない版なら落ちる(デプロイのコマンドまで進まないので、配信は前のビルドのまま残る)。この間は手で `main` に入れない。
@@ -159,7 +159,8 @@ Playwright ではないテストが 3 つある。いずれも `npm run check:al
 
 - **`scripts/lib/__tests__/`・`src/lib/__tests__/`**(`npm run test:lib`) — Excel → CSV の変換ヘルパーと、
   データセットのローダーが meta.json の無いディレクトリを読まないこと、`check:data` が meta.json の無い
-  (取り下げ中・準備中の)データセットを指す relatedDatasets をエラーにすること、折れ線の系列の色と点の形
+  (取り下げ中・準備中の)データセットを指す relatedDatasets をエラーにすること、`check:package-manager` の判定
+  (`packageManager` の形・`.tool-versions` と動いている Node の一致・同梱の npm との一致)、折れ線の系列の色と点の形
   (沖縄の系列は何本でも沖縄の色・全国は全国の色、地域でない系列には使わないこと、沖縄と全国の両方を名前に含む系列は地域でないこと、最初の沖縄の系列は丸・最初の全国の系列は四角(列の順によらない)、図の中で点の形が重ならないこと、同じ地域の 2 本目からの系列が破線(何本目かで模様が違う)で線を描く動きを持たないこと、白と黒との 3:1、凡例に色と形の両方が出ること、凡例の見本にその系列と同じ色・模様の線が引かれること)
 - **`.githooks/__tests__/`**(`npm run test:githooks`) — pre-commit / pre-push
 - **`scripts/__tests__/`**(`npm run test:workflows`) — ワークフローに埋め込まれた判定ロジックと、VRT と E2E が使う配信スクリプト。

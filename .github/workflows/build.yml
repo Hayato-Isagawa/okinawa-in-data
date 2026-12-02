@@ -47,6 +47,12 @@ jobs:
       - name: Validate datasets
         run: npm run check:data
 
+      # package.json の packageManager が、.tool-versions の Node に同梱の npm と一致するか。
+      # Workers Builds の npm は packageManager でしか変わらないので、Node を上げて
+      # packageManager を上げ忘れると、CI は緑のまま本番のビルドだけが別の npm で動く。
+      - name: Check packageManager matches the bundled npm
+        run: npm run check:package-manager
+
       # CLAUDE.md の規約: 「data.json は npm run build:json で data.csv から
       # 生成する。手編集しない」。しかしそれを検証するものが無かった。
       # data.csv を直して build:json を忘れると、コミットされた data.json は
