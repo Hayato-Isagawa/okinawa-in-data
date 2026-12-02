@@ -28,6 +28,8 @@ on:
       - "playwright.vrt.config.ts"
       # playwright.vrt.config.ts の webServer が起動する配信スクリプト
       - "scripts/serve-dist.mjs"
+      # vrt/pages.spec.ts が読む fixture(計測のスクリプトの差し替え)
+      - "tests/fixtures.ts"
       - ".github/workflows/vrt.yml"
       # 依存の更新も描画に効く。astro / tailwind の minor は生成される HTML と
       # CSS を変えうるのに、ここに無かったため Dependabot PR では誰も見ていなかった。

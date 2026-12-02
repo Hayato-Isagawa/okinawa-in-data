@@ -67,7 +67,7 @@ fixture が、計測のスクリプト(`https://static.cloudflareinsights.com/**
 `browser.newContext` で自分で作る context には fixture が効かないので、作った直後に `blockBeacon(context)` を呼ぶ。
 応答が返らないときを見るテストは、`page.route` で応答しないハンドラーを足す(page の route は context の route より先に当たる)。
 spec が fixtures から読むことと `blockBeacon` の呼び出しは `scripts/lib/__tests__/e2e-fixtures.test.ts` が字面で、
-差し替えが効くことは `beacon.spec.ts` が見る。VRT(`vrt/`)は fixture を通さず、本物を読む。
+差し替えが効くことは `beacon.spec.ts` が見る。VRT(`vrt/`)も同じ fixture を通す(下の VRT の節)。
 
 **a11y.spec.ts 以外を、Chromium と WebKit の 2 つで回す**(`playwright.config.ts` の `projects`。a11y.spec.ts は Chromium だけ —
 全ページの axe の検査は WebKit でも結果が同じで、WebKit のテスト時間の半分から 6 割を使っていた。WebKit でだけ崩れる
@@ -334,6 +334,12 @@ CI 内で `main` と PR の両方をビルドし、同一環境で撮り比べ�
 - このリポは**テーマ切替も hydration も無く、チャートと地図はビルド時の静的 SVG**(ADR 0001)
   なので、撮るたびに変わる要素が構造的に無い。例外は立体地図のページ(`/explore/`、ADR 0009)で、
   地図を WebGL で描く。描画の結果が環境で変わりうるので、そこだけ地図(`#explore-stage`)を覆って撮る
+- **計測のスクリプトは本物を読まない**。`vrt/pages.spec.ts` も `test` と `expect` を `tests/fixtures.ts` から読み、
+  E2E と同じく中身の無いスクリプトで応答する(読み込みが終わるまで `networkidle` が来ないので、CDN が止まると
+  時間切れになる)。main 側も PR 側も PR の spec で撮るので、両方に効く。スクリプトは何も描かないので絵は変わらない
+  (2026-12-02 に手元で、本物と差し替えで同じビルドの 15 ページ × 2 幅を撮り、PNG がバイト単位で一致した)。
+  差し替えが外れても CDN が答えている間は差分 0 で通るので、撮る前に差し替えたスクリプトが動いたことを各テストで見る。
+  fixture を読むので、`vrt.yml` の `paths` に `tests/fixtures.ts` も入れてある
 - **依存の更新でも起動する**(`package.json` / `package-lock.json`。ADR 0003)。astro や tailwind の
   minor は生成される HTML と CSS を変えうるのに、以前は Dependabot PR で誰も見ていなかった。
   ローカルで撮り比べるときは `main` と PR の 2 ビルドを用意し、`VRT_DIST` を差し替えて

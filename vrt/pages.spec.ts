@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../tests/fixtures";
 
 /**
  * ビジュアルリグレッションテスト。
@@ -24,6 +24,13 @@ import { test, expect } from "@playwright/test";
  *
  * `/changelog/` は PR ごとに 1 行増えるので、撮ると内容の追加だけで必ず差分が
  * 出て本当の崩れが埋もれる(edu-evidence #428 で確認済み)。
+ *
+ * ## 計測のスクリプト
+ *
+ * E2E と同じ fixture(tests/fixtures.ts)を通し、計測のスクリプトを外へ取りに行かずに
+ * 中身の無いスクリプトで応答する。読み込みが終わるまで load も networkidle も来ないので、
+ * CDN への通信が止まると goto が時間切れになる。スクリプトは何も描かないので、撮る絵は
+ * 変わらない。main 側も PR 側もこの spec で撮るので、差し替えは両方に効く。
  */
 
 interface Target {
@@ -62,6 +69,11 @@ const pages: Target[] = [
 for (const p of pages) {
   test(p.name, async ({ page }) => {
     await page.goto(p.path, { waitUntil: "networkidle" });
+    // 差し替えが外れても CDN が答えている間は撮れて差分 0 で通るので、ここで見る
+    expect(
+      await page.evaluate(() => "__e2eBeaconStub" in window),
+      "計測のスクリプトが fixture の差し替えたものになっていない"
+    ).toBe(true);
 
     // 遅延画像があれば読み込ませてから撮る。スクロールに頼ると、読み込みを
     // 開始していない lazy 画像がビューポートから遠ざかって以後読み込まれない
