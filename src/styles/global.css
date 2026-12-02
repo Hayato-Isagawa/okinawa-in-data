@@ -393,17 +393,31 @@ tr[data-row-role="total"] > * {
   }
 }
 
-/* 図の出し分け(chart.ts の responsiveChartHtml)。置き場所が 540px 未満なら狭い幅用の図にする。
-   幅 640 の図は置き場所 540px で 0.84 倍に縮み、図の文字(chart.ts の WIDE_FONT_SIZE)は 11.1px に
-   なる(11px を割るのは置き場所 533px 未満) */
+/* 図の出し分け(chart.ts の responsiveChartHtml)。置き場所が 540px 未満なら幅 480 の図、414px 未満なら
+   幅 340 の図にする。幅 640 の図は置き場所 540px で 0.84 倍に縮み、図の文字(chart.ts の WIDE_FONT_SIZE)は
+   11.1px になる(11px を割るのは置き場所 533px 未満)。幅 480 の図は置き場所 414〜539px で置き場所の幅に
+   合わせて出し(479px までは縮め、480px からは広げる)、文字は 11.4〜14.8px になる。幅 340 の図は広げず、置き場所 340〜413px では右に最大 73px 空く */
 .chart-switch {
   container-type: inline-size;
 }
+.chart-mid,
 .chart-narrow {
   display: none;
 }
 @container (width < 540px) {
   .chart-wide {
+    display: none;
+  }
+  .chart-mid {
+    display: block;
+  }
+  .chart-mid > svg,
+  .chart-mid > figure > svg {
+    width: 100%;
+  }
+}
+@container (width < 414px) {
+  .chart-mid {
     display: none;
   }
   .chart-narrow {

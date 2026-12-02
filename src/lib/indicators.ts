@@ -8,6 +8,7 @@ import { areaHrefByName } from "./areas";
 import { municipalTooltipBaseInfo } from "./profile";
 import { renderPrefectureMapSvg, renderOkinawaMunicipalityMapSvg } from "./map";
 import {
+  MID_CHART_WIDTH,
   NARROW_CHART_WIDTH,
   decimalsOf,
   renderLineChartSvg,
@@ -406,10 +407,11 @@ export function renderIndicatorSvg(indicator: Indicator): string {
       yColumns: trend.yColumns,
       yLabel: trendUnit,
     };
-    const lineSvg = responsiveChartHtml(
-      renderLineChartSvg(lineParams),
-      renderLineChartSvg({ ...lineParams, width: NARROW_CHART_WIDTH })
-    );
+    const lineSvg = responsiveChartHtml({
+      wide: renderLineChartSvg(lineParams),
+      mid: renderLineChartSvg({ ...lineParams, width: MID_CHART_WIDTH }),
+      narrow: renderLineChartSvg({ ...lineParams, width: NARROW_CHART_WIDTH }),
+    });
     const draftBadge =
       trendMeta.status === "draft"
         ? ' <span class="ml-1 rounded border px-1.5 py-0.5 text-xs" style="border-color: var(--color-line);">検証中</span>'
