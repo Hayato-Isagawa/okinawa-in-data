@@ -1,7 +1,7 @@
 /**
  * E2E の全テストに共通の準備。spec は `test` と `expect` を @playwright/test ではなく、ここから読む。
- * VRT(vrt/pages.spec.ts)も、同じ差し替えのためにここから読む。VRT が読むことは字面では見ておらず、
- * pages.spec.ts が撮る前に差し替えたスクリプトが動いたことを実行時に見る。
+ * VRT(vrt/ の spec)も、同じ差し替えのためにここから読む。差し替えが効いたことは、vrt/pages.spec.ts が
+ * 撮る前に実行時にも見る。
  *
  * 計測のスクリプト(Cloudflare Web Analytics の beacon.min.js。BaseLayout.astro が全ページで読む)は、
  * 外へ取りに行かずに、ここで中身の無いスクリプトを返す。async でも、読み込みが終わるまでページの
@@ -14,7 +14,7 @@
  * 応答が返らないときを見るテストは、page.route で応答しないハンドラーを足す。page の route は
  * context の route より先に当たるので、ここの応答には落ちない。
  * browser.newContext で自分で作る context には fixture が効かないので、作った直後に blockBeacon を呼ぶ。
- * spec がここから読むことと、その呼び出しは scripts/lib/__tests__/e2e-fixtures.test.ts が字面で見る。
+ * spec(E2E と VRT)がここから読むことと、その呼び出しは scripts/lib/__tests__/e2e-fixtures.test.ts が字面で見る。
  */
 import { test as base, type BrowserContext } from "@playwright/test";
 
