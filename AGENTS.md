@@ -63,6 +63,7 @@ fixture が、計測のスクリプト(`https://static.cloudflareinsights.com/**
 この CDN への通信が止まると、`load` を待つ `page.goto` が時間切れになる(2026-12-02 に WebKit の 1 件で起きた。原因は推測で、
 確かめていない)。差し替えても CSP の `script-src` の検査は残るが、送信が起きないので `connect-src` は見なくなる。
 本物を読むのは `explore.spec.ts` の CSP のテストだけ(`useRealBeacon`)で、このテストは CDN が止まると今も時間切れになりうる。
+そのテストは送信が起きたことも数える(本物を読む指定が外れると送信が起きず、connect-src の退行が違反として出ないまま緑になるため)。
 `browser.newContext` で自分で作る context には fixture が効かないので、作った直後に `blockBeacon(context)` を呼ぶ。
 応答が返らないときを見るテストは、`page.route` で応答しないハンドラーを足す(page の route は context の route より先に当たる)。
 spec が fixtures から読むことと `blockBeacon` の呼び出しは `scripts/lib/__tests__/e2e-fixtures.test.ts` が字面で、
@@ -175,7 +176,7 @@ Playwright ではないテストが 3 つある。いずれも `npm run check:al
   (取り下げ中・準備中の)データセットを指す relatedDatasets をエラーにすること、`check:package-manager` の判定
   (`packageManager` の形・`.tool-versions` と動いている Node の一致・同梱の npm との一致)、折れ線の系列の色と点の形
   (沖縄の系列は何本でも沖縄の色・全国は全国の色、地域でない系列には使わないこと、沖縄と全国の両方を名前に含む系列は地域でないこと、最初の沖縄の系列は丸・最初の全国の系列は四角(列の順によらない)、図の中で点の形が重ならないこと、同じ地域の 2 本目からの系列が破線(何本目かで模様が違う)で線を描く動きを持たないこと、白と黒との 3:1、凡例に色と形の両方が出ること、凡例の見本にその系列と同じ色・模様の線が引かれること)、
-  E2E の spec が `tests/fixtures.ts` を通ること(字面で見る。別名の import や、作った context を別の変数に移す形は捕まえない)
+  E2E の spec が `tests/fixtures.ts` を通ること(Playwright と同じく `tests/` の下を再帰的に既定の testMatch で集め、字面で見る。動的な import、別名で受けた browser、作った context を別の変数に移す形は捕まえない)
 - **`.githooks/__tests__/`**(`npm run test:githooks`) — pre-commit / pre-push
 - **`scripts/__tests__/`**(`npm run test:workflows`) — ワークフローに埋め込まれた判定ロジックと、VRT と E2E が使う配信スクリプト。
   auto-merge・link-check・ci-summary の 3 本はワークフローから `run:` ブロックを取り出し、`gh`(auto-merge は

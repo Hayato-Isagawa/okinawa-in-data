@@ -80,6 +80,14 @@ test("本番と同じ CSP の下で、エラー無しで地図が出る", async 
   // 計測のスクリプトは本物を読む(fixtures.ts の差し替えでは送信が起きず、connect-src を見ない)。
   // そのため、このテストだけは CDN への通信が止まると load を待って時間切れになりうる
   await useRealBeacon(context);
+  // 送信が起きたことも数える。本物を読む指定が外れても、送信が起きなければ connect-src の退行は
+  // 違反として出ないので、このテストは緑のまま connect-src を見なくなる。後に足した route が先に
+  // 当たり、fallback で上の beforeEach の応答に渡す
+  let sends = 0;
+  await context.route("https://cloudflareinsights.com/**", (route) => {
+    sends++;
+    return route.fallback();
+  });
   const origin = new URL(baseURL!).origin;
   await context.route(
     (url) => url.origin === origin,
@@ -101,6 +109,11 @@ test("本番と同じ CSP の下で、エラー無しで地図が出る", async 
   await expect(page.locator("#explore-map")).toBeVisible();
   await expect(page.locator("#explore-fallback")).toBeHidden();
   await settled(page);
+  await expect
+    .poll(() => sends, {
+      message: `計測の送信が起きていない(CSP の違反: ${problems.join(" / ") || "なし"})`,
+    })
+    .toBeGreaterThan(0);
   expect(problems).toEqual([]);
 });
 
