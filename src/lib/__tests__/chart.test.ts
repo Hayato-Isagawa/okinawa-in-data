@@ -67,6 +67,34 @@ test("地域でない系列には沖縄・全国の色を使わず、点の形�
   assert.equal(new Set(mixed.symbols).size, 3);
 });
 
+test("最初の沖縄の系列は丸、最初の全国の系列は四角で、列の順によらない", () => {
+  assert.deepEqual(seriesStyles(["値_沖縄", "値_全国"]).symbols, [
+    "circle",
+    "square",
+  ]);
+  assert.deepEqual(seriesStyles(["値_全国", "値_沖縄"]).symbols, [
+    "square",
+    "circle",
+  ]);
+  // 地域でない系列が先にあっても、丸と四角は沖縄と全国に残す
+  const mixed = seriesStyles(["困窮層", "a_沖縄", "b_全国"]).symbols;
+  assert.equal(mixed[1], "circle");
+  assert.equal(mixed[2], "square");
+  assert.notEqual(mixed[0], "circle");
+  assert.notEqual(mixed[0], "square");
+});
+
+test("沖縄と全国の両方を名前に含む系列は、どちらの地域でもない", () => {
+  const styles = seriesStyles(["沖縄と全国の差", "値_沖縄", "値_全国"]);
+  // 地域でない系列の色(沖縄・全国の色ではない)で、実線
+  assert.equal(styles.colors[0], SERIES_COLORS[2]);
+  assert.equal(styles.dashes[0], null);
+  // そのため、後の沖縄と全国の系列が、それぞれの地域の 1 本目になる
+  assert.deepEqual(styles.colors.slice(1), [OKINAWA_COLOR, NATIONAL_COLOR]);
+  assert.deepEqual(styles.symbols.slice(1), ["circle", "square"]);
+  assert.deepEqual(styles.dashes.slice(1), [null, null]);
+});
+
 test("同じ地域の 2 本目からの系列は、何本目かで違う破線にし、1 本目と地域でない系列は実線にする", () => {
   const dashes = seriesStyles([
     "受給者数_沖縄",

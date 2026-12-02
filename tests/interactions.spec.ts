@@ -1260,13 +1260,22 @@ test("トップは、768〜1119px では地図を広げずにはみ出さず、1
         "indicator-select"
       ) as HTMLSelectElement;
       select.value = key;
+      // 選択欄に無い指標(タブを押しても選択欄が入れ替わらないなど)だと値が変わらず、下の
+      // 待ちが時間切れまで抜けない。どの指標かを添えて、すぐ失敗させる
+      if (select.value !== key) throw new Error(`${key} を選べない`);
       select.dispatchEvent(new Event("change"));
       const stage = document.getElementById("map-stage")!;
       const error = document.getElementById("map-error")!;
+      // 切り替えが終わらないときも、ページ側の読み込みの期限(15 秒)より長く待ったら、
+      // どの指標かを添えて失敗させる
+      const deadline = Date.now() + 20_000;
       while (
         error.hidden &&
         !(history.state?.indicator === key && !stage.hasAttribute("aria-busy"))
       ) {
+        if (Date.now() > deadline) {
+          throw new Error(`${key} の地図に切り替わらない`);
+        }
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
     }, entry);
@@ -1873,7 +1882,7 @@ test.describe("図の文字", () => {
     for (const dash of lines) expect(dash).toBe("none");
   });
 
-  test("地図の文字(凡例の帯と位置の地図の地名)は、320px の画面でも 11px 以上で、svg の外へ出ない", async ({
+  test("地図の文字(凡例の帯と位置の地図の地名)は、320px の画面でも 11px 以上で、svg の外へ出ず、位置の地図の枠に重ならない", async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -1906,6 +1915,10 @@ test.describe("図の文字", () => {
           .flatMap((svg) => {
             const box = svg.getBoundingClientRect();
             const scale = box.width / svg.viewBox.baseVal.width;
+            // 位置の地図の枠(塗りの無い線)。地名は枠の上に置くので、字の箱が枠に重ならない
+            const frames = [...svg.querySelectorAll('g[fill="none"] path')].map(
+              (p) => p.getBoundingClientRect()
+            );
             return [...svg.querySelectorAll("text")]
               .filter(
                 (t) =>
@@ -1931,17 +1944,29 @@ test.describe("図の文字", () => {
                       ([side, d]) => `${side}へ ${(d as number).toFixed(2)}px`
                     )
                     .join("、"),
+                  frames: frames.length,
+                  onFrame: frames.some(
+                    (f) =>
+                      Math.min(r.right, f.right) - Math.max(r.left, f.left) >
+                        0 &&
+                      Math.min(r.bottom, f.bottom) - Math.max(r.top, f.top) > 0
+                  ),
                 };
               });
           })
       );
+    let framesSeen = 0;
     const check = async (where: string) => {
       const texts = await measure();
       // 地図の文字が 1 つも無いときに、下の判定が空回りして通らないようにする
       expect(texts.length, `${where} の地図の文字の数`).toBeGreaterThan(0);
-      for (const { text, font, out } of texts) {
+      for (const { text, font, out, frames, onFrame } of texts) {
         expect.soft(font, `${where} の「${text}」`).toBeGreaterThanOrEqual(11);
         expect.soft(out, `${where} の「${text}」が svg の外へ出る`).toBe("");
+        expect
+          .soft(onFrame, `${where} の「${text}」が位置の地図の枠に重なる`)
+          .toBe(false);
+        framesSeen += frames;
       }
     };
     // 320px は地図がいちばん縮む幅。390px と 1280px も見る
@@ -1987,5 +2012,7 @@ test.describe("図の文字", () => {
         await check(`トップの ${key} の ${width}px`);
       }
     }
+    // 枠の探し方が崩れて 1 つも見つからないまま、重なりの判定が空回りして通らないようにする
+    expect(framesSeen).toBeGreaterThan(0);
   });
 });
