@@ -279,8 +279,8 @@ function labelWidth(label: string, fontSize: number): number {
 type XAxis = {
   height: number;
   fontSize: number;
-  /** 余白の内側の幅(y 軸のグリッド線の左端から右端まで) */
-  plotWidth: number;
+  /** 描いた帯の幅(隣り合う目盛りの位置の差。間引いた図は間引いた数で割る) */
+  band: number;
   ticks: Element[];
   axisLabel: Element;
 };
@@ -305,23 +305,29 @@ function xAxisOf(xLabels: string[], width: number): XAxis {
   );
   const texts = [...svg.querySelectorAll("text")];
   const labels = new Set(xLabels);
-  const grid = svg.querySelector('g[stroke-opacity="0.1"] > line')!;
+  const ticks = texts.filter((t) => labels.has(t.textContent ?? ""));
   const axis: XAxis = {
     height: Number(svg.getAttribute("height")),
     fontSize,
-    plotWidth:
-      Number(grid.getAttribute("x2")) - Number(grid.getAttribute("x1")),
-    ticks: texts.filter((t) => labels.has(t.textContent ?? "")),
+    // 目盛りが 2 つ無い図は測れない(間引きのテストが「目盛りが N 個」で落とす)
+    band:
+      ticks.length < 2
+        ? NaN
+        : (originOf(ticks[1]).x - originOf(ticks[0]).x) /
+          (xLabels.indexOf(ticks[1].textContent ?? "") -
+            xLabels.indexOf(ticks[0].textContent ?? "")),
+    ticks,
     axisLabel: texts.find((t) => t.textContent === "年")!,
   };
   xAxisCache.set(key, axis);
   return axis;
 }
 
-/** 幅と目盛りの数を変えて描く図(短い数字・西暦・和暦の年度) */
+/** 幅と目盛りの数を変えて描く図(短い数字・西暦・西暦と和暦の年度) */
 const X_LABEL_KINDS: Record<string, (i: number) => string> = {
   数字: (i) => String(i + 1),
   西暦: (i) => String(2001 + i),
+  西暦年度: (i) => `${2001 + i}年度`,
   和暦: (i) => `令和${i + 1}年度`,
 };
 const AXIS_CASES = [340, 480, 640, 950].flatMap((width) =>
@@ -333,12 +339,27 @@ const AXIS_CASES = [340, 480, 640, 950].flatMap((width) =>
     }))
   )
 );
+// Plot が帯を整数に切り捨てない図(目盛りが 31 個以上で、切り捨ての余りが 30px を超える)と、
+// 帯の式の足す順で切り捨ての結果が 1 ずれる図(幅 194 の 5 個。描く帯は 19 で、間引きが要る)
+AXIS_CASES.push(
+  ...Object.entries(X_LABEL_KINDS).flatMap(([kind, label]) =>
+    [
+      { width: 340, n: 38 },
+      { width: 194, n: 5 },
+    ].map(({ width, n }) => ({
+      width,
+      kind,
+      xLabels: Array.from({ length: n }, (_, i) => label(i)),
+    }))
+  )
+);
 
 test("x 軸の目盛りは最新の年から等間隔に間引き、縦書き 1 本分(約 16px)より詰めず、間引きすぎない", () => {
   let thinned = 0;
+  let unrounded = 0;
   for (const { width, kind, xLabels } of AXIS_CASES) {
     const where = `幅 ${width} の${kind} ${xLabels.length} 個`;
-    const { fontSize, plotWidth, ticks } = xAxisOf(xLabels, width);
+    const { fontSize, band, ticks } = xAxisOf(xLabels, width);
     const kept = ticks.map((t) => xLabels.indexOf(t.textContent ?? ""));
     // 最新の年は必ず出す。目盛りが 1 つだけになる(間隔を測れない)まで間引かない
     assert.equal(kept.at(-1), xLabels.length - 1, `${where}: 最新の年が無い`);
@@ -348,9 +369,7 @@ test("x 軸の目盛りは最新の年から等間隔に間引き、縦書き 1 
       assert.equal(kept[i] - kept[i - 1], step, `${where}: 間隔が揃わない`);
     }
     if (step > 1) thinned++;
-    // 帯の幅は、コードと同じく余白の内側の幅を目盛りの数で割った見積もりで見る。描いた帯は、
-    // Plot の帯の両端の余白(paddingOuter)と整数への丸めの分だけこれより狭い(幅 950 の 2 個の図で 21px)
-    const band = plotWidth / xLabels.length;
+    if (!Number.isInteger(band)) unrounded++;
     const need = (16 * fontSize) / 13;
     assert.ok(
       step * band >= need,
@@ -364,14 +383,22 @@ test("x 軸の目盛りは最新の年から等間隔に間引き、縦書き 1 
   }
   // 間引く図が実際に含まれている(間引きの検査が空回りしない)
   assert.ok(thinned >= 10, `間引いた図は ${thinned} 枚`);
+  // 帯を整数に切り捨てない図も含まれている
+  assert.ok(unrounded > 0, "帯が整数でない図が無い");
 });
 
 test("x 軸の目盛りは、10 個以上か帯の幅に収まらないときだけ縦書きにし、軸ラベルを目盛りの文字の下に置く", () => {
-  const seen = { rotated: 0, horizontal: 0, rotatedUnder10: 0 };
+  const seen = {
+    rotated: 0,
+    horizontal: 0,
+    rotatedUnder10: 0,
+    nearRotated: 0,
+    nearHorizontal: 0,
+  };
   for (const { width, kind, xLabels } of AXIS_CASES) {
     const n = xLabels.length;
     const where = `幅 ${width} の${kind} ${n} 個`;
-    const { height, fontSize, plotWidth, ticks, axisLabel } = xAxisOf(
+    const { height, fontSize, band, ticks, axisLabel } = xAxisOf(
       xLabels,
       width
     );
@@ -383,8 +410,6 @@ test("x 軸の目盛りは、10 個以上か帯の幅に収まらないときだ
       `${where}: 縦書きと横書きが混ざる`
     );
     const rotated = rotations[0];
-    // 帯の幅は間引きのテストと同じ見積もり(描いた帯より広い)
-    const band = plotWidth / n;
     const widest = Math.max(...xLabels.map((l) => labelWidth(l, fontSize)));
     const message = `最も長い文字 ${widest.toFixed(1)}px、帯 ${band.toFixed(1)}px`;
     if (n >= 10 || widest + 6 > band) {
@@ -395,6 +420,9 @@ test("x 軸の目盛りは、10 個以上か帯の幅に収まらないときだ
     if (rotated) seen.rotated++;
     else seen.horizontal++;
     if (rotated && n < 10) seen.rotatedUnder10++;
+    // 境目(文字の幅 + 6)の手前 3px と先 3px に入る図。+6 を +3 や +9 に変えると判定が変わる
+    if (rotated && n < 10 && band - widest >= 3) seen.nearRotated++;
+    if (!rotated && band - widest < 9) seen.nearHorizontal++;
     // 軸ラベル(「年」)の字の上端が、目盛りの文字の下端より下にあり、図の中に収まる。
     // 縦書きの文字は目盛りの位置から下へ伸び、横書きの文字は 1 行分の高さ
     const tickY = originOf(ticks[0]).y;
@@ -410,9 +438,13 @@ test("x 軸の目盛りは、10 個以上か帯の幅に収まらないときだ
       `${where}: 軸ラベルの下端 ${labelY + 0.2 * fontSize} が図の下端 ${height} の外`
     );
   }
-  // 縦書き・横書き・10 個未満で帯に収まらず縦書き、のどれも実際に含まれている
+  // 縦書き・横書き・10 個未満で帯に収まらず縦書き・境目の前後の図、のどれも実際に含まれている
   assert.ok(seen.rotated > 0 && seen.horizontal > 0, JSON.stringify(seen));
   assert.ok(seen.rotatedUnder10 > 0, JSON.stringify(seen));
+  assert.ok(
+    seen.nearRotated > 0 && seen.nearHorizontal > 0,
+    JSON.stringify(seen)
+  );
 });
 
 /** 凡例の見本を並べた要素(Plot の凡例と同じく、クラス名が -swatch で終わる span に svg と系列名) */
