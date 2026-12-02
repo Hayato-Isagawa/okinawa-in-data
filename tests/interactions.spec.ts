@@ -1,8 +1,43 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { tabKey } from "./keys";
 
 const DATASET = "/datasets/gakuryoku-chosa-r7-todofuken/";
+
+// トップの地図を、ページの中で指標を選んで切り替える(Playwright の操作だと 1 枚に約 100ms かかる)。
+// 差し替えが終わると、表示中の指標が history.state に入り、aria-busy が外れる。止まったときに
+// どの指標かが分かるよう、選べない・切り替わらない・読み込みに失敗した、のどれでも key を添えて
+// 失敗させる
+async function showIndicator(page: Page, entry: { key: string; tab: string }) {
+  await page.evaluate(async ({ key, tab }) => {
+    document.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)!.click();
+    const select = document.getElementById(
+      "indicator-select"
+    ) as HTMLSelectElement;
+    select.value = key;
+    // 選択欄に無い指標(タブを押しても選択欄が入れ替わらないなど)だと値が変わらず、下の待ちが
+    // 期限まで抜けない
+    if (select.value !== key) throw new Error(`${key} を選べない`);
+    select.dispatchEvent(new Event("change"));
+    const stage = document.getElementById("map-stage")!;
+    const error = document.getElementById("map-error")!;
+    // ページ側の読み込みの期限(15 秒)より長く待っても切り替わらなければ失敗させる
+    const deadline = Date.now() + 20_000;
+    while (
+      error.hidden &&
+      !(history.state?.indicator === key && !stage.hasAttribute("aria-busy"))
+    ) {
+      if (Date.now() > deadline) {
+        throw new Error(`${key} の地図に切り替わらない`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }, entry);
+  await expect(
+    page.locator("#map-error"),
+    `${entry.key} の地図の読み込みに失敗した`
+  ).toBeHidden();
+}
 
 test.describe("地図の切替", () => {
   test("先に選んだ指標の応答が遅れても、最後に選んだ指標の地図になる", async ({
@@ -1252,34 +1287,7 @@ test("トップは、768〜1119px では地図を広げずにはみ出さず、1
   );
   expect(entries.length).toBeGreaterThan(1);
   for (const entry of entries) {
-    // 見たいのは配置なので、ページの中で切り替える(Playwright の操作だと 1 枚に約 100ms かかる)。
-    // 差し替えが終わると、表示中の指標が history.state に入り、aria-busy が外れる
-    await page.evaluate(async ({ key, tab }) => {
-      document.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)!.click();
-      const select = document.getElementById(
-        "indicator-select"
-      ) as HTMLSelectElement;
-      select.value = key;
-      // 選択欄に無い指標(タブを押しても選択欄が入れ替わらないなど)だと値が変わらず、下の
-      // 待ちが時間切れまで抜けない。どの指標かを添えて、すぐ失敗させる
-      if (select.value !== key) throw new Error(`${key} を選べない`);
-      select.dispatchEvent(new Event("change"));
-      const stage = document.getElementById("map-stage")!;
-      const error = document.getElementById("map-error")!;
-      // 切り替えが終わらないときも、ページ側の読み込みの期限(15 秒)より長く待ったら、
-      // どの指標かを添えて失敗させる
-      const deadline = Date.now() + 20_000;
-      while (
-        error.hidden &&
-        !(history.state?.indicator === key && !stage.hasAttribute("aria-busy"))
-      ) {
-        if (Date.now() > deadline) {
-          throw new Error(`${key} の地図に切り替わらない`);
-        }
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }
-    }, entry);
-    await expect(page.locator("#map-error")).toBeHidden();
+    await showIndicator(page, entry);
     for (const width of viewWidths) {
       await page.setViewportSize({ width, height: 900 });
       const m = await measure();
@@ -1671,31 +1679,7 @@ test.describe("図の文字", () => {
     // トップの地図の経年の図は、置き場所の幅がデータセットのページと違い、幅 950 の版が無い
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
-    await page.evaluate(async () => {
-      document
-        .querySelector<HTMLButtonElement>('[data-tab="national"]')!
-        .click();
-      const select = document.getElementById(
-        "indicator-select"
-      ) as HTMLSelectElement;
-      select.value = "national-suimin";
-      if (select.value !== "national-suimin") {
-        throw new Error("national-suimin を選べない");
-      }
-      select.dispatchEvent(new Event("change"));
-      const stage = document.getElementById("map-stage")!;
-      const error = document.getElementById("map-error")!;
-      while (
-        error.hidden &&
-        !(
-          history.state?.indicator === "national-suimin" &&
-          !stage.hasAttribute("aria-busy")
-        )
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }
-    });
-    await expect(page.locator("#map-error")).toBeHidden();
+    await showIndicator(page, { key: "national-suimin", tab: "national" });
     await check("トップの national-suimin", ["chart-narrow", "chart-wide"]);
   });
 
@@ -1835,29 +1819,7 @@ test.describe("図の文字", () => {
     for (const key of trendMaps) {
       const entry = entries.find((e) => e.key === key);
       expect(entry, `${key} が指標の一覧にある`).toBeDefined();
-      await page.evaluate(async ({ key, tab }) => {
-        document
-          .querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)!
-          .click();
-        const select = document.getElementById(
-          "indicator-select"
-        ) as HTMLSelectElement;
-        select.value = key;
-        // 選択欄に無い指標だと値が変わらず、下の待ちが抜けなくなる
-        if (select.value !== key) throw new Error(`${key} を選べない`);
-        select.dispatchEvent(new Event("change"));
-        const stage = document.getElementById("map-stage")!;
-        const error = document.getElementById("map-error")!;
-        while (
-          error.hidden &&
-          !(
-            history.state?.indicator === key && !stage.hasAttribute("aria-busy")
-          )
-        ) {
-          await new Promise((resolve) => setTimeout(resolve, 5));
-        }
-      }, entry!);
-      await expect(page.locator("#map-error")).toBeHidden();
+      await showIndicator(page, entry!);
       await check(`トップの ${key}`);
     }
   });
@@ -1986,29 +1948,7 @@ test.describe("図の文字", () => {
       for (const key of maps) {
         const entry = entries.find((e) => e.key === key);
         expect(entry, `${key} が指標の一覧にある`).toBeDefined();
-        await page.evaluate(async ({ key, tab }) => {
-          document
-            .querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)!
-            .click();
-          const select = document.getElementById(
-            "indicator-select"
-          ) as HTMLSelectElement;
-          select.value = key;
-          if (select.value !== key) throw new Error(`${key} を選べない`);
-          select.dispatchEvent(new Event("change"));
-          const stage = document.getElementById("map-stage")!;
-          const error = document.getElementById("map-error")!;
-          while (
-            error.hidden &&
-            !(
-              history.state?.indicator === key &&
-              !stage.hasAttribute("aria-busy")
-            )
-          ) {
-            await new Promise((resolve) => setTimeout(resolve, 5));
-          }
-        }, entry!);
-        await expect(page.locator("#map-error")).toBeHidden();
+        await showIndicator(page, entry!);
         await check(`トップの ${key} の ${width}px`);
       }
     }
