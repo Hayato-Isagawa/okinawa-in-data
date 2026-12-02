@@ -57,6 +57,17 @@ astro dev --background
 external-links はテストの中で `dist/` を走査し、headers は `dist/_headers` を読む。datasets は `data/` から対象を作り、公開範囲のテストは `dist/datasets/`・`dist/data/`・sitemap も走査する。external-links と headers 以外は `scripts/serve-dist.mjs` が配る `dist/` をブラウザで開く(同じポートに残っているサーバーは使わず、ポートが埋まっていれば起動の時点で止まる)。spec が読むパスはリポのルートから解決するので、別のディレクトリから `-c playwright.config.ts` で起動しても同じ対象を見る(config を渡さないと webServer・globalSetup・`forbidOnly` が効かない)。
 CI では `test.only` が混ざると落ちる(`forbidOnly`)。
 
+**spec は `test` と `expect` を `@playwright/test` ではなく `tests/fixtures.ts` から読む**(`@playwright/test` からは型だけ)。
+fixture が、計測のスクリプト(`https://static.cloudflareinsights.com/**`。`BaseLayout.astro` が全ページで読む)を
+外へ取りに行かせず、中身の無いスクリプトで応答する。async でも読み込みが終わるまで `load` は来ないので、CI から
+この CDN への通信が止まると、`load` を待つ `page.goto` が時間切れになる(2026-12-02 に WebKit の 1 件で起きた。原因は推測で、
+確かめていない)。差し替えても CSP の `script-src` の検査は残るが、送信が起きないので `connect-src` は見なくなる。
+本物を読むのは `explore.spec.ts` の CSP のテストだけ(`useRealBeacon`)で、このテストは CDN が止まると今も時間切れになりうる。
+`browser.newContext` で自分で作る context には fixture が効かないので、作った直後に `blockBeacon(context)` を呼ぶ。
+応答が返らないときを見るテストは、`page.route` で応答しないハンドラーを足す(page の route は context の route より先に当たる)。
+spec が fixtures から読むことと `blockBeacon` の呼び出しは `scripts/lib/__tests__/e2e-fixtures.test.ts` が字面で、
+差し替えが効くことは `beacon.spec.ts` が見る。VRT(`vrt/`)は fixture を通さず、本物を読む。
+
 **a11y.spec.ts 以外を、Chromium と WebKit の 2 つで回す**(`playwright.config.ts` の `projects`。a11y.spec.ts は Chromium だけ —
 全ページの axe の検査は WebKit でも結果が同じで、WebKit のテスト時間の半分から 6 割を使っていた。WebKit でだけ崩れる
 a11y の退行は見えなくなる。外すのがこの 1 ファイルだけで、Chromium が何も外していないことは
@@ -71,13 +82,15 @@ a11y の退行は見えなくなる。外すのがこの 1 ファイルだけで
 - **強制カラー** — WebKit は `forced-colors: active` のメディアクエリには当たるが、色は置き換えない。色が置き換わることを
   前提にしたテスト(地図の凡例とタブ)は WebKit では skip する。メディアクエリの中の CSS を見るテストは回る
 - **計測のビーコン** — `explore.spec.ts` は、Cloudflare Web Analytics の送信に、テストの中で代わりに応答する。
-  localhost からの送信が断られ、WebKit がそれをページのエラーとして報告するため。スクリプトは本物を読み込み、
-  送信も試みるので、CSP の `script-src` と `connect-src` の検査はどちらも残る(スクリプトごと差し替えない)
+  localhost からの送信が断られ、WebKit がそれをページのエラーとして報告するため。CSP のテストは本物のスクリプトを読み込み、
+  送信も試みるので、CSP の `script-src` と `connect-src` の検査はどちらも残る(そのテストではスクリプトを差し替えない)
 - **起動のフラグ** — `explore.spec.ts` のソフトウェア描画のフラグは Chromium にだけ渡す。Linux の WebKit は、
   知らない引数で起動に失敗する。WebKit で地図が代替表示に黙って落ちないことは、地図の枠が見えることの検査が担う
 - ブラウザを足す・外すときは、`e2e.yml` の導入のステップと、キャッシュのキー(入れるブラウザの名前を含む)も直す
 
 - **`a11y.spec.ts`** — dist の全ページを axe にかける(Chromium だけ)
+- **`beacon.spec.ts`** — 計測のスクリプトが fixture の差し替えたもので、読み込みに失敗せずに動くこと(差し替えが外れても、
+  CDN が答えている間はほかのテストが通るため)
 - **`datasets.spec.ts`** — データセットページが「サイトの約束」を守っているか。
   `npm run check:data` は meta.json のスキーマを見るが、**それが実際にページへ出ているかは
   見ていない**。ここがその隙間を埋める:
@@ -161,7 +174,8 @@ Playwright ではないテストが 3 つある。いずれも `npm run check:al
   データセットのローダーが meta.json の無いディレクトリを読まないこと、`check:data` が meta.json の無い
   (取り下げ中・準備中の)データセットを指す relatedDatasets をエラーにすること、`check:package-manager` の判定
   (`packageManager` の形・`.tool-versions` と動いている Node の一致・同梱の npm との一致)、折れ線の系列の色と点の形
-  (沖縄の系列は何本でも沖縄の色・全国は全国の色、地域でない系列には使わないこと、沖縄と全国の両方を名前に含む系列は地域でないこと、最初の沖縄の系列は丸・最初の全国の系列は四角(列の順によらない)、図の中で点の形が重ならないこと、同じ地域の 2 本目からの系列が破線(何本目かで模様が違う)で線を描く動きを持たないこと、白と黒との 3:1、凡例に色と形の両方が出ること、凡例の見本にその系列と同じ色・模様の線が引かれること)
+  (沖縄の系列は何本でも沖縄の色・全国は全国の色、地域でない系列には使わないこと、沖縄と全国の両方を名前に含む系列は地域でないこと、最初の沖縄の系列は丸・最初の全国の系列は四角(列の順によらない)、図の中で点の形が重ならないこと、同じ地域の 2 本目からの系列が破線(何本目かで模様が違う)で線を描く動きを持たないこと、白と黒との 3:1、凡例に色と形の両方が出ること、凡例の見本にその系列と同じ色・模様の線が引かれること)、
+  E2E の spec が `tests/fixtures.ts` を通ること(字面で見る。別名の import や、作った context を別の変数に移す形は捕まえない)
 - **`.githooks/__tests__/`**(`npm run test:githooks`) — pre-commit / pre-push
 - **`scripts/__tests__/`**(`npm run test:workflows`) — ワークフローに埋め込まれた判定ロジックと、VRT と E2E が使う配信スクリプト。
   auto-merge・link-check・ci-summary の 3 本はワークフローから `run:` ブロックを取り出し、`gh`(auto-merge は

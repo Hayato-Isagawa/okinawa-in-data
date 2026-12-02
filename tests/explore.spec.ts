@@ -8,7 +8,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { test, expect, blockBeacon, useRealBeacon } from "./fixtures";
 import { tabKey } from "./keys";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -41,9 +42,10 @@ test.use({
 
 // 計測のビーコン(Cloudflare Web Analytics)の送信には、ここで代わりに応答する。テストのアドレス
 // (localhost)からの送信は相手に断られ、WebKit はそれをページのエラーとして報告するので、エラーが
-// 無いことを見るテストが落ちる。本番のアドレスでは起きない。**代えるのは送信への応答だけ** —
-// スクリプトは本物を読み込み、送信も試みるので、CSP の script-src と connect-src の検査はどちらも通る
-// (スクリプトごと空に差し替えると送信が起きず、connect-src の退行をこのテストが見なくなる)。
+// 無いことを見るテストが落ちる。本番のアドレスでは起きない。スクリプトは全テストで fixtures.ts が
+// 中身の無いものに差し替えるが、「本番と同じ CSP の下で、エラー無しで地図が出る」だけは本物を読み込み、
+// 送信も試みるので、CSP の script-src と connect-src の検査はどちらも通る
+// (そのテストでもスクリプトを差し替えると送信が起きず、connect-src の退行を見なくなる)。
 test.beforeEach(async ({ context }) => {
   await context.route("https://cloudflareinsights.com/**", (route) => {
     const request = route.request();
@@ -75,6 +77,9 @@ test("本番と同じ CSP の下で、エラー無しで地図が出る", async 
   baseURL,
 }) => {
   expect(csp, "public/_headers に CSP が見つからない").toBeTruthy();
+  // 計測のスクリプトは本物を読む(fixtures.ts の差し替えでは送信が起きず、connect-src を見ない)。
+  // そのため、このテストだけは CDN への通信が止まると load を待って時間切れになりうる
+  await useRealBeacon(context);
   const origin = new URL(baseURL!).origin;
   await context.route(
     (url) => url.origin === origin,
@@ -469,6 +474,7 @@ test("WebGL が使えないときの説明は、低い画面でも最後まで�
 
 test("JavaScript が無効でも、すべての指標の表が読める", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
+  await blockBeacon(context);
   const page = await context.newPage();
   await page.goto("/explore/");
   const tables = page.locator("[data-explore-table]");
