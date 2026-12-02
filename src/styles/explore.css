@@ -67,6 +67,8 @@
   inset: 0;
   display: grid;
   place-items: start center;
+  /* 枠の高さは決まっている。低い画面や大きい文字で説明が枠より長くなったら、枠の中でスクロールして読む */
+  overflow: auto;
   margin: 0;
   padding: 1rem;
 }

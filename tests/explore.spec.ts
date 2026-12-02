@@ -440,6 +440,33 @@ test("WebGL が使えないときは、代替の説明と表が出て、表か�
   expect(errors).toEqual([]);
 });
 
+// 代替の説明は高さの決まった枠の中に出す。低い画面(1280×1024 を 400% に拡大した大きさ)では枠より
+// 長くなるので、枠の中でスクロールして最後まで読めること
+test("WebGL が使えないときの説明は、低い画面でも最後まで読める", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 256 });
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.goto("/explore/");
+  const fallback = page.locator("#explore-fallback");
+  await expect(fallback).toBeVisible();
+  const m = await fallback.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    const stage = document
+      .getElementById("explore-stage")!
+      .getBoundingClientRect();
+    const text = el.querySelector("span")!.getBoundingClientRect();
+    return {
+      overflows: el.scrollHeight > el.clientHeight,
+      cut: Math.round(text.bottom - stage.bottom),
+    };
+  });
+  expect(m.overflows, "説明が枠に収まっていて、何も確かめていない").toBe(true);
+  expect(m.cut).toBeLessThanOrEqual(0);
+});
+
 test("JavaScript が無効でも、すべての指標の表が読める", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
