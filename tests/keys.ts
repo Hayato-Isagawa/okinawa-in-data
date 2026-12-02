@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "./fixtures";
 
 // macOS の WebKit は、Safari の既定と同じく、Tab ではリンクやボタンに止まらない(フォーム部品にだけ
 // 止まる)。Option+Tab(Playwright では Alt+Tab)で止まる。そのまま Tab を押すテストは、フォーカスが

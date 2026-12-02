@@ -69,7 +69,8 @@ const pages: Target[] = [
 for (const p of pages) {
   test(p.name, async ({ page }) => {
     await page.goto(p.path, { waitUntil: "networkidle" });
-    // 差し替えが外れても CDN が答えている間は撮れて差分 0 で通るので、ここで見る
+    // fixture の context ごと差し替えが外れると(後始末の判定も外れるので)、CDN が答えている間は
+    // 撮れて差分 0 で通るので、ここで見る
     expect(
       await page.evaluate(() => "__e2eBeaconStub" in window),
       "計測のスクリプトが fixture の差し替えたものになっていない"
