@@ -17,3 +17,19 @@ test("計測のスクリプトは、fixture が差し替えたものが読まれ
     .poll(() => page.evaluate(() => "__e2eBeaconStub" in window))
     .toBe(true);
 });
+
+// 差し替えの印の無い応答を返し(外へは出ない)、fixture の後始末の判定がこのテストを落とすことを見る。
+// 判定が効かなくなると、落ちるはずのテストが通るので、test.fail() の期待に反して赤になる
+test("差し替えられずに届いた計測のスクリプトがあると、テストは落ちる", async ({
+  page,
+}) => {
+  test.fail();
+  await page.route("https://static.cloudflareinsights.com/**", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: "" })
+  );
+  const response = page.waitForResponse((r) =>
+    r.url().startsWith("https://static.cloudflareinsights.com/")
+  );
+  await page.goto("/");
+  await response;
+});
