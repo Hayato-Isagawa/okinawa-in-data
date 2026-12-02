@@ -442,14 +442,17 @@ test("WebGL が使えないときは、代替の説明と表が出て、表か�
   for (const control of await controls.all()) {
     await expect(control).toBeDisabled();
   }
-  // 地図が無いので、枠の上のスワイプはページのスクロールに返し、押せない操作の列は薄くする
+  // 地図が無いので、枠の上のスワイプはページのスクロールに返し、押せない操作の列は隠す
+  // (読み上げで代替の説明より先に読ませない。場所が残ることは、上の「地図の下の要素が動かない」が見る)
   await expect(page.locator("#explore-stage")).toHaveCSS(
     "touch-action",
     "auto"
   );
-  for (const seg of await page.locator(".explore-seg").all()) {
-    const opacity = await seg.evaluate((el) => getComputedStyle(el).opacity);
-    expect(Number(opacity), "押せない操作の列の不透明度").toBeLessThan(1);
+  // 列だけでなく中のボタンも見る(ボタンにだけ visibility: visible が付くと、ボタンが見えて読まれる)
+  const hidden = page.locator(".explore-seg, .explore-seg button");
+  expect(await hidden.count()).toBeGreaterThan(0);
+  for (const el of await hidden.all()) {
+    await expect(el).toBeHidden();
   }
   const texts = page.locator("[data-explore-webgl]");
   expect(await texts.count()).toBeGreaterThan(0);
