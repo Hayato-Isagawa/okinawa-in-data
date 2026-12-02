@@ -348,7 +348,7 @@ test("x 軸の目盛りは最新の年から等間隔に間引き、縦書き 1 
     }
     if (step > 1) thinned++;
     // 帯の幅は、コードと同じく余白の内側の幅を目盛りの数で割った見積もりで見る。描いた帯は、
-    // Plot の帯の内側の余白と整数への丸めの分だけこれより狭い(幅 950 の 2 個の図で 21px)
+    // Plot の帯の両端の余白(paddingOuter)と整数への丸めの分だけこれより狭い(幅 950 の 2 個の図で 21px)
     const band = plotWidth / xLabels.length;
     const need = (16 * fontSize) / 13;
     assert.ok(
