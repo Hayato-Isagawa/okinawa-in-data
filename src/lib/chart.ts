@@ -498,8 +498,18 @@ export function renderBarRankingSvg(params: {
     height: height + (narrow && topN ? 8 : 0),
     marginLeft: topN ? 118 : 84,
     // 棒の右の値の分。文字が 14px 以上の図(幅 680 と狭い幅の上位 N の図)は、値の文字が
-    // 長くなるので 54 にする
-    marginRight: topN && fontSize >= 14 ? 54 : 44,
+    // 長くなるので 54 にする。いちばん長い値の札がそれより広いときは、札の幅の見積もりに
+    // 0.5 字(札の左の 4px と、フォントによる幅の違いの分)を足した分まで広げる。広げる幅は
+    // 字数で決めるので、広げた版どうしでは右の余白を文字の大きさで割った値がそろい、広げない
+    // 版はそれより大きい
+    marginRight: Math.max(
+      topN && fontSize >= 14 ? 54 : 44,
+      Math.max(
+        ...sorted.map(
+          (d) => estimateNumberWidth(d.display ?? String(d.value), 1) + 0.5
+        )
+      ) * fontSize
+    ),
     marginBottom: 44 + (narrow && topN ? 8 : 0),
     style: {
       fontSize: `${fontSize}px`,
