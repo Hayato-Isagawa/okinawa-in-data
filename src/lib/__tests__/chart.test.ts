@@ -653,15 +653,44 @@ test("破線の見本は、どの点の形でも形の左右に隙間が見え�
     );
     const mirrored = segments.map(([a, b]): [number, number] => [-b, -a]);
     // ずらす量は模様だけで決まるので、どの模様も 6 つの形のすべてと組み合わせて見る(図に
-    // 出ない組み合わせも含む)。0.9px はいまの最小(2,3 の模様の隙間 1 つ分の 0.94px)を
-    // 切り捨てた値で、見え方から決めた値ではない。ずらさないと、6,4・12,4,2,4・16,5 は形によって 0 になる
+    // 出ない組み合わせも含む)。1.8px はいまの最小(6,4・2,4・12,4,2,4 の 1.875px)を
+    // 切り捨てた値で、見え方から決めた値ではない。ずらさないと、どの模様も形によって 1.8px を下回る(6,4・12,4,2,4・16,5 は 0 になる)
     for (const half of halves) {
       const left = innerGap(segments, x1 - cap, -half) * scale;
       const right = innerGap(mirrored, -(x2 + cap), -half) * scale;
       const shape = `${where}・幅 ±${half.toFixed(2)} の形`;
-      assert.ok(left >= 0.9, `${shape}: 左の隙間 ${left.toFixed(2)}px`);
-      assert.ok(right >= 0.9, `${shape}: 右の隙間 ${right.toFixed(2)}px`);
+      assert.ok(left >= 1.8, `${shape}: 左の隙間 ${left.toFixed(2)}px`);
+      assert.ok(right >= 1.8, `${shape}: 右の隙間 ${right.toFixed(2)}px`);
     }
   }
   assert.equal(patterns.size, 5, [...patterns].join(" / "));
+});
+
+test("図の破線は、丸い端で縮んだ後の見た目の隙間がどれも 2 以上ある", () => {
+  // 隙間が 1 だと、等倍の画面では隙間の画素が透けきらず、実線に近く見える
+  const yColumns = ["a_沖縄", "b_沖縄", "c_沖縄", "d_沖縄", "e_沖縄", "f_沖縄"];
+  const html = renderLineChartSvg({
+    header: ["年", ...yColumns],
+    rows: [
+      ["2020", ...yColumns.map(() => "1")],
+      ["2021", ...yColumns.map(() => "2")],
+    ],
+    xColumn: "年",
+    yColumns,
+  });
+  const { document } = parseHTML(`<body>${html}</body>`);
+  const lines = [...document.querySelectorAll("g[stroke-dasharray]")];
+  assert.equal(lines.length, 5);
+  for (const g of lines) {
+    const dash = g.getAttribute("stroke-dasharray")!;
+    const width = Number(g.getAttribute("stroke-width"));
+    assert.equal(g.getAttribute("stroke-linecap"), "round", dash);
+    assert.ok(width > 0, `${dash}: 線の幅 ${width}`);
+    const pattern = dash.split(",").map(Number);
+    const p = pattern.length % 2 === 1 ? [...pattern, ...pattern] : pattern;
+    // 丸い端は線の部分の両端に幅の半分ずつ出るので、見た目の隙間は幅の分だけ短い
+    for (let k = 1; k < p.length; k += 2) {
+      assert.ok(p[k] - width >= 2, `${dash}: 見た目の隙間 ${p[k] - width}`);
+    }
+  }
 });
