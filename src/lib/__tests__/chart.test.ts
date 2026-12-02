@@ -13,6 +13,7 @@ import {
   SERIES_COLORS,
   addLegendLines,
   renderLineChartSvg,
+  responsiveChartHtml,
   seriesStyles,
 } from "../chart";
 
@@ -323,7 +324,7 @@ const X_LABEL_KINDS: Record<string, (i: number) => string> = {
   西暦: (i) => String(2001 + i),
   和暦: (i) => `令和${i + 1}年度`,
 };
-const AXIS_CASES = [340, 640, 950].flatMap((width) =>
+const AXIS_CASES = [340, 480, 640, 950].flatMap((width) =>
   Object.entries(X_LABEL_KINDS).flatMap(([kind, label]) =>
     Array.from({ length: 29 }, (_, k) => k + 2).map((n) => ({
       width,
@@ -552,4 +553,38 @@ test("凡例の見本の線は見本の枠に収まり、どの点の形でも�
   }
   // 6 つの形をすべて見た
   assert.equal(symbols.size, 6, [...symbols].join(","));
+});
+
+test("図の版は、幅 950(あれば)・640/680・480・340 の順に、版ごとの名前で 1 つずつ並ぶ", () => {
+  const versions = (html: string) => {
+    const { document } = parseHTML(`<!doctype html><body>${html}</body>`);
+    const root = document.querySelector(".chart-switch")!;
+    return {
+      hasFull: root.classList.contains("has-full"),
+      children: [...root.children].map(
+        (c) => `${c.className}:${c.textContent}`
+      ),
+    };
+  };
+  assert.deepEqual(
+    versions(
+      responsiveChartHtml({ wide: "w", mid: "m", narrow: "n", full: "f" })
+    ),
+    {
+      hasFull: true,
+      children: [
+        "chart-full:f",
+        "chart-wide:w",
+        "chart-mid:m",
+        "chart-narrow:n",
+      ],
+    }
+  );
+  assert.deepEqual(
+    versions(responsiveChartHtml({ wide: "w", mid: "m", narrow: "n" })),
+    {
+      hasFull: false,
+      children: ["chart-wide:w", "chart-mid:m", "chart-narrow:n"],
+    }
+  );
 });
