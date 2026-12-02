@@ -278,6 +278,8 @@ function labelWidth(label: string, fontSize: number): number {
 type XAxis = {
   height: number;
   fontSize: number;
+  /** 余白の内側の幅(y 軸のグリッド線の左端から右端まで) */
+  plotWidth: number;
   ticks: Element[];
   axisLabel: Element;
 };
@@ -302,9 +304,12 @@ function xAxisOf(xLabels: string[], width: number): XAxis {
   );
   const texts = [...svg.querySelectorAll("text")];
   const labels = new Set(xLabels);
+  const grid = svg.querySelector('g[stroke-opacity="0.1"] > line')!;
   const axis: XAxis = {
     height: Number(svg.getAttribute("height")),
     fontSize,
+    plotWidth:
+      Number(grid.getAttribute("x2")) - Number(grid.getAttribute("x1")),
     ticks: texts.filter((t) => labels.has(t.textContent ?? "")),
     axisLabel: texts.find((t) => t.textContent === "年")!,
   };
@@ -332,7 +337,7 @@ test("x 軸の目盛りは最新の年から等間隔に間引き、縦書き 1 
   let thinned = 0;
   for (const { width, kind, xLabels } of AXIS_CASES) {
     const where = `幅 ${width} の${kind} ${xLabels.length} 個`;
-    const { fontSize, ticks } = xAxisOf(xLabels, width);
+    const { fontSize, plotWidth, ticks } = xAxisOf(xLabels, width);
     const kept = ticks.map((t) => xLabels.indexOf(t.textContent ?? ""));
     // 最新の年は必ず出す。目盛りが 1 つだけになる(間隔を測れない)まで間引かない
     assert.equal(kept.at(-1), xLabels.length - 1, `${where}: 最新の年が無い`);
@@ -342,18 +347,18 @@ test("x 軸の目盛りは最新の年から等間隔に間引き、縦書き 1 
       assert.equal(kept[i] - kept[i - 1], step, `${where}: 間隔が揃わない`);
     }
     if (step > 1) thinned++;
-    const spacing = originOf(ticks[1]).x - originOf(ticks[0]).x;
-    const band = spacing / step;
+    // 帯の幅は、コードと同じく余白の内側の幅を目盛りの数で割った見積もりで見る。描いた帯は、
+    // Plot の帯の内側の余白と整数への丸めの分だけこれより狭い(幅 950 の 2 個の図で 21px)
+    const band = plotWidth / xLabels.length;
     const need = (16 * fontSize) / 13;
-    // Plot は帯の幅を整数の px に丸めるので、帯 1 つにつき 1px までの不足は許す
     assert.ok(
-      spacing >= need - step,
-      `${where}: 目盛りの間隔 ${spacing}px が ${need.toFixed(1)}px より狭い`
+      step * band >= need,
+      `${where}: 目盛りの間隔 ${(step * band).toFixed(1)}px が ${need.toFixed(1)}px より狭い`
     );
     // 1 つ少なく間引けば足りるなら、間引きすぎ
     assert.ok(
-      step === 1 || spacing - band < need,
-      `${where}: ${step} つおきは間引きすぎ(帯 ${band}px)`
+      step === 1 || (step - 1) * band < need,
+      `${where}: ${step} つおきは間引きすぎ(帯 ${band.toFixed(1)}px)`
     );
   }
   // 間引く図が実際に含まれている(間引きの検査が空回りしない)
@@ -365,7 +370,10 @@ test("x 軸の目盛りは、10 個以上か帯の幅に収まらないときだ
   for (const { width, kind, xLabels } of AXIS_CASES) {
     const n = xLabels.length;
     const where = `幅 ${width} の${kind} ${n} 個`;
-    const { height, fontSize, ticks, axisLabel } = xAxisOf(xLabels, width);
+    const { height, fontSize, plotWidth, ticks, axisLabel } = xAxisOf(
+      xLabels,
+      width
+    );
     const rotations = ticks.map((t) =>
       /rotate\(-90\)/.test(t.getAttribute("transform") ?? "")
     );
@@ -374,21 +382,14 @@ test("x 軸の目盛りは、10 個以上か帯の幅に収まらないときだ
       `${where}: 縦書きと横書きが混ざる`
     );
     const rotated = rotations[0];
-    const kept = ticks.map((t) => xLabels.indexOf(t.textContent ?? ""));
-    const band =
-      (originOf(ticks[1]).x - originOf(ticks[0]).x) / (kept[1] - kept[0]);
+    // 帯の幅は間引きのテストと同じ見積もり(描いた帯より広い)
+    const band = plotWidth / n;
     const widest = Math.max(...xLabels.map((l) => labelWidth(l, fontSize)));
-    // 帯の幅は Plot が整数の px に丸めるので、1px の幅の中の境目は判定しない
-    if (n >= 10 || widest + 6 > band + 1) {
-      assert.ok(
-        rotated,
-        `${where}: 横書き(最も長い文字 ${widest}px、帯 ${band}px)`
-      );
-    } else if (widest + 6 <= band) {
-      assert.ok(
-        !rotated,
-        `${where}: 縦書き(最も長い文字 ${widest}px、帯 ${band}px)`
-      );
+    const message = `最も長い文字 ${widest.toFixed(1)}px、帯 ${band.toFixed(1)}px`;
+    if (n >= 10 || widest + 6 > band) {
+      assert.ok(rotated, `${where}: 横書き(${message})`);
+    } else {
+      assert.ok(!rotated, `${where}: 縦書き(${message})`);
     }
     if (rotated) seen.rotated++;
     else seen.horizontal++;
@@ -402,7 +403,11 @@ test("x 軸の目盛りは、10 個以上か帯の幅に収まらないときだ
       labelY - fontSize >= tickBottom,
       `${where}: 軸ラベルの上端 ${labelY - fontSize} が目盛りの文字の下端 ${tickBottom} より上`
     );
-    assert.ok(labelY <= height, `${where}: 軸ラベルが図の下にはみ出す`);
+    // 和文の字はベースラインより少し下まで描かれるので、0.2 字分を足して比べる(0.2 は見積もり)
+    assert.ok(
+      labelY + 0.2 * fontSize <= height,
+      `${where}: 軸ラベルの下端 ${labelY + 0.2 * fontSize} が図の下端 ${height} の外`
+    );
   }
   // 縦書き・横書き・10 個未満で帯に収まらず縦書き、のどれも実際に含まれている
   assert.ok(seen.rotated > 0 && seen.horizontal > 0, JSON.stringify(seen));
@@ -510,7 +515,7 @@ test("凡例の見本の線は見本の枠に収まり、どの点の形でも�
         `${where}: 幅 ${width}・高さ ${height}`
       );
       assert.equal(viewBox.length, 4, `${where}: viewBox が無い`);
-      const [vbX, , vbWidth, vbHeight] = viewBox;
+      const [vbX, vbY, vbWidth, vbHeight] = viewBox;
       // 既定の preserveAspectRatio(xMidYMid meet)では、幅と高さの比の小さい方で縮む
       const scale = Math.min(width / vbWidth, height / vbHeight);
       const line = svg.querySelector("line")!;
@@ -528,8 +533,13 @@ test("凡例の見本の線は見本の枠に収まり、どの点の形でも�
         x2 + cap <= vbX + vbWidth,
         `${where}: 線の右端 ${x2 + cap} が枠 ${vbX + vbWidth} の外`
       );
-      // 点の形に隠れずに見える線の長さ(画面の px)。6px はいまの最小(★の 6.4px)を切り捨てた
-      // 値で、見え方から決めた値ではない
+      assert.ok(
+        vbY <= -cap && cap <= vbY + vbHeight,
+        `${where}: 線の太さ(y = ±${cap})が枠の縦 ${vbY}〜${vbY + vbHeight} の外`
+      );
+      // 点の形の外に出ている線の長さ(画面の px)。形の最も広い所(★は ±7.16)の外で測るので、
+      // 線の高さでの形の幅で測るより短く出る(★で 6.4px と 8.1px)。6px はこの測り方での
+      // いまの最小(★)を切り捨てた値で、見え方から決めた値ではない
       const half = halfWidthOfSymbol(
         svg.querySelector("path")!.getAttribute("d")!
       );
