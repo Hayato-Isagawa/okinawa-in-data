@@ -318,6 +318,54 @@ test("見る範囲と見る角度のボタンは、押した状態が切り替�
   await settled(page);
 });
 
+// 地図の枠がスクリプトの実行後に現れると、下の読み取り欄・出典・表が押し下げられる
+// (2026-12 の本番の計測で CLS 0.19〜0.24)。スクリプトを止めた状態で位置を測り、流した後と比べる。
+for (const width of [390, 1280]) {
+  test(`${width}px で、スクリプトが動く前と後で、地図の下の要素が動かない`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let scripts = 0;
+    await page.route(/\/_astro\/[^?]*\.js$/, async (route) => {
+      scripts += 1;
+      await held;
+      await route.continue();
+    });
+    await page.goto("/explore/", { waitUntil: "commit" });
+    // 本文の最後まで読み込まれ、スタイルシートが全部当たるのを待つ(load はスクリプトを待つので使えない)。
+    // 1 枚だけを目印にすると、もう 1 枚が届く前の位置を測って、直っていても食い違う
+    await page.waitForFunction(() => {
+      const sheets = [
+        ...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
+      ];
+      return (
+        document.readyState !== "loading" &&
+        sheets.length > 0 &&
+        sheets.every((link) => link.sheet)
+      );
+    });
+    const tops = () =>
+      page.evaluate(() =>
+        ["explore-readout", "explore-table-heading"].map((id) =>
+          Math.round(
+            document.getElementById(id)!.getBoundingClientRect().top + scrollY
+          )
+        )
+      );
+    const before = await tops();
+    expect(scripts, "止めたスクリプトが無い").toBeGreaterThan(0);
+    await expect(page.locator("#explore-stage")).not.toHaveAttribute(
+      "data-settled",
+      "true"
+    );
+    release();
+    await settled(page);
+    expect(await tops()).toEqual(before);
+  });
+}
+
 test("WebGL が使えないときは、代替の説明と表が出て、表から値を読める", async ({
   page,
 }) => {
