@@ -5,7 +5,8 @@ import { defineConfig } from "@playwright/test";
 const dist = process.env.VRT_DIST ?? "dist";
 
 // ポートはファミリー各リポで固定する(evi 4173 / watch 4174 / law の VRT 4175 /
-// このリポの E2E 4176 / 別の姉妹リポの VRT 4177 / law の e2e 4178)。
+// このリポの E2E 4176 / 別の姉妹リポの VRT 4177 と E2E 4180 / law の e2e 4178 /
+// ほかのリポの E2E 4330)。
 // 別プロジェクトのサーバーに当たると、別サイトを撮って差分無しで通ってしまう。
 const PORT = 4179;
 

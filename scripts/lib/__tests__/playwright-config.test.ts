@@ -4,9 +4,15 @@
  * WebKit では a11y.spec.ts を回さない。その設定を少し書き換えるだけで、テストファイルが
  * どのブラウザでも回らなくなる(Chromium の project を消す、testIgnore を全体へ移す、
  * 正規表現を広げる)。回らないテストは落ちないので、E2E は緑のまま検査だけが消える。
+ *
+ * E2E と VRT の webServer が、ポートに残っている別のサーバーを使わないことも固定する。使うと、
+ * 同じポートで配っている別のビルド(このリポの別の作業ツリーなど)を検査して通る。globalSetup
+ * の assert-target-site.ts は title しか見ないので、このリポのビルドどうしは見分けられない。
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import config from "../../../playwright.config";
@@ -55,3 +61,59 @@ test("WebKit の project が外すのは a11y.spec.ts だけ", () => {
     ["tests/a11y.spec.ts"]
   );
 });
+
+// CI の有無で値を変える書き方(`!process.env.CI` など)も捕まえるため、手元に当たる環境(CI も
+// GITHUB_ACTIONS も無い)と、GitHub Actions に当たる環境(CI=true と GITHUB_ACTIONS=true)の
+// それぞれで、子プロセスに設定を読み直させる。どちらも、ほかに渡すのは PATH・HOME・TMPDIR
+// (tsx の一時ファイルの置き場)だけ。親の環境を受け継ぐと、CI を空文字にしてもキーは残り
+// (`process.env.CI === undefined` を見逃す)、GitHub Actions の中では GITHUB_ACTIONS が
+// 両方の回に付いてくる。この 2 つ以外の変数で切り替える書き方は捕まえない
+const runs: { where: string; env: Record<string, string> }[] = [
+  { where: "手元(CI なし)", env: {} },
+  {
+    where: "GitHub Actions(CI=true)",
+    env: { CI: "true", GITHUB_ACTIONS: "true" },
+  },
+];
+
+const webServers = (file: string, env: Record<string, string>): unknown[] =>
+  JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--input-type=module",
+        "-e",
+        `const { default: c } = await import(${JSON.stringify(
+          new URL(`../../../${file}`, import.meta.url).href
+        )}); console.log(JSON.stringify([c.webServer ?? []].flat()));`,
+      ],
+      {
+        env: {
+          PATH: process.env.PATH,
+          HOME: process.env.HOME,
+          TMPDIR: tmpdir(),
+          ...env,
+        },
+        encoding: "utf8",
+        timeout: 30_000,
+      }
+    )
+  );
+
+for (const file of ["playwright.config.ts", "playwright.vrt.config.ts"]) {
+  test(`${file} の webServer は、CI でも手元でも、残っている別のサーバーを使わない`, () => {
+    for (const { where, env } of runs) {
+      const servers = webServers(file, env);
+      assert.ok(servers.length > 0, `${where} で webServer が無い`);
+      for (const server of servers) {
+        assert.equal(
+          (server as { reuseExistingServer?: unknown }).reuseExistingServer,
+          false,
+          where
+        );
+      }
+    }
+  });
+}
