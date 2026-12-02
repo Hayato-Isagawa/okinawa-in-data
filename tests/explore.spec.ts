@@ -442,6 +442,15 @@ test("WebGL が使えないときは、代替の説明と表が出て、表か�
   for (const control of await controls.all()) {
     await expect(control).toBeDisabled();
   }
+  // 地図が無いので、枠の上のスワイプはページのスクロールに返し、押せない操作の列は薄くする
+  await expect(page.locator("#explore-stage")).toHaveCSS(
+    "touch-action",
+    "auto"
+  );
+  for (const seg of await page.locator(".explore-seg").all()) {
+    const opacity = await seg.evaluate((el) => getComputedStyle(el).opacity);
+    expect(Number(opacity), "押せない操作の列の不透明度").toBeLessThan(1);
+  }
   const texts = page.locator("[data-explore-webgl]");
   expect(await texts.count()).toBeGreaterThan(0);
   for (const el of await texts.all()) {
@@ -697,4 +706,31 @@ test.describe("地図の上の操作", () => {
     expect(forced).not.toBe("rgb(255, 255, 255)");
     expect(forced).not.toBe("rgb(3, 105, 161)");
   });
+});
+
+// 押せない状態で配るボタンは、スクリプトが動いてから押せるようにする。Firefox はリロードで、
+// スクリプトが押せるようにしたボタンを押せる状態に戻すので(押せない向きには戻さない)、
+// autocomplete="off" が無いと、スクリプトが届くまで「押せる」と伝わる。見るのは押せない状態で
+// 配るボタンだけでよい(CI は Firefox を回さないので、属性で見る)
+test("押せない状態で配るボタンは、リロードで押せる状態に戻されない(autocomplete=off)", async ({
+  page,
+  request,
+}) => {
+  const html = await (await request.get("/explore/")).text();
+  const buttons = await page.evaluate(
+    (source) =>
+      [
+        ...new DOMParser()
+          .parseFromString(source, "text/html")
+          .querySelectorAll("button[disabled]"),
+      ].map((b) => ({
+        name: (b.getAttribute("aria-label") ?? b.textContent ?? "").trim(),
+        autocomplete: b.getAttribute("autocomplete"),
+      })),
+    html
+  );
+  expect(buttons.length).toBeGreaterThan(0);
+  expect(
+    buttons.filter((b) => b.autocomplete !== "off").map((b) => b.name)
+  ).toEqual([]);
 });
