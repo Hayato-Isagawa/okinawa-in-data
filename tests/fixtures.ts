@@ -1,5 +1,6 @@
 /**
  * E2E の全テストに共通の準備。spec は `test` と `expect` を @playwright/test ではなく、ここから読む。
+ * VRT(vrt/pages.spec.ts)も、同じ差し替えのためにここから読む。
  *
  * 計測のスクリプト(Cloudflare Web Analytics の beacon.min.js。BaseLayout.astro が全ページで読む)は、
  * 外へ取りに行かずに、ここで中身の無いスクリプトを返す。async でも、読み込みが終わるまでページの
