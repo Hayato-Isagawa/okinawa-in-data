@@ -18,11 +18,12 @@ import { fileURLToPath } from "node:url";
 import vrtConfig from "../../../playwright.vrt.config";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
-// Playwright の既定の testMatch(`**/*.@(spec|test).?(c|m)[jt]s?(x)`)と同じ形
+// Playwright の既定の testMatch(`**/*.@(spec|test).?(c|m)[jt]s?(x)`)と同じ形。Playwright は
+// 大文字小文字を区別せずに当てるので(x.Spec.ts も走る)、ここも区別しない
 const collect = (dir: string) =>
   readdirSync(`${root}/${dir}`, { recursive: true })
     .map(String)
-    .filter((f) => /\.(spec|test)\.[cm]?[jt]sx?$/.test(f))
+    .filter((f) => /\.(spec|test)\.[cm]?[jt]sx?$/i.test(f))
     .map((f) => ({
       dir,
       file: `${dir}/${f}`,
