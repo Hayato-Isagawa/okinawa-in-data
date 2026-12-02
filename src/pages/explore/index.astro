@@ -77,21 +77,21 @@ const first = indicators[0].key;
     <div id="explore-map" data-explore-js>
       <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
         <div role="group" aria-label="見る範囲" class="explore-seg">
-          <button type="button" disabled class="text-sm" data-explore-region="all" aria-pressed="true">全県</button>
-          <button type="button" disabled class="text-sm" data-explore-region="south" aria-pressed="false">本島中南部</button>
-          <button type="button" disabled class="text-sm" data-explore-region="sakishima" aria-pressed="false">宮古・八重山</button>
+          <button type="button" disabled autocomplete="off" class="text-sm" data-explore-region="all" aria-pressed="true">全県</button>
+          <button type="button" disabled autocomplete="off" class="text-sm" data-explore-region="south" aria-pressed="false">本島中南部</button>
+          <button type="button" disabled autocomplete="off" class="text-sm" data-explore-region="sakishima" aria-pressed="false">宮古・八重山</button>
         </div>
         <div role="group" aria-label="見る角度" class="explore-seg">
-          <button type="button" disabled class="text-sm" data-explore-tilt="0" aria-pressed="true">真上から</button>
-          <button type="button" disabled class="text-sm" data-explore-tilt="1" aria-pressed="false">傾ける</button>
+          <button type="button" disabled autocomplete="off" class="text-sm" data-explore-tilt="0" aria-pressed="true">真上から</button>
+          <button type="button" disabled autocomplete="off" class="text-sm" data-explore-tilt="1" aria-pressed="false">傾ける</button>
         </div>
         <div role="group" aria-label="回転" class="explore-seg">
-          <button type="button" disabled class="text-sm" data-explore-rotate="-1">左へ回す</button>
-          <button type="button" disabled class="text-sm" data-explore-rotate="1">右へ回す</button>
+          <button type="button" disabled autocomplete="off" class="text-sm" data-explore-rotate="-1">左へ回す</button>
+          <button type="button" disabled autocomplete="off" class="text-sm" data-explore-rotate="1">右へ回す</button>
         </div>
         <div role="group" aria-label="拡大と縮小" class="explore-seg">
-          <button type="button" disabled class="text-sm" data-explore-zoom="1">寄る</button>
-          <button type="button" disabled class="text-sm" data-explore-zoom="-1">離れる</button>
+          <button type="button" disabled autocomplete="off" class="text-sm" data-explore-zoom="1">寄る</button>
+          <button type="button" disabled autocomplete="off" class="text-sm" data-explore-zoom="-1">離れる</button>
         </div>
       </div>
       <div id="explore-stage" class="explore-stage mt-3 rounded-xl">
@@ -188,6 +188,7 @@ const first = indicators[0].key;
                       <button
                         type="button"
                         disabled
+                        autocomplete="off"
                         class="explore-pick text-sm"
                         data-explore-pick={row.name}
                         aria-pressed="false"
