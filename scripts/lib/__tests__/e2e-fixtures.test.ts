@@ -5,13 +5,16 @@
  * 取りに行く。CDN が答えている間はそれでも通るので、E2E も VRT も緑のまま差し替えだけが外れる。
  * fixture を通ったテストで本物が届いたことは、fixture の後始末が実行時に見る(tests/fixtures.ts。
  * route の書き方によらない)。ここが見るのは、その実行時の検査が届かない 2 つ — fixture を通らない
- * テストと、blockBeacon を通らない context。
+ * テストと、blockBeacon を通らない context — のうち、字面で見分けられる形(import・newContext・newPage)と、
+ * fixture の判定(beaconGuard)の上書き。
  *
  * 見るのは tests/ と vrt/ の下の全部のソース。spec は Playwright の既定の testMatch で選ぶ(E2E と VRT の
  * config がそれを変えないことは playwright-config.test.ts が見る)。spec でないファイルも、import された
  * 先で test() を登録できるので、@playwright/test から値を読ませない。
  * 字面で見るので、次は捕まえない。
- * - 動的な import の中身を組み立てる形と、tests/・vrt/ の外にあるファイルで登録する形
+ * - 動的な import と require の行き先を組み立てる形(変数・連結・createRequire など)と、tests/・vrt/ の外に
+ *   あるファイルで登録する形
+ * - newContext・newPage・launchPersistentContext 以外の手段で context や page を作る形
  * - newPage の受け手は名前で見る。browser を context という名前で受ける形({ browser: context })は通り、
  *   逆に、page.context().newPage()・ctx で受けた fixture の context・作った context を別の変数に移してから
  *   blockBeacon を通す形は、正しくても落ちる
@@ -64,9 +67,10 @@ test("どの spec も、test を fixtures から読む", () => {
   }
 });
 
-test("fixtures.ts 以外は、@playwright/test から型しか読まない(spec でないファイルも)", () => {
+test("fixtures.ts 以外は、@playwright/test から型しか読まず、fixture の判定を上書きしない(spec でないファイルも)", () => {
   // @playwright/test の中身は playwright/test なので、どちらの名前で読んでも同じ test が返る
-  const source = String.raw`["'](?:@playwright\/test|playwright\/test)["']`;
+  // \x60 はバッククォート(テンプレート文字列で書いた import も読む)
+  const source = String.raw`["'\x60](?:@playwright\/test|playwright\/test)["'\x60]`;
   let checked = 0;
   for (const { file, src } of files) {
     if (file === "tests/fixtures.ts") continue;
@@ -87,6 +91,12 @@ test("fixtures.ts 以外は、@playwright/test から型しか読まない(spec 
       new RegExp(String.raw`import\(\s*${source}\s*\)(?!\.[A-Z])`),
       file
     );
+    // test.use({ beaconGuard: ... }) で後始末の判定を差し替えると、実行時の検査が外れる
+    assert.doesNotMatch(
+      src,
+      /beacon\w*Guard/,
+      `${file} が fixture の判定に触れている`
+    );
   }
   assert.ok(checked >= 12, `見たファイルが ${checked} 本しかない`);
 });
@@ -100,6 +110,12 @@ test("browser.newContext で作った context は、作った直後に blockBeac
         /(?:const|let) (\w+) = await \w+\.newContext\([^;]*\);\s*await blockBeacon\(\1\);/g
       ),
     ].map((m) => m[1]);
+    // newContext を通らずに context を作る形と、角括弧で呼んで字面を外す形は、使わせない
+    assert.doesNotMatch(
+      src,
+      /launchPersistentContext|\[\s*["'`](?:newContext|newPage)["'`]\s*\]/,
+      `${file} が newContext・newPage の字面を通らずに context か page を作る`
+    );
     const allContexts = src.match(/\.newContext\(/g)?.length ?? 0;
     assert.equal(
       blocked.length,

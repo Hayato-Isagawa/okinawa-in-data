@@ -66,13 +66,17 @@ fixture が、計測のスクリプト(`https://static.cloudflareinsights.com/**
 そのテストは送信が起きたことも数える(本物を読む指定が外れると送信が起きず、connect-src の退行が違反として出ないまま緑になるため)。
 `browser.newContext` で自分で作る context には fixture が効かないので、作った直後に `blockBeacon(context)` を呼ぶ。
 応答が返らないときを見るテストは、`page.route` で応答しないハンドラーを足す(page の route は context の route より先に当たる)。
-**差し替えが外れて本物が届いたら、fixture がそのテストを後始末で落とす** — `blockBeacon` を通した context(fixture の
-context も通る)で、差し替えの印の無い計測のスクリプトの応答を見たら記録する。route の書き方(別名・glob・関数・
-`continue`・`fetch`・`unroute`)によらず、本物に届いたかで見る。`useRealBeacon` を呼んだ context だけは記録しない(VRT のテストの中で呼ぶと、別名で読んでいても例外になる)。
-fixture を通らないテストと `blockBeacon` を通らない context はこれでは見えないので、spec が fixtures から読むこと、
-`tests/` と `vrt/` のほかのファイルが `@playwright/test` から値を読まないこと(import された先で `test()` を登録できるため)、
-`blockBeacon` の呼び出しは `scripts/lib/__tests__/e2e-fixtures.test.ts` が字面で、差し替えが効くことと後始末の判定が
-効くことは `beacon.spec.ts` が見る。VRT(`vrt/`)も同じ fixture を通す(下の VRT の節。字面の検査は `vrt/` の spec にも当てる)。
+**差し替えが外れて本物が届いたら、fixture が落とす** — `blockBeacon` を通した context(fixture の context も通る)で、
+差し替えの印の無い計測のスクリプトの応答を見たら記録し、テストの前と後に見る(`beforeAll` で届いた分は次のテストが、
+`afterAll` と最後のテストの後の分はワーカーの後始末が落とす)。route の書き方(別名・glob・関数・`continue`・`fetch`・
+`unroute`)によらず、応答が届いたかで見る。`useRealBeacon` を呼んだ context だけは記録しない(VRT のテストの中で呼ぶと、
+別名で読んでいても例外になる。`vrt/beacon.spec.ts` が見る)。応答の来なかった回は記録されない — CDN が答えずに待ち続ければ
+`goto` が時間切れになるが、接続を断られるなどですぐ失敗した回(手元がオフラインのときなど)と、context を閉じた後に
+届くはずだった応答は、何も起きずに通る。fixture を通らないテストと `blockBeacon` を通らない context もこれでは見えないので、
+spec が fixtures から読むこと、`tests/` と `vrt/` のほかのファイルが `@playwright/test` から値を読まないこと(import された先で
+`test()` を登録できるため)、`beaconGuard` を上書きしないこと、`newContext`・`newPage` の形は
+`scripts/lib/__tests__/e2e-fixtures.test.ts` が字面で見る(字面の届かない形は残る。下の test:lib の項目)。
+差し替えが効くことと後始末の判定が効くことは `beacon.spec.ts` が見る。VRT(`vrt/`)も同じ fixture を通す(下の VRT の節。字面の検査は `vrt/` の spec にも当てる)。
 
 **a11y.spec.ts 以外を、Chromium と WebKit の 2 つで回す**(`playwright.config.ts` の `projects`。a11y.spec.ts は Chromium だけ —
 全ページの axe の検査は WebKit でも結果が同じで、WebKit のテスト時間の半分から 6 割を使っていた。WebKit でだけ崩れる
@@ -95,8 +99,8 @@ a11y の退行は見えなくなる。外すのがこの 1 ファイルだけで
 - ブラウザを足す・外すときは、`e2e.yml` の導入のステップと、キャッシュのキー(入れるブラウザの名前を含む)も直す
 
 - **`a11y.spec.ts`** — dist の全ページを axe にかける(Chromium だけ)
-- **`beacon.spec.ts`** — 計測のスクリプトが fixture の差し替えたもので、読み込みに失敗せずに動くこと(差し替えが外れても、
-  CDN が答えている間はほかのテストが通るため)。差し替えの印の無い応答が届くと fixture の後始末がテストを落とすこと
+- **`beacon.spec.ts`** — 計測のスクリプトが fixture の差し替えたもので、読み込みに失敗せずに動くこと(fixture の context ごと
+  差し替えが外れると、後始末の判定も外れ、CDN が答えている間はほかのテストが通るため)。差し替えの印の無い応答が届くと fixture の後始末がテストを落とすこと
   (`test.fail()`。外へは出ず、`page.route` で印の無い応答を返して見る)
 - **`datasets.spec.ts`** — データセットページが「サイトの約束」を守っているか。
   `npm run check:data` は meta.json のスキーマを見るが、**それが実際にページへ出ているかは
@@ -184,7 +188,7 @@ Playwright ではないテストが 3 つある。いずれも `npm run check:al
   (取り下げ中・準備中の)データセットを指す relatedDatasets をエラーにすること、`check:package-manager` の判定
   (`packageManager` の形・`.tool-versions` と動いている Node の一致・同梱の npm との一致)、折れ線の系列の色と点の形
   (沖縄の系列は何本でも沖縄の色・全国は全国の色、地域でない系列には使わないこと、沖縄と全国の両方を名前に含む系列は地域でないこと、最初の沖縄の系列は丸・最初の全国の系列は四角(列の順によらない)、図の中で点の形が重ならないこと、同じ地域の 2 本目からの系列が破線(何本目かで模様が違う)で線を描く動きを持たないこと、白と黒との 3:1、凡例に色と形の両方が出ること、凡例の見本にその系列と同じ色・模様の線が引かれること、見本の線が見本の枠に収まり点の形の左右に 6px 以上見えること、破線の見本ではどの点の形でも形の左右に隙間が見えること(線の部分どうしの間か、線の部分と形の間。線の外側の端の手前の空きと、線の端にちょうど乗る線の部分は数えない)、見本の数や名前が系列と合わないときにビルドを止めること)、折れ線の x 軸の目盛り(最新の年から等間隔に間引き、約 16px より詰めず間引きすぎないこと、10 個以上か帯の幅に収まらないときだけ縦書きにすること、軸ラベルが目盛りの文字の下に来ること。幅 340・480・640・950 と目盛り 2〜30 個で描いて見る)、図の版が決まった順に版ごとの名前で並ぶこと、
-  E2E と VRT の spec が `tests/fixtures.ts` を通ること(Playwright と同じく `tests/` と `vrt/` の下を再帰的に既定の testMatch で集め、字面で見る。`tests/` と `vrt/` のほかのファイルも `@playwright/test`・`playwright/test` から値を読まないこと、`newContext` の直後に `blockBeacon` を通し、`newPage` はその context か fixture の `context` で開くことも見る。E2E と VRT の config の testDir と testMatch(project も)は `playwright-config.test.ts` が、手元・CI・`vrt.yml` の `VRT_DIST` の値ごとに読み直して見る。`tests/`・`vrt/` の外のファイルで登録する形は捕まえない。`newPage` の受け手は名前で見るので、browser を `context` という名前で受ける形は通り、`page.context().newPage()` のような正しい形は落ちる。入れ子のディレクトリの spec は、import のパスが `./fixtures`(`vrt/` は `../tests/fixtures`)でないので、正しく読んでいても落ちる)
+  E2E と VRT の spec が `tests/fixtures.ts` を通ること(Playwright と同じく `tests/` と `vrt/` の下を再帰的に既定の testMatch で集め、字面で見る。`tests/` と `vrt/` のほかのファイルも `@playwright/test`・`playwright/test` から値を読まないこと、`beaconGuard` を上書きしないこと、`newContext` の直後に `blockBeacon` を通し、`newPage` はその context か fixture の `context` で開くこと、`launchPersistentContext` と角括弧の `["newContext"]`・`["newPage"]` を使わないことも見る。E2E と VRT の config の testDir と testMatch(project も)は `playwright-config.test.ts` が、手元・CI・`vrt.yml` の `VRT_DIST` の値ごとに読み直して見る。動的な import と require の行き先を組み立てる形(変数・連結・`createRequire` など)、`tests/`・`vrt/` の外のファイルで登録する形、ほかの手段で context や page を作る形は捕まえない。`newPage` の受け手は名前で見るので、browser を `context` という名前で受ける形は通り、`page.context().newPage()` のような正しい形は落ちる。入れ子のディレクトリの spec は、import のパスが `./fixtures`(`vrt/` は `../tests/fixtures`)でないので、正しく読んでいても落ちる)
 - **`.githooks/__tests__/`**(`npm run test:githooks`) — pre-commit / pre-push
 - **`scripts/__tests__/`**(`npm run test:workflows`) — ワークフローに埋め込まれた判定ロジックと、VRT と E2E が使う配信スクリプト。
   auto-merge・link-check・ci-summary の 3 本はワークフローから `run:` ブロックを取り出し、`gh`(auto-merge は
@@ -344,9 +348,11 @@ CI 内で `main` と PR の両方をビルドし、同一環境で撮り比べ�
   E2E と同じく中身の無いスクリプトで応答する(読み込みが終わるまで `networkidle` が来ないので、CDN が止まると
   時間切れになる)。main 側も PR 側も PR の spec で撮るので、両方に効く。スクリプトは何も描かないので絵は変わらない
   (2026-12-02 に手元で、本物と差し替えで同じビルドの 15 ページ × 2 幅を撮り、PNG がバイト単位で一致した)。
-  差し替えが外れても CDN が答えている間は差分 0 で通るので、撮る前に差し替えたスクリプトが動いたことを各テストで見る。
+  fixture の context ごと差し替えが外れると(後始末の判定も外れるので)CDN が答えている間は差分 0 で通るので、
+  撮る前に差し替えたスクリプトが動いたことを各テストで見る。
   `vrt/` に spec を足したときに fixture を通さない形は、`scripts/lib/__tests__/e2e-fixtures.test.ts` が字面で止める(`test:lib`)。
-  fixture を通したうえで本物が届いた回は、E2E と同じく fixture の後始末が落とす(上のテストの節)。
+  fixture を通したうえで本物が届いた回は、E2E と同じく fixture の後始末が落とす(上のテストの節)。VRT では
+  `useRealBeacon` を呼ぶと例外になる(`vrt/beacon.spec.ts`。撮る絵が CDN の応答しだいになるため)。
   fixture を読むので、`vrt.yml` の `paths` に `tests/fixtures.ts` も入れてある
 - **依存の更新でも起動する**(`package.json` / `package-lock.json`。ADR 0003)。astro や tailwind の
   minor は生成される HTML と CSS を変えうるのに、以前は Dependabot PR で誰も見ていなかった。

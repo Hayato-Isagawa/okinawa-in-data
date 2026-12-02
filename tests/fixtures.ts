@@ -11,12 +11,17 @@
  * 違反はここに届く前に出る。スクリプトが動かないので送信は起きず、connect-src は見なくなる。
  * 本物で見るテストは useRealBeacon で戻す(explore.spec.ts の CSP のテスト)。
  *
- * 差し替えが外れて本物が届いたら、そのテストを後始末で落とす(下の beaconGuard)。blockBeacon を通した
- * context(fixture の context も通る)で、差し替えの印の無い計測のスクリプトの応答を見たら記録する。
- * route の書き方(別名・glob・関数・continue・fetch・unroute)によらず、本物に届いたかで見る。
- * useRealBeacon を呼んだ context だけは記録しない(VRT では useRealBeacon を呼ぶと例外にする)。fixture を通らないテスト(@playwright/test の test)と
- * blockBeacon を通らない context は見えないので、そちらは e2e-fixtures.test.ts が字面で止める。
- * CDN が答えず応答が来なかった回も記録されない(そのときは load を待つ goto が時間切れになる)。
+ * 差し替えが外れて本物が届いたら落とす(下の beaconGuard と beaconWorkerGuard)。blockBeacon を通した
+ * context(fixture の context も通る)で、差し替えの印の無い計測のスクリプトの応答を見たら記録し、
+ * テストの前と後に見る(beforeAll で届いた分は次のテストが、afterAll と最後のテストの後の分はワーカーの
+ * 後始末が落とす)。route の書き方(別名・glob・関数・continue・fetch・unroute)によらず、応答が届いたかで見る。
+ * useRealBeacon を呼んだ context だけは記録しない(VRT では useRealBeacon を呼ぶと例外にする。vrt/beacon.spec.ts が見る)。
+ * 次は記録されない。
+ * - fixture を通らないテスト(@playwright/test の test)と、blockBeacon を通らない context。e2e-fixtures.test.ts が
+ *   字面で見る形(import・newContext・newPage)はそこで止まるが、字面の届かない形は残る
+ * - 応答の来なかった回。CDN が答えずに待ち続ければ load を待つ goto が時間切れになるが、接続を断られる・
+ *   名前が引けないなどですぐ失敗した回は、何も起きずに通る
+ * - context を閉じた後に届くはずだった応答(waitUntil: "commit" で先に終えたテストなど)
  * 判定が効くことは beacon.spec.ts が見る。
  *
  * 応答が返らないときを見るテストは、page.route で応答しないハンドラーを足す。page の route は
@@ -64,16 +69,32 @@ export const useRealBeacon = (context: BrowserContext) => {
   return context.route(BEACON, (route) => route.continue());
 };
 
-export const test = base.extend<{ beaconGuard: void }>({
+// 記録を取り出して空にし、本物が届いていたら落とす。テストの前にも見るのは、beforeAll とテストの間に届いた分を
+// 次のテストで落とすため。afterAll と、最後のテストの後に届いた分はワーカーの後始末で落とす
+const check = (when: string) =>
+  expect(
+    leaked.splice(0),
+    `計測のスクリプトが差し替えられずに本物が届いた(${when}。useRealBeacon を呼んでいない context)`
+  ).toEqual([]);
+
+export const test = base.extend<
+  { beaconGuard: void },
+  { beaconWorkerGuard: void }
+>({
+  beaconWorkerGuard: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright は fixture の第 1 引数の分割代入を求める
+    async ({}, use) => {
+      await use();
+      check("afterAll か、最後のテストの後");
+    },
+    { scope: "worker", auto: true },
+  ],
   beaconGuard: [
     // oxlint-disable-next-line no-empty-pattern -- Playwright は fixture の第 1 引数の分割代入を求める
     async ({}, use) => {
-      leaked.length = 0;
+      check("このテストの前。beforeAll など");
       await use();
-      expect(
-        leaked,
-        "計測のスクリプトが差し替えられずに本物が届いた(useRealBeacon を呼んでいない context)"
-      ).toEqual([]);
+      check("このテスト");
     },
     { auto: true },
   ],

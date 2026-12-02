@@ -1,6 +1,7 @@
 /**
- * 計測のスクリプトを、E2E では外へ取りに行かないこと(fixtures.ts)。差し替えが外れても、
- * CDN が答えている間はどのテストも通るので、ここで見る。
+ * 計測のスクリプトを、E2E では外へ取りに行かないこと(fixtures.ts)。fixture の context ごと差し替えが
+ * 外れると(fixture の後始末の判定も外れるので)、CDN が答えている間はどのテストも通るので、ここで見る。
+ * 後始末の判定が効くことも、ここで見る。
  */
 import { test, expect, STUB_HEADER } from "./fixtures";
 
