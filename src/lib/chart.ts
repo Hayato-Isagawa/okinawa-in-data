@@ -50,25 +50,38 @@ export const NARROW_FONT_SIZE = 15.5;
 export const WIDE_FONT_SIZE = 13.2;
 
 /**
+ * 中間の置き場所用の図の幅。置き場所が 414〜539px のとき、幅 340 の図を広げずに出すと右に
+ * 最大 199px の空きが残るので、この幅でも描き、置き場所の幅に合わせて出す。480 は、線の図と
+ * ランキングが広い幅用の文字(WIDE_FONT_SIZE)を使う最小の幅で、置き場所 414px では 0.86 倍に
+ * 縮んで 11.4px になる
+ */
+export const MID_CHART_WIDTH = 480;
+
+/**
  * 広い置き場所用の図の幅。データセットのページとテーマページでは、1024px 以上の画面で
  * 図の置き場所が 950px になり、幅 640・680 の図だと右に 300px 前後の空きが残るので、この幅でも描く
  */
 export const FULL_CHART_WIDTH = 950;
 
 /**
- * 幅の違う 2〜3 枚の図を 1 つにまとめる。どれを出すかは global.css の .chart-switch が
+ * 幅の違う 3〜4 枚の図を 1 つにまとめる。どれを出すかは global.css の .chart-switch が
  * 置き場所の幅(container query)で決める。外側の role="img" の中に置くので、読み上げは
  * その名前だけになり、何枚あっても二重には読まれない
  */
-export function responsiveChartHtml(
-  wide: string,
-  narrow: string,
-  full?: string
-): string {
-  if (full === undefined) {
-    return `<div class="chart-switch"><div class="chart-wide">${wide}</div><div class="chart-narrow">${narrow}</div></div>`;
-  }
-  return `<div class="chart-switch has-full"><div class="chart-full">${full}</div><div class="chart-wide">${wide}</div><div class="chart-narrow">${narrow}</div></div>`;
+export function responsiveChartHtml({
+  wide,
+  mid,
+  narrow,
+  full,
+}: {
+  wide: string;
+  mid: string;
+  narrow: string;
+  full?: string;
+}): string {
+  const rest = `<div class="chart-wide">${wide}</div><div class="chart-mid">${mid}</div><div class="chart-narrow">${narrow}</div>`;
+  if (full === undefined) return `<div class="chart-switch">${rest}</div>`;
+  return `<div class="chart-switch has-full"><div class="chart-full">${full}</div>${rest}</div>`;
 }
 
 /** 折れ線の y 軸の目盛り数の目安(プロット高さ 300px 前後に対する値) */

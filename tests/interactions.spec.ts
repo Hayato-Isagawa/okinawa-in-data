@@ -1552,7 +1552,7 @@ test.describe("図の文字", () => {
     expect(legends).toBeGreaterThanOrEqual(6);
   });
 
-  test("データセットのページとテーマページの図は、置き場所が 540px 以上ならカードの幅いっぱいに出す", async ({
+  test("データセットのページとテーマページの図は、置き場所が 414px 以上ならカードの幅いっぱいに出す", async ({
     page,
   }) => {
     let checked = 0;
@@ -1562,10 +1562,10 @@ test.describe("図の文字", () => {
       "/themes/education-poverty/",
     ]) {
       await page.goto(path);
-      // 700・768px(置き場所 626・694px)は幅 640・680 の図を置き場所の幅に合わせ、900px 以上
-      // (置き場所 800px 以上)は幅 950 の図を出す。幅 640 の図を引き伸ばして幅 950 の図を
-      // 出さない壊れ方も捕まえるため、どの版が出ているかと、その図の元の幅も見る
-      for (const width of [700, 768, 900, 1024, 1280]) {
+      // 500・600px(置き場所 426・526px)は幅 480 の図を、700・768px(置き場所 626・694px)は
+      // 幅 640・680 の図を置き場所の幅に合わせ、900px 以上(置き場所 800px 以上)は幅 950 の図を
+      // 出す。隣の版を引き伸ばして出す壊れ方も捕まえるため、どの版が出ているかと、その図の元の幅も見る
+      for (const width of [500, 600, 700, 768, 900, 1024, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         const charts = await page.locator(".chart-switch").evaluateAll((els) =>
           els.map((el) => {
@@ -1590,6 +1590,9 @@ test.describe("図の文字", () => {
           if (c.box >= 800) {
             expect(c.version, `${path} の ${width}px の版`).toBe("chart-full");
             expect(c.drawn, `${path} の ${width}px の図の元の幅`).toBe(950);
+          } else if (c.box < 540) {
+            expect(c.version, `${path} の ${width}px の版`).toBe("chart-mid");
+            expect(c.drawn, `${path} の ${width}px の図の元の幅`).toBe(480);
           } else {
             expect(c.version, `${path} の ${width}px の版`).toBe("chart-wide");
             expect(c.drawn, `${path} の ${width}px の図の元の幅`).toBeLessThan(
@@ -1600,23 +1603,29 @@ test.describe("図の文字", () => {
         checked += charts.length;
       }
     }
-    // テーマページは図が 2 つ(2 + 1 + 1 図 × 5 幅)
-    expect(checked).toBeGreaterThanOrEqual(20);
+    // テーマページは図が 2 つ(2 + 1 + 1 図 × 7 幅)
+    expect(checked).toBeGreaterThanOrEqual(28);
   });
 
   test("図の文字は、どの版でも、縮んで出る幅で 11px 以上(版の切り替わる境目も)", async ({
     page,
   }) => {
-    test.setTimeout(120_000);
-    // 600〜1296px を 8px 刻みで回し、版の切り替わる境目(データセットのページで 613/614・
-    // 873/874px、トップで 645/646px)と、そのすぐ後の幅も足す。幅 640/680・950 の版は、
-    // 置き場所が図の幅より狭いほど縮むので、切り替わった直後の幅で文字がいちばん小さくなる。
-    // 狭い幅用の版はこの幅では広げて出るので、縮む幅(414px 未満)は 320px のテストで見る
+    test.setTimeout(150_000);
+    // 480〜1296px を 8px 刻みで回し、版の切り替わる境目(データセットのページで 487/488・613/614・
+    // 873/874px、トップで 487/488・613/614・639/640・645/646px)と、そのすぐ後の幅も足す。幅 480・
+    // 640/680・950 の版は、置き場所が図の幅より狭いほど縮むので、切り替わった直後の幅で文字が
+    // いちばん小さくなる。狭い幅用の版は広げずに出し、480〜487px では縮まないので、縮む幅
+    // (414px 未満)は 320px のテストで見る
     const widths = [
-      ...Array.from({ length: 88 }, (_, i) => 600 + i * 8),
+      ...Array.from({ length: 103 }, (_, i) => 480 + i * 8),
+      487,
+      488,
+      489,
       613,
       614,
       615,
+      639,
+      641,
       645,
       646,
       647,
@@ -1677,13 +1686,22 @@ test.describe("図の文字", () => {
     ]) {
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.goto(path);
-      await check(path, ["chart-narrow", "chart-wide", "chart-full"]);
+      await check(path, [
+        "chart-narrow",
+        "chart-mid",
+        "chart-wide",
+        "chart-full",
+      ]);
     }
     // トップの地図の経年の図は、置き場所の幅がデータセットのページと違い、幅 950 の版が無い
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
     await showIndicator(page, { key: "national-suimin", tab: "national" });
-    await check("トップの national-suimin", ["chart-narrow", "chart-wide"]);
+    await check("トップの national-suimin", [
+      "chart-narrow",
+      "chart-mid",
+      "chart-wide",
+    ]);
   });
 
   test("ランキングの右の余白は、文字を大きくした版でも、文字のいちばん小さい版より字数で狭くない", async ({
@@ -1707,8 +1725,8 @@ test.describe("図の文字", () => {
     for (const path of pages) {
       await page.goto(path);
       const room = new Map<string, { size: number; em: number }>();
-      // 狭い幅用(340)・幅 680・幅 950 の版がそれぞれ出る幅
-      for (const width of [390, 768, 1280]) {
+      // 狭い幅用(340)・幅 480・幅 680・幅 950 の版がそれぞれ出る幅
+      for (const width of [390, 520, 768, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         const r = await page
           .locator('[role="img"][aria-label$="— ランキング"] .chart-switch')
@@ -1753,6 +1771,7 @@ test.describe("図の文字", () => {
       // 版の切り替えが崩れて同じ版を 2 回測ると、比べる相手がいなくなって緑になる
       expect([...room.keys()].sort(), `${path} で出た版`).toEqual([
         "chart-full:950",
+        "chart-mid:480",
         "chart-narrow:340",
         "chart-wide:680",
       ]);
@@ -1761,11 +1780,13 @@ test.describe("図の文字", () => {
       const base = [...room.entries()].reduce((a, c) =>
         c[1].size < a[1].size ? c : a
       );
+      // 文字の大きさと右の余白が同じ版どうし(幅 480 と 950)は、描画の端数で 0.001 字ほど食い違う
+      // ので、0.01 字まで許す。守りたい崩れ(幅 680 の版の余白を 54 から 44 に戻す)は約 0.7 字
       for (const [version, { em }] of room) {
         expect(
           em,
           `${path} の ${version} の右の余白(字数の目安。基準の ${base[0]} は ${base[1].em.toFixed(2)})`
-        ).toBeGreaterThanOrEqual(base[1].em);
+        ).toBeGreaterThanOrEqual(base[1].em - 0.01);
       }
     }
   });
@@ -1792,9 +1813,9 @@ test.describe("図の文字", () => {
         )
       )
       .map((f) => f.replace(/\.svg$/, ""));
-    // 狭い幅用(320・360・390px。文字の箱は整数 px に丸まるので、幅で太さが変わる)、幅 640
-    // (ランキングは 680)、幅 950 の版がそれぞれ出る幅
-    const widths = [320, 360, 390, 768, 1280];
+    // 狭い幅用(320・360・390px。文字の箱は整数 px に丸まるので、幅で太さが変わる)、幅 480、
+    // 幅 640(ランキングは 680)、幅 950 の版がそれぞれ出る幅
+    const widths = [320, 360, 390, 520, 768, 1280];
     const measure = () =>
       page.locator(".chart-switch").evaluateAll((els) =>
         els.map((el) => {
