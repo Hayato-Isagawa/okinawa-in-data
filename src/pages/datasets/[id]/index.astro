@@ -16,6 +16,7 @@ import {
 } from "../../../lib/datasets";
 import {
   FULL_CHART_WIDTH,
+  MID_CHART_WIDTH,
   NARROW_CHART_WIDTH,
   renderLineChartSvg,
   renderBarRankingSvg,
@@ -119,11 +120,12 @@ const lineParams = {
 };
 const chartSvg =
   numericColumns.length > 0 && rows.length >= 2 && rows.length <= 12
-    ? responsiveChartHtml(
-        renderLineChartSvg(lineParams),
-        renderLineChartSvg({ ...lineParams, width: NARROW_CHART_WIDTH }),
-        renderLineChartSvg({ ...lineParams, width: FULL_CHART_WIDTH }),
-      )
+    ? responsiveChartHtml({
+        wide: renderLineChartSvg(lineParams),
+        mid: renderLineChartSvg({ ...lineParams, width: MID_CHART_WIDTH }),
+        narrow: renderLineChartSvg({ ...lineParams, width: NARROW_CHART_WIDTH }),
+        full: renderLineChartSvg({ ...lineParams, width: FULL_CHART_WIDTH }),
+      })
     : null;
 
 // 都道府県コロプレス地図(meta.map で列を明示指定したデータセットのみ)
@@ -183,11 +185,12 @@ if (meta.map) {
           }
         : undefined,
     };
-    rankingSvg = responsiveChartHtml(
-      renderBarRankingSvg(rankingParams),
-      renderBarRankingSvg({ ...rankingParams, width: NARROW_CHART_WIDTH }),
-      renderBarRankingSvg({ ...rankingParams, width: FULL_CHART_WIDTH }),
-    );
+    rankingSvg = responsiveChartHtml({
+      wide: renderBarRankingSvg(rankingParams),
+      mid: renderBarRankingSvg({ ...rankingParams, width: MID_CHART_WIDTH }),
+      narrow: renderBarRankingSvg({ ...rankingParams, width: NARROW_CHART_WIDTH }),
+      full: renderBarRankingSvg({ ...rankingParams, width: FULL_CHART_WIDTH }),
+    });
     // 表示されるのは値の降順で上位10本。順位の表記は競技方式(同値は同順位)で、
     // グラフの棒ラベル・FV の読み取り行と揃える
     const okinawa = entries.find((e) => e.name === "沖縄県");

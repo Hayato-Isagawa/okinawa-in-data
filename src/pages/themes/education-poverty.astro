@@ -6,6 +6,7 @@ import DataTable from "../../components/DataTable.astro";
 import { getAllDatasets, getDatasetRows } from "../../lib/datasets";
 import {
   FULL_CHART_WIDTH,
+  MID_CHART_WIDTH,
   NARROW_CHART_WIDTH,
   NARROW_FONT_SIZE,
   WIDE_FONT_SIZE,
@@ -64,11 +65,12 @@ const gakuteColumns = (width: number) =>
       Plot.ruleY([0]),
     ],
   });
-const gakuteSvg = responsiveChartHtml(
-  gakuteColumns(640),
+const gakuteSvg = responsiveChartHtml({
+  wide: gakuteColumns(640),
+  mid: gakuteColumns(MID_CHART_WIDTH),
   // 狭い幅では教科名 5 つが横に並ばないので、教科ごとの横棒にする。左の余白は教科名
   // (最長 5 文字)の分
-  renderPlotSvg({
+  narrow: renderPlotSvg({
     width: NARROW_CHART_WIDTH,
     height: 388,
     marginLeft: 96,
@@ -90,8 +92,8 @@ const gakuteSvg = responsiveChartHtml(
       Plot.ruleX([0]),
     ],
   }),
-  gakuteColumns(FULL_CHART_WIDTH),
-);
+  full: gakuteColumns(FULL_CHART_WIDTH),
+});
 const gakuteTableRows = compareTargets.map((target) => {
   const row = gakute.rows.find((r) => r[0] === target)!;
   return row;
@@ -107,11 +109,12 @@ const enjoParams = {
   yColumns: ["沖縄県", "全国"],
   yLabel: "就学援助率(%)",
 };
-const enjoSvg = responsiveChartHtml(
-  renderLineChartSvg(enjoParams),
-  renderLineChartSvg({ ...enjoParams, width: NARROW_CHART_WIDTH }),
-  renderLineChartSvg({ ...enjoParams, width: FULL_CHART_WIDTH }),
-);
+const enjoSvg = responsiveChartHtml({
+  wide: renderLineChartSvg(enjoParams),
+  mid: renderLineChartSvg({ ...enjoParams, width: MID_CHART_WIDTH }),
+  narrow: renderLineChartSvg({ ...enjoParams, width: NARROW_CHART_WIDTH }),
+  full: renderLineChartSvg({ ...enjoParams, width: FULL_CHART_WIDTH }),
+});
 
 const stringCol = (name: string, description: string) => ({
   name,
