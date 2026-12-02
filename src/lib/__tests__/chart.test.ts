@@ -11,6 +11,7 @@ import {
   NATIONAL_COLOR,
   OKINAWA_COLOR,
   SERIES_COLORS,
+  addLegendLines,
   renderLineChartSvg,
   seriesStyles,
 } from "../chart";
@@ -249,4 +250,296 @@ test("凡例の見本には、その系列と同じ色と模様の線を、点�
     // 点の形を線の上に描く(線が形を隠さない)
     assert.equal(line.nextElementSibling?.tagName.toLowerCase(), "path");
   });
+});
+
+/** 要素と祖先の transform の translate を足した位置(rotate は原点を動かさない) */
+function originOf(element: Element): { x: number; y: number } {
+  let x = 0;
+  let y = 0;
+  for (let e: Element | null = element; e !== null; e = e.parentElement) {
+    for (const m of (e.getAttribute("transform") ?? "").matchAll(
+      /translate\(([-\d.e]+),\s*([-\d.e]+)\)/g
+    )) {
+      x += Number(m[1]);
+      y += Number(m[2]);
+    }
+  }
+  return { x, y };
+}
+
+/** 目盛りの文字の幅の見積もり(半角は約 0.62 文字分、全角は 1 文字分) */
+function labelWidth(label: string, fontSize: number): number {
+  return (
+    [...label].reduce((w, ch) => w + (ch.charCodeAt(0) < 128 ? 0.62 : 1), 0) *
+    fontSize
+  );
+}
+
+type XAxis = {
+  height: number;
+  fontSize: number;
+  ticks: Element[];
+  axisLabel: Element;
+};
+const xAxisCache = new Map<string, XAxis>();
+
+/** 単系列の折れ線を描き、x 軸の目盛りの文字・軸ラベル・文字の大きさを返す(y の値は 1000 台にして、y 軸の目盛りの文字が x の目盛りの文字と同じにならないようにする) */
+function xAxisOf(xLabels: string[], width: number): XAxis {
+  const key = `${width}:${xLabels.join("|")}`;
+  const cached = xAxisCache.get(key);
+  if (cached !== undefined) return cached;
+  const html = renderLineChartSvg({
+    header: ["年", "値"],
+    rows: xLabels.map((x, i) => [x, String(1000 + (i % 7))]),
+    xColumn: "年",
+    yColumns: ["値"],
+    width,
+  });
+  const { document } = parseHTML(`<body>${html}</body>`);
+  const svg = document.querySelector("svg")!;
+  const fontSize = Number(
+    /font-size:\s*([\d.]+)px/.exec(svg.getAttribute("style") ?? "")![1]
+  );
+  const texts = [...svg.querySelectorAll("text")];
+  const labels = new Set(xLabels);
+  const axis: XAxis = {
+    height: Number(svg.getAttribute("height")),
+    fontSize,
+    ticks: texts.filter((t) => labels.has(t.textContent ?? "")),
+    axisLabel: texts.find((t) => t.textContent === "年")!,
+  };
+  xAxisCache.set(key, axis);
+  return axis;
+}
+
+/** 幅と目盛りの数を変えて描く図(短い数字・西暦・和暦の年度) */
+const X_LABEL_KINDS: Record<string, (i: number) => string> = {
+  数字: (i) => String(i + 1),
+  西暦: (i) => String(2001 + i),
+  和暦: (i) => `令和${i + 1}年度`,
+};
+const AXIS_CASES = [340, 640, 950].flatMap((width) =>
+  Object.entries(X_LABEL_KINDS).flatMap(([kind, label]) =>
+    Array.from({ length: 29 }, (_, k) => k + 2).map((n) => ({
+      width,
+      kind,
+      xLabels: Array.from({ length: n }, (_, i) => label(i)),
+    }))
+  )
+);
+
+test("x 軸の目盛りは最新の年から等間隔に間引き、縦書き 1 本分(約 16px)より詰めず、間引きすぎない", () => {
+  let thinned = 0;
+  for (const { width, kind, xLabels } of AXIS_CASES) {
+    const where = `幅 ${width} の${kind} ${xLabels.length} 個`;
+    const { fontSize, ticks } = xAxisOf(xLabels, width);
+    const kept = ticks.map((t) => xLabels.indexOf(t.textContent ?? ""));
+    // 最新の年は必ず出す。目盛りが 1 つだけになる(間隔を測れない)まで間引かない
+    assert.equal(kept.at(-1), xLabels.length - 1, `${where}: 最新の年が無い`);
+    assert.ok(kept.length >= 2, `${where}: 目盛りが ${kept.length} 個`);
+    const step = kept[1] - kept[0];
+    for (let i = 1; i < kept.length; i++) {
+      assert.equal(kept[i] - kept[i - 1], step, `${where}: 間隔が揃わない`);
+    }
+    if (step > 1) thinned++;
+    const spacing = originOf(ticks[1]).x - originOf(ticks[0]).x;
+    const band = spacing / step;
+    const need = (16 * fontSize) / 13;
+    // Plot は帯の幅を整数の px に丸めるので、帯 1 つにつき 1px までの不足は許す
+    assert.ok(
+      spacing >= need - step,
+      `${where}: 目盛りの間隔 ${spacing}px が ${need.toFixed(1)}px より狭い`
+    );
+    // 1 つ少なく間引けば足りるなら、間引きすぎ
+    assert.ok(
+      step === 1 || spacing - band < need,
+      `${where}: ${step} つおきは間引きすぎ(帯 ${band}px)`
+    );
+  }
+  // 間引く図が実際に含まれている(間引きの検査が空回りしない)
+  assert.ok(thinned >= 10, `間引いた図は ${thinned} 枚`);
+});
+
+test("x 軸の目盛りは、10 個以上か帯の幅に収まらないときだけ縦書きにし、軸ラベルを目盛りの文字の下に置く", () => {
+  const seen = { rotated: 0, horizontal: 0, rotatedUnder10: 0 };
+  for (const { width, kind, xLabels } of AXIS_CASES) {
+    const n = xLabels.length;
+    const where = `幅 ${width} の${kind} ${n} 個`;
+    const { height, fontSize, ticks, axisLabel } = xAxisOf(xLabels, width);
+    const rotations = ticks.map((t) =>
+      /rotate\(-90\)/.test(t.getAttribute("transform") ?? "")
+    );
+    assert.ok(
+      rotations.every((r) => r === rotations[0]),
+      `${where}: 縦書きと横書きが混ざる`
+    );
+    const rotated = rotations[0];
+    const kept = ticks.map((t) => xLabels.indexOf(t.textContent ?? ""));
+    const band =
+      (originOf(ticks[1]).x - originOf(ticks[0]).x) / (kept[1] - kept[0]);
+    const widest = Math.max(...xLabels.map((l) => labelWidth(l, fontSize)));
+    // 帯の幅は Plot が整数の px に丸めるので、1px の幅の中の境目は判定しない
+    if (n >= 10 || widest + 6 > band + 1) {
+      assert.ok(
+        rotated,
+        `${where}: 横書き(最も長い文字 ${widest}px、帯 ${band}px)`
+      );
+    } else if (widest + 6 <= band) {
+      assert.ok(
+        !rotated,
+        `${where}: 縦書き(最も長い文字 ${widest}px、帯 ${band}px)`
+      );
+    }
+    if (rotated) seen.rotated++;
+    else seen.horizontal++;
+    if (rotated && n < 10) seen.rotatedUnder10++;
+    // 軸ラベル(「年」)の字の上端が、目盛りの文字の下端より下にあり、図の中に収まる。
+    // 縦書きの文字は目盛りの位置から下へ伸び、横書きの文字は 1 行分の高さ
+    const tickY = originOf(ticks[0]).y;
+    const tickBottom = tickY + (rotated ? widest : fontSize);
+    const labelY = originOf(axisLabel).y;
+    assert.ok(
+      labelY - fontSize >= tickBottom,
+      `${where}: 軸ラベルの上端 ${labelY - fontSize} が目盛りの文字の下端 ${tickBottom} より上`
+    );
+    assert.ok(labelY <= height, `${where}: 軸ラベルが図の下にはみ出す`);
+  }
+  // 縦書き・横書き・10 個未満で帯に収まらず縦書き、のどれも実際に含まれている
+  assert.ok(seen.rotated > 0 && seen.horizontal > 0, JSON.stringify(seen));
+  assert.ok(seen.rotatedUnder10 > 0, JSON.stringify(seen));
+});
+
+/** 凡例の見本を並べた要素(Plot の凡例と同じく、クラス名が -swatch で終わる span に svg と系列名) */
+function swatchesOf(names: string[], className = "plot-swatch"): Element {
+  const { document } = parseHTML(
+    `<div>${names.map((n) => `<span class="${className}"><svg></svg>${n}</span>`).join("")}</div>`
+  );
+  return document.querySelector("div")!;
+}
+
+test("凡例の見本の数が系列の数と合わない・見本が読めないときは、線の無い凡例を出さずに止める", () => {
+  const styles = (n: number) => ({
+    colors: Array.from({ length: n }, () => OKINAWA_COLOR),
+    dashes: Array.from({ length: n }, () => null),
+  });
+  // 合っていれば止めずに線を引く(下の throws が別の理由で投げていないことの確かめ)
+  const ok = swatchesOf(["a", "b"]);
+  addLegendLines(ok, ["a", "b"], styles(2));
+  assert.equal(ok.querySelectorAll("svg > line").length, 2);
+  // 見本が足りない・多すぎる・見つからない(Plot の凡例のクラス名が変わったとき)
+  assert.throws(
+    () => addLegendLines(swatchesOf(["a"]), ["a", "b"], styles(2)),
+    /凡例の見本が 1 個\(系列は 2 本\)/
+  );
+  assert.throws(
+    () => addLegendLines(swatchesOf(["a", "b"]), ["a"], styles(1)),
+    /凡例の見本が 2 個\(系列は 1 本\)/
+  );
+  assert.throws(
+    () => addLegendLines(swatchesOf(["a"], "plot-item"), ["a"], styles(1)),
+    /凡例の見本が 0 個\(系列は 1 本\)/
+  );
+  // 見本の名前が系列に無い・見本に svg が無い
+  assert.throws(
+    () => addLegendLines(swatchesOf(["x"]), ["a"], styles(1)),
+    /凡例の見本が読めません: x/
+  );
+  const noSvg = swatchesOf(["a"]);
+  noSvg.querySelector("svg")!.remove();
+  assert.throws(
+    () => addLegendLines(noSvg, ["a"], styles(1)),
+    /凡例の見本が読めません: a/
+  );
+});
+
+/** 点の形の path の x の広がり(中心から左右の端までの長さ)。d3 の記号が使う M・L・A・h・v・Z だけを読む */
+function halfWidthOfSymbol(d: string): number {
+  let x = 0;
+  let max = 0;
+  for (const [, cmd, args] of d.matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
+    const n = args
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .map(Number);
+    if (cmd === "M" || cmd === "L") x = n[0];
+    else if (cmd === "A") x = n[5];
+    else if (cmd === "h") x += n[0];
+    else if (cmd !== "v" && cmd !== "Z") throw new Error(`読めない path: ${d}`);
+    max = Math.max(max, Math.abs(x));
+  }
+  return max;
+}
+
+test("凡例の見本の線は見本の枠に収まり、どの点の形でも左右に 6px 以上見える", () => {
+  // 1 つの地域に 6 本(6 つの形がすべて出て、2 本目からは破線)と、沖縄 3 本・全国 3 本
+  const charts = [
+    ["a_沖縄", "b_沖縄", "c_沖縄", "d_沖縄", "e_沖縄", "f_沖縄"],
+    [
+      "受給者数_沖縄",
+      "全部支給_沖縄",
+      "一部支給_沖縄",
+      "受給者数_全国",
+      "全部支給_全国",
+      "一部支給_全国",
+    ],
+  ];
+  const symbols = new Set<string>();
+  for (const yColumns of charts) {
+    const html = renderLineChartSvg({
+      header: ["年", ...yColumns],
+      rows: [
+        ["2020", ...yColumns.map(() => "1")],
+        ["2021", ...yColumns.map(() => "2")],
+      ],
+      xColumn: "年",
+      yColumns,
+    });
+    const { document } = parseHTML(`<body>${html}</body>`);
+    const swatches = [...document.querySelectorAll("[class$='-swatch']")];
+    assert.equal(swatches.length, yColumns.length);
+    for (const swatch of swatches) {
+      const where = `${swatch.textContent} の見本`;
+      const svg = swatch.querySelector("svg")!;
+      const width = Number(svg.getAttribute("width"));
+      const height = Number(svg.getAttribute("height"));
+      const viewBox = (svg.getAttribute("viewBox") ?? "")
+        .split(/[\s,]+/)
+        .map(Number);
+      assert.ok(
+        width > 0 && height > 0,
+        `${where}: 幅 ${width}・高さ ${height}`
+      );
+      assert.equal(viewBox.length, 4, `${where}: viewBox が無い`);
+      const [vbX, , vbWidth, vbHeight] = viewBox;
+      // 既定の preserveAspectRatio(xMidYMid meet)では、幅と高さの比の小さい方で縮む
+      const scale = Math.min(width / vbWidth, height / vbHeight);
+      const line = svg.querySelector("line")!;
+      const x1 = Number(line.getAttribute("x1"));
+      const x2 = Number(line.getAttribute("x2"));
+      const cap = Number(line.getAttribute("stroke-width")) / 2;
+      // 線は y = 0(点の形の中心)を通る横線で、丸い端まで含めて枠に収まる
+      assert.equal(Number(line.getAttribute("y1") ?? 0), 0, where);
+      assert.equal(Number(line.getAttribute("y2") ?? 0), 0, where);
+      assert.ok(
+        x1 - cap >= vbX,
+        `${where}: 線の左端 ${x1 - cap} が枠 ${vbX} の外`
+      );
+      assert.ok(
+        x2 + cap <= vbX + vbWidth,
+        `${where}: 線の右端 ${x2 + cap} が枠 ${vbX + vbWidth} の外`
+      );
+      // 点の形に隠れずに見える線の長さ(画面の px)。6px はいまの最小(★の 6.4px)を切り捨てた
+      // 値で、見え方から決めた値ではない
+      const half = halfWidthOfSymbol(
+        svg.querySelector("path")!.getAttribute("d")!
+      );
+      symbols.add(half.toFixed(2));
+      const left = (-half - x1) * scale;
+      const right = (x2 - half) * scale;
+      assert.ok(left >= 6, `${where}: 左に見える線が ${left.toFixed(2)}px`);
+      assert.ok(right >= 6, `${where}: 右に見える線が ${right.toFixed(2)}px`);
+    }
+  }
+  // 6 つの形をすべて見た
+  assert.equal(symbols.size, 6, [...symbols].join(","));
 });

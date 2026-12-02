@@ -305,7 +305,7 @@ export function renderLineChartSvg(params: {
  * 折れ線の凡例の見本(Plot は点の形だけを描く)を横に広げ、その系列と同じ色・模様の線を
  * 点の形の下に引く。破線の系列がどれかを凡例で分かるようにする
  */
-function addLegendLines(
+export function addLegendLines(
   element: Element,
   series: string[],
   styles: { colors: string[]; dashes: Array<string | null> }
