@@ -409,13 +409,23 @@ function yTickLabels(
   ].map((t) => t.textContent ?? "");
 }
 
-/** 目盛りの数字の幅の見積もり(数字と符号は約 0.62 文字分、カンマと小数点は約 0.3 文字分) */
+/**
+ * 目盛りの数字の 1 字の幅(文字の大きさに対する比)。表に無い字(数字)は約 0.62 文字分。
+ * Plot が負の値に付ける負号(U+2212)は、数字より幅の広い字がある(Verdana で 0.82 文字分)。
+ * カンマは 3 桁ごとに入るので、少なく見積もると桁の多い値で誤差が積み上がる(Verdana で
+ * 0.36 文字分。0.3 文字分では 10 桁で欠けた)
+ */
+const NUMBER_CHAR_WIDTHS: Record<string, number> = {
+  "−": 0.84,
+  ",": 0.37,
+  ".": 0.3,
+};
+
+/** 目盛りの数字の幅の見積もり */
 function estimateNumberWidth(label: string, fontSize: number): number {
   return (
-    [...label].reduce(
-      (w, ch) => w + (ch === "," || ch === "." ? 0.3 : 0.62),
-      0
-    ) * fontSize
+    [...label].reduce((w, ch) => w + (NUMBER_CHAR_WIDTHS[ch] ?? 0.62), 0) *
+    fontSize
   );
 }
 

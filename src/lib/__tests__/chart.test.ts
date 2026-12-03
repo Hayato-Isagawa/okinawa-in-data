@@ -447,6 +447,76 @@ test("x 軸の目盛りは、10 個以上か帯の幅に収まらないときだ
   );
 });
 
+/**
+ * 目盛りの数字の字の幅(文字の大きさに対する比)。図の svg には Plot が
+ * font-family="system-ui, sans-serif" を付けるので、字は見る人の環境で変わる。手元で測れた
+ * 字のうち、負の値の図で目盛りの文字がいちばん大きく欠けた Verdana の値(2026-12-03 に
+ * macOS の Chromium の canvas の measureText で測った。数字はどれも同じ幅)
+ */
+const WIDE_DIGIT_FONT: Record<string, number> = {
+  digit: 0.636,
+  "−": 0.818,
+  ",": 0.364,
+  ".": 0.364,
+};
+
+test("縦軸の目盛りの数字は、字の幅の広い字(Verdana)でも、負の値や桁の多い値で図の左端から切れない", () => {
+  const cases: Record<string, number[]> = {
+    "負の 8 桁": [-12345678, -45678901, -87654321],
+    "負の 7 桁": [-1234567, -4567890, -8765432],
+    "負の 3 桁": [-120, -450, -980],
+    負の小数: [-0.12, -0.55, -0.98],
+    "正負の 6 桁": [-345678, 0, 456789],
+    "正の 8 桁": [12345678, 45678901, 87654321],
+    // カンマの幅の誤差は 3 桁ごとに積み上がる
+    "負の 10 桁": [-1234567890, -8765432100],
+    "正の 10 桁": [1234567890, 8765432100],
+    "負の 13 桁": [-1234567890123, -8765432101234],
+    "正の 13 桁": [1234567890123, 8765432101234],
+  };
+  let negatives = 0;
+  for (const [kind, values] of Object.entries(cases)) {
+    for (const width of [340, 480, 640, 950]) {
+      const where = `幅 ${width} の${kind}`;
+      const html = renderLineChartSvg({
+        header: ["年", "値"],
+        rows: values.map((v, i) => [`令和${i + 1}年`, String(v)]),
+        xColumn: "年",
+        yColumns: ["値"],
+        width,
+      });
+      const { document } = parseHTML(`<body>${html}</body>`);
+      const svg = document.querySelector("svg")!;
+      const fontSize = Number(
+        /font-size:\s*([\d.]+)px/.exec(svg.getAttribute("style") ?? "")![1]
+      );
+      // 縦軸の目盛りの文字は、右端を揃えて(text-anchor="end")目盛りの左に置かれる
+      const ticks = [
+        ...svg.querySelectorAll('g[text-anchor="end"][font-variant] text'),
+      ];
+      assert.ok(
+        ticks.length >= 2,
+        `${where}: 目盛りの文字が ${ticks.length} 個`
+      );
+      for (const t of ticks) {
+        const label = t.textContent ?? "";
+        if (label.includes("−")) negatives++;
+        const ems = [...label].reduce(
+          (w, ch) => w + (WIDE_DIGIT_FONT[ch] ?? WIDE_DIGIT_FONT.digit),
+          0
+        );
+        const left = originOf(t).x - ems * fontSize;
+        assert.ok(
+          left >= 0,
+          `${where}: ${label} の左端が ${left.toFixed(1)}px(図の外)`
+        );
+      }
+    }
+  }
+  // 負号の付いた目盛りを実際に測っている(Plot の負号が変わると、上の検査が空回りする)
+  assert.ok(negatives >= 20, `負号の付いた目盛りは ${negatives} 個`);
+});
+
 /** 凡例の見本を並べた要素(Plot の凡例と同じく、クラス名が -swatch で終わる span に svg と系列名) */
 function swatchesOf(names: string[], className = "plot-swatch"): Element {
   const { document } = parseHTML(
