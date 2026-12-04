@@ -32,6 +32,8 @@
   出典の規約で本文を再配布できない、または再配布できるか確認できていないもの(`kodomo-chosa-konkyu-keinen`・`ses-gakuryoku-hogosha-chosa`)は生テキストをリポに入れず、
   `raw/README.md` に理由と原本の取得先を書く(`npm run check:data` は published の `raw/` が空でないことを求める。ADR 0007)
 - `data.json` は `npm run build:json` で data.csv から生成する。手編集しない
+- 同じ数値を取れるなら、出典は国の統計(e-Stat。利用規約は CC BY 互換)を優先する。沖縄県のサイトは利用規約が制限的で、
+  著作権法で認められた場合を除いて転用・引用を認めていない(ADR 0007)
 
 ## 開発
 
@@ -49,6 +51,8 @@ astro dev --background
   **依存の更新も見た目に効く**ので `package.json` / `package-lock.json` も VRT の起動条件に入れてある(ADR 0003)
 - コミットはユーザーの明示指示または承認を得てから行う
 - ユーザー向けの変化がある PR では changelog ページを同時更新する(公開後の運用)
+- 地図(`src/lib/map.ts`)の宮古・八重山のパネルは表示域(bbox)を明示する。石垣市の地物には尖閣諸島が含まれ、
+  地物にフィットさせると北に間延びして海面が大半になる。尖閣諸島はデータから削除せず、表示域の外に置く
 
 ## テスト(`tests/`)
 
@@ -372,3 +376,5 @@ CI 内で `main` と PR の両方をビルドし、同一環境で撮り比べ�
 - CSP は `public/_headers` で管理。script-src を緩める変更は理由を ADR に残す
 - 主要な意思決定は `docs/decisions/`(ADR、連番 4 桁・原則改変しない)に記録する。運用方針と索引は同ディレクトリの README を参照
 - 外部リンクは `rel="noopener noreferrer"`。`set:html` を使う場合はエスケープを確認
+- SheetJS(`xlsx`)は npm レジストリの版ではなく、公式 CDN 配布の 0.20.3 を `package.json` で指定する。
+  npm の版(0.18.5)は High の脆弱性が修正されていない
