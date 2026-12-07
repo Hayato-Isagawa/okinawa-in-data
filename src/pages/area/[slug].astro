@@ -1,6 +1,6 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import { getAreas, type Area } from "../../lib/areas";
+import { areaHrefByName, getAreas, type Area } from "../../lib/areas";
 import {
   profileValue,
   PROFILE_CARDS,
@@ -8,6 +8,7 @@ import {
 } from "../../lib/profile";
 import { getDataset } from "../../lib/datasets";
 import { renderAreaGroupLocatorSvg, renderAreaLocatorSvg } from "../../lib/map";
+import { neighborsOf } from "../../lib/neighbors";
 
 export function getStaticPaths() {
   return getAreas().map((area) => ({
@@ -33,18 +34,49 @@ const youngRatio = profileValue(area.name, {
   datasetId: "nenshojinko-okinawa-shichoson",
   column: "年少人口割合",
 });
+const households = profileValue(area.name, {
+  datasetId: "jinko-setai-okinawa-shichoson",
+  column: "世帯数",
+});
 const lead = `${area.name}の人口は${population.display}人(県内41市町村中、大きい順で${population.rank}番目)、年少人口割合は${youngRatio.display}%(大きい順で${youngRatio.rank}番目)です。`;
 
 const locatorSvg = renderAreaLocatorSvg(area.name);
 const { svg: groupSvg, groupTitle } = renderAreaGroupLocatorSvg(area.name);
+
+// 検索結果の説明文。人口の時点はデータセットの meta から取る(数値と同じく手で書かない)
+const populationAsOf = getDataset(population.datasetId).temporal.coverageEnd;
+const description = `${area.name}の人口は${population.display}人(県内${population.rank}位、${populationAsOf})、世帯数${households.display}。所得・教育などの主要データを一次出典つきで掲載。`;
+
+const href = areaHrefByName();
+const neighbors = neighborsOf(area.name).map((name) => ({ name, href: href.get(name)! }));
+
+// 画面のパンくずと同じ 3 段。canonical と同じく、プレースホルダ(.example)の URL では出さない
+const siteUrlValid = Astro.site && !Astro.site.hostname.endsWith(".example");
+const breadcrumbJsonLd = siteUrlValid
+  ? {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { name: "トップ", path: "/" },
+        { name: "市町村から探す", path: "/area/" },
+        { name: area.name, path: `/area/${area.slug}/` },
+      ].map((item, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        name: item.name,
+        item: new URL(item.path, Astro.site).href,
+      })),
+    }
+  : undefined;
 
 const usedDatasetIds = [...new Set(PROFILE_SECTIONS.flatMap((s) => s.specs.map((x) => x.datasetId)))];
 const usedDatasets = usedDatasetIds.map((id) => getDataset(id));
 ---
 
 <BaseLayout
-  title={`${area.name}のデータ | データでみる沖縄`}
-  description={`${area.name}の人口・世帯・所得・教育の主要データ。一次出典つきで、CSV / JSON でダウンロードできます。`}
+  title={`${area.name}の人口・世帯数など主要データ | データでみる沖縄`}
+  description={description}
+  jsonLd={breadcrumbJsonLd}
 >
   <nav aria-label="パンくず" class="text-sm">
     <ol role="list" class="flex flex-wrap gap-x-2 gap-y-0.5" style="color: var(--color-sub);">
@@ -157,6 +189,23 @@ const usedDatasets = usedDatasetIds.map((id) => getDataset(id));
         </div>
       </section>
     ))
+  }
+
+  {
+    neighbors.length > 0 && (
+      <section aria-labelledby="neighbors-heading" class="mt-10" data-pagefind-ignore>
+        <h2 id="neighbors-heading" class="text-xl font-bold">隣接する市町村</h2>
+        <ul role="list" class="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {neighbors.map((n) => (
+            <li>
+              <a href={n.href} class="card card-lift block p-4 font-bold no-underline" style="color: var(--color-ink-accent);">
+                {n.name}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
   }
 
   <section aria-label="出典" class="mt-10">
