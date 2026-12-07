@@ -176,7 +176,7 @@ a11y の退行は見えなくなる。外すのがこの 1 ファイルだけで
   索引から外したページ(更新履歴・検索・404)が、それぞれの本文にだけある語の結果に出ないことも
   見る — `data-pagefind-body` が 1 つも無いと Pagefind は全ページの body を索引するので、その後退も
   これで落ちる。市町村ページの `data-pagefind-ignore`(数値カード・順位の注記・指標の表・出典リスト)が
-  外れると全市町村ページが結果に出る語でも引く。データセットとテーマのページの表(`DataTable.astro`)の
+  外れると全市町村ページが結果に出る語でも引く。隣接する市町村のリンク(島の市町村には無い)も、出ているページで引く。データセットとテーマのページの表(`DataTable.astro`)の
   `data-pagefind-ignore` の外れは見ていない
 
 **CI は PR でだけ回る。`main` への push では回さない**(2026-09-01。ADR 0006)。実測で push[main] だけが
@@ -189,6 +189,7 @@ a11y の退行は見えなくなる。外すのがこの 1 ファイルだけで
 Playwright ではないテストが 3 つある。いずれも `npm run check:all` と `build.yml` に入っている。
 
 - **`scripts/lib/__tests__/`・`src/lib/__tests__/`**(`npm run test:lib`) — Excel → CSV の変換ヘルパーと、
+  市町村の隣接(境界データの共有頂点で求めた組の一覧と、隣接の無い島の市町村。境界データを取り直して組が変わると落ちる)と、
   データセットのローダーが meta.json の無いディレクトリを読まないこと、`check:data` が meta.json の無い
   (取り下げ中・準備中の)データセットを指す relatedDatasets をエラーにすること、`check:package-manager` の判定
   (`packageManager` の形・`.tool-versions` と動いている Node の一致・同梱の npm との一致)、折れ線の系列の色と点の形

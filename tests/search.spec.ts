@@ -132,3 +132,17 @@ for (const { region, term } of areaIgnored) {
     expect(urls.filter((u) => u.startsWith("/area/"))).toEqual([]);
   });
 }
+
+// 隣接する市町村のリンク(data-pagefind-ignore)。隣接の無い島の市町村には出ないので、上と違って
+// 出ているページだけで見る。外すと、隣の市町村の名前でそのページが結果に出る。
+// 出るページの数は 41 市町村から島の 15 を引いた 26(島の一覧は src/lib/__tests__/neighbors.test.ts)。
+// 島にも空のブロックが出ると 41 になる
+test("市町村ページの隣接する市町村は索引に入らない: 隣接する市町村", async ({
+  page,
+}) => {
+  const term = "隣接する市町村";
+  expect(areaHtml.filter((html) => html.includes(term)).length).toBe(26);
+
+  const urls = await searchUrls(page, term);
+  expect(urls.filter((u) => u.startsWith("/area/"))).toEqual([]);
+});
