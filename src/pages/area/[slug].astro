@@ -166,8 +166,8 @@ const usedDatasets = usedDatasetIds.map((id) => getDataset(id));
                 <tr>
                   <th
                     scope="row"
-                    class="border-b px-4 py-2.5 text-left font-semibold"
-                    style="border-color: var(--color-line); width: 50%;"
+                    class="border-b px-3 py-2.5 text-left font-semibold sm:w-1/2 sm:px-4"
+                    style="border-color: var(--color-line);"
                   >
                     {v.glossary ? (
                       <a href={`/glossary/#${v.glossary}`} class="term-link">{v.label}</a>
@@ -175,11 +175,16 @@ const usedDatasets = usedDatasetIds.map((id) => getDataset(id));
                       v.label
                     )}
                   </th>
-                  <td class="num border-b px-4 py-2.5 text-right" style="border-color: var(--color-line);">
+                  <td class="num border-b px-3 py-2.5 text-right whitespace-nowrap sm:px-4" style="border-color: var(--color-line);">
                     {v.display}
                     {v.unit && <span class="text-xs" style="color: var(--color-sub);"> {v.unit}</span>}
+                    {v.rank && (
+                      <span class="block text-xs sm:hidden" style="color: var(--color-sub);">
+                        県内{v.rank}位
+                      </span>
+                    )}
                   </td>
-                  <td class="num border-b px-4 py-2.5 text-right text-xs" style="border-color: var(--color-line); color: var(--color-sub);">
+                  <td class="num hidden border-b px-4 py-2.5 text-right text-xs whitespace-nowrap sm:table-cell" style="border-color: var(--color-line); color: var(--color-sub);">
                     {v.rank ? `県内${v.rank}位` : ""}
                   </td>
                 </tr>
