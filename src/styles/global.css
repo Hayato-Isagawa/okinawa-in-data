@@ -1,9 +1,29 @@
 @import "tailwindcss";
 
+/* 書体は使う字に絞った subset を自サイトから配る(ADR 0011。作り方は public/fonts/README.md)。
+   和文は IBM Plex Sans JP、大きな数字は Mona Sans(幅 75)を、予約フォント名を含まない名前で配る */
 @font-face {
-  font-family: "Bricolage Grotesque";
-  src: url("/fonts/bricolage-grotesque-latin.woff2") format("woff2");
-  font-weight: 500 800;
+  font-family: "OkiData Sans JP";
+  src: url("../assets/fonts/okidata-sans-jp-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "OkiData Sans JP";
+  src: url("../assets/fonts/okidata-sans-jp-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "OkiData Sans JP";
+  src: url("../assets/fonts/okidata-sans-jp-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "OkiData Numerals";
+  src: url("../assets/fonts/okidata-numerals.woff2") format("woff2");
+  font-weight: 400 700;
   font-display: swap;
 }
 
@@ -35,8 +55,8 @@ html {
 body {
   background: var(--color-bg);
   color: var(--color-ink);
-  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "BIZ UDGothic",
-    Meiryo, system-ui, sans-serif;
+  font-family: "OkiData Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+    "BIZ UDGothic", Meiryo, system-ui, sans-serif;
   line-height: 1.85;
   font-feature-settings: "palt";
   /* 長い URL 等の折り返し不能文字列が 320px(WCAG 1.4.10 Reflow)で
@@ -331,9 +351,10 @@ tr[data-row-role="total"] > * {
   text-wrap: pretty;
 }
 
-/* 欧文ディスプレイ(見出しの英字・大きな数字用。和文はシステムフォント) */
+/* 欧文ディスプレイ(見出しの英字・大きな数字用。和文は本文の書体に落ちる) */
 .display-en {
-  font-family: "Bricolage Grotesque", "Hiragino Sans", system-ui, sans-serif;
+  font-family: "OkiData Numerals", "OkiData Sans JP", "Hiragino Sans", system-ui, sans-serif;
+  font-variant-numeric: proportional-nums;
   letter-spacing: 0.02em;
 }
 

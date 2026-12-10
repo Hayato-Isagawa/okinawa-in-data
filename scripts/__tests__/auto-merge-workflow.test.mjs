@@ -785,6 +785,7 @@ const BUILD_STEPS = {
   "test:lib": false,
   "test:githooks": true,
   "test:workflows": false,
+  "check:fonts": false,
 };
 
 /**

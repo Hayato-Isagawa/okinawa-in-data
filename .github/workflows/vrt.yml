@@ -19,6 +19,8 @@ on:
       - "src/styles/**"
       - "src/pages/**"
       - "src/lib/**"
+      # 自サイトから配る書体(woff2。global.css から読む。ADR 0011)
+      - "src/assets/**"
       # src/data/ は地図の境界データ(geo/ の topojson / geojson)で、描画の入力。
       # 変更頻度が低くコンテンツ増加のノイズも無いので、運ぶのではなく監視する。
       # 運ぶと差し替えの視覚変化が永久に見えなくなる。

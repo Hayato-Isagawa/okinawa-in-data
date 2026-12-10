@@ -46,7 +46,9 @@ astro dev --background
 管理は `astro dev stop` / `astro dev status` / `astro dev logs`。
 
 - clone 後に 1 回 `npm run prepare` で `.githooks/` を有効にする(`.npmrc` の `ignore-scripts=true` で `npm install` / `npm ci` は `prepare` を走らせない。README「セットアップ」)
-- コミット前チェック: `npm run lint`(oxlint)+ `npm run format:check`(oxfmt。.astro / .md / .yml / .css / data/datasets / src/data/geo は対象外。ADR 0004)+ `npm run check`(astro check)+ `npm run check:data` + `npm run build`
+- コミット前チェック: `npm run lint`(oxlint)+ `npm run format:check`(oxfmt。.astro / .md / .yml / .css / data/datasets / src/data/geo は対象外。ADR 0004)+ `npm run check`(astro check)+ `npm run check:data` + `npm run build` + `npm run check:fonts`
+- **書体は使う字に絞った subset を自サイトから配る**(ADR 0011)。`npm run check:fonts` は dist の字が subset にあるかを見る
+  (build.yml でも Build の後に回す)。新しい漢字を含む文言やデータを足して落ちたら、`public/fonts/README.md` の手順で subset を作り直す
 - 見た目に効く変更(`src/layouts` / `components` / `styles` / `pages` / `lib` / `data`)は `npm run vrt` も回す。
   **依存の更新も見た目に効く**ので `package.json` / `package-lock.json` も VRT の起動条件に入れてある(ADR 0003)
 - コミットはユーザーの明示指示または承認を得てから行う
@@ -194,6 +196,7 @@ Playwright ではないテストが 3 つある。いずれも `npm run check:al
   (取り下げ中・準備中の)データセットを指す relatedDatasets をエラーにすること、`check:package-manager` の判定
   (`packageManager` の形・`.tool-versions` と動いている Node の一致・同梱の npm との一致)、折れ線の系列の色と点の形
   (沖縄の系列は何本でも沖縄の色・全国は全国の色、地域でない系列には使わないこと、沖縄と全国の両方を名前に含む系列は地域でないこと、最初の沖縄の系列は丸・最初の全国の系列は四角(列の順によらない)、図の中で点の形が重ならないこと、同じ地域の 2 本目からの系列が破線(何本目かで模様が違う)で線を描く動きを持たないこと、図の破線の見た目の隙間(丸い端で縮んだ後)がどれも 2 以上あること、白と黒との 3:1、凡例に色と形の両方が出ること、凡例の見本にその系列と同じ色・模様の線が引かれること、見本の線が見本の枠に収まり点の形の左右に 6px 以上見えること、破線の見本ではどの点の形でも形の左右に隙間が見えること(線の部分どうしの間か、線の部分と形の間。線の外側の端の手前の空きと、線の端にちょうど乗る線の部分は数えない)、見本の数や名前が系列と合わないときにビルドを止めること)、折れ線の x 軸の目盛り(最新の年から等間隔に間引き、約 16px より詰めず間引きすぎないこと、10 個以上か帯の幅に収まらないときだけ縦書きにすること、軸ラベルが目盛りの文字の下に来ること。幅 340・480・640・950 と目盛り 2〜30 個(Plot が帯を整数に切り捨てない幅 340 の 38 個と、帯の式の足す順で切り捨ての結果が変わる幅 194 の 5 個も)で描き、帯の幅は描いた目盛りの位置の差で測る。縦書きの判定の境目(文字の幅 + 6)の前後 3px に入る図も含む)、折れ線の縦軸の目盛りの数字が、負の値と桁の多い値(10 桁・13 桁)でも図の左端から切れないこと(Verdana の字幅で測る。図の字は見る人の system-ui で変わるので、手元で測れた字のうち負の値でいちばん大きく欠けた字を使う。数字の幅の広い字(Geneva・ヒラギノの 0.67 文字分)の桁の多い正の値は見ていない)、図の版が決まった順に版ごとの名前で並ぶこと、
+  書体の字の検査(`check:fonts`)が使う部品(HTML の画面に出る字と埋め込みの JSON・表示する属性・noscript を集め、実行するスクリプト・`<style>`・`<title>` と、`title`・`aria-label` の属性を外すこと、表示用のクラスを持つ要素の中の字を別に集めること、CSS の `content` の字、配っている WOFF2 の cmap を読むこと(数字の書体に ASCII と ‰ があり「あ」が無いこと、和文の 3 つの太さに「あ」「ア」「沖」「縄」があること)、WOFF2 でないファイルで例外にすること、欠けた字をコードポイントの順に並べること。dist 全体を集める部分と下限は見ていない)、
   E2E と VRT の spec が `tests/fixtures.ts` を通ること(Playwright と同じく `tests/` と `vrt/` の下を再帰的に既定の testMatch で集め、字面で見る。`tests/` と `vrt/` のほかのファイルも `@playwright/test`・`playwright/test` から値を読まないこと、`beaconGuard` を上書きしないこと、`newContext` の直後に `blockBeacon` を通し、`newPage` はその context か fixture の `context` で開くこと、`launchPersistentContext` と角括弧の `["newContext"]`・`["newPage"]` を使わないことも見る。E2E と VRT の config の testDir と testMatch(project も)は `playwright-config.test.ts` が、手元・CI・`vrt.yml` の `VRT_DIST` の値ごとに読み直して見る。動的な import と require の行き先を組み立てる形(変数・連結・`createRequire` など)、`tests/`・`vrt/` の外のファイルで登録する形、ほかの手段で context や page を作る形は捕まえない。`newPage` の受け手は名前で見るので、browser を `context` という名前で受ける形は通り、`page.context().newPage()` のような正しい形は落ちる。入れ子のディレクトリの spec は、import のパスが `./fixtures`(`vrt/` は `../tests/fixtures`)でないので、正しく読んでいても落ちる)
 - **`.githooks/__tests__/`**(`npm run test:githooks`) — pre-commit / pre-push
 - **`scripts/__tests__/`**(`npm run test:workflows`) — ワークフローに埋め込まれた判定ロジックと、VRT と E2E が使う配信スクリプト。
