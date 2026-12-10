@@ -49,4 +49,4 @@
 - [0008. 本文と出典のリンクは平常時も下線とアクセント色で示す](0008-underline-body-links.md)
 - [0009. 立体地図のページに限り、WebGL(three.js)をクライアントで動かす](0009-webgl-explore-page.md)(トップページについては 0010 で一部を上書き)
 - [0010. トップページでも WebGL(three.js)の立体の沖縄を動かす](0010-webgl-top-page.md)
-- [0011. 和文の Web フォント(IBM Plex Sans JP)を、使う字に絞って自サイトから配る](0011-japanese-web-font.md)
+- [0011. 和文の Web フォント(IBM Plex Sans JP)を、使う字に絞って自サイトから配る](0011-japanese-web-font.md)(等幅数字 `tnum` の記述は 2026-12-10 の追記で訂正)

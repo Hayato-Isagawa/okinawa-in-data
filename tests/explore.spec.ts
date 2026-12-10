@@ -375,6 +375,21 @@ for (const [width, webgl] of [
         sheets.every((link) => link.sheet)
       );
     });
+    // 書体(ADR 0011)が届いて差し替わるのも待つ。届く前に測ると、差し替えで動いた分を
+    // スクリプトのせいとして数える(書体は止めていないので、届く時刻しだいで落ちる)。
+    // 届いたかの判定に FontFace の status は使わない — WebKit は font-display: swap の書体を、届く前から
+    // "error" と返す。status は、要求されていない書体(unloaded)を外すのにだけ使う。
+    // document.fonts.ready も使わない — WebKit では load まで決着せず、load は止めたスクリプトを待つ。
+    // 要求された書体の loaded の約束を待つ。通信が失敗した書体は失敗で決着する(応答が返らないままなら
+    // 決着せず、テストの時間切れになる)
+    await page.evaluate(async () => {
+      document.body.getBoundingClientRect();
+      await Promise.allSettled(
+        [...document.fonts]
+          .filter((face) => face.status !== "unloaded")
+          .map((face) => face.loaded)
+      );
+    });
     const tops = () =>
       page.evaluate(() =>
         [

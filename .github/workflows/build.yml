@@ -144,3 +144,8 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # 自サイトから配る書体の subset が dist の字を欠かしていないか(ADR 0011)。
+      # 欠けた字は端末の書体で黙って出るので、ここで止める。直し方は public/fonts/README.md
+      - name: Font glyph check
+        run: npm run check:fonts

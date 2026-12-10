@@ -24,8 +24,10 @@
 - **和文はサイトで使う字に絞った subset にして、自サイトから配る。** CSP は変えない(`font-src` が無いので `default-src 'self'` が効く)。手で作るかビルドで作るかは、書体を入れる PR で、Workers Builds で fonttools が動くかを確かめてから決める。
 - **subset は予約フォント名を含まない名前にする。** 2 つの書体のライセンス文は、予約フォント名(IBM Plex は「Plex」、Mona Sans は「Mona」)を定めている。OFL の FAQ は、Web フォントのための subset を改変として扱い、改変した版に予約フォント名を使うことを認めていない。そこで、subset のフォントの内部名と CSS の `font-family` を、予約フォント名を含まない名前にする。Mona Sans の幅を 75 に固定することも改変として扱う。
 - **subset には、本文の詰め(`palt`)と表の等幅数字(`tnum`)の機能を残す。**
+  - (2026-12-10 追記)IBM Plex Sans JP の原本には `tnum` も `pnum` も無かった。数字の送り幅は元から全部 630(Medium と Bold の「3」だけ 629・628)なので、表の桁は機能を使わずにほぼそろう。`tnum` と `pnum` が subset に残るのは数字の書体(Mona Sans)だけ。測った値と subset の作り方は `public/fonts/README.md` に書いた。
 - **subset から欠けた字を検査で止める。** ビルドした全ページの HTML の、画面に出る字と、`<script type="application/json">` に埋め込んだ文字列(実行するスクリプトと `<style>` の中は除く)が、太さごとのファイルのどれにも欠けていないことを確かめる検査を足し、0 件で緑にならない下限を置く。JavaScript が実行時に描く字(サイト内検索の画面の文言、検索欄に打たれた字など)はこの検査では見えないので、代わりの書体で出ることを受け入れる。
 - **図(Plot の SVG)の字は変えない。表の数字は Mona Sans にしない。** 図の字は Plot が `font-family="system-ui, sans-serif"` を付けていて、図の幅の見積もり(`chart.ts`)はその前提で作ってある。表の数字は本文の書体(IBM Plex Sans JP)の等幅数字(`tnum`)で桁をそろえる。Mona Sans の等幅数字は 0 に斜線が入るので、Mona Sans は大きな数字の表示にだけ、比例数字で使う。
+  - (2026-12-10 追記)上の追記のとおり、表の数字の桁は `tnum` ではなく、IBM Plex Sans JP の数字が元から等幅であることでそろう。
 - Bricolage Grotesque の扱い(残すか外すか)と `font-display` の方針、`/fonts/*` のキャッシュの指定(ファイル名にハッシュを付けるか)は、書体を入れる PR で決め、`public/fonts/README.md` に書く。
 
 ## 帰結
