@@ -14,9 +14,12 @@ import css from "../styles/global.css?raw";
  * 各サイトが自分で公開する形にしている。
  *
  * 姉妹サイト(edu-evidence / edu-watch / edu-law)との違い:
- *   - トークンは `@theme` ではなく `:root` にある
+ *   - トークンの大半は `:root` にある。`@theme` に置くのは Tailwind の文字の大きさを上書きするもの
+ *     (--text-xs。画面の HTML の文字の最小 13px。図と地図の SVG の文字と印刷は含まない)だけで、両方を読む
  *   - ダークモードを持たない。すべて light のみ
- *   - 色以外にグラデーションと影のトークンがある
+ *   - 色以外に、グラデーション・形(角丸 0 と罫線)・余白(4px 刻みと左右の余白)・押せる所の下限・
+ *     HTML の文字の最小のトークンがある。影のトークンは持たない
+ *   - 左右の余白(--gutter)は広い画面で値が変わる。ここに出すのは :root の既定の値(狭い画面)だけ
  */
 
 /** `--name: value;` を拾う。value 内の `;` は使っていない前提。 */
@@ -52,7 +55,10 @@ function extractBlock(source: string, opener: RegExp): string[] {
 function categorise(name: string): string {
   if (name.startsWith("--color-")) return "color";
   if (name.startsWith("--grad-")) return "gradient";
-  if (name.startsWith("--shadow-")) return "shadow";
+  if (name === "--radius" || name === "--rule") return "shape";
+  if (name.startsWith("--space-") || name === "--gutter") return "spacing";
+  if (name === "--target-min") return "size";
+  if (name.startsWith("--text-")) return "typography";
   return "other";
 }
 
@@ -61,6 +67,9 @@ export const GET: APIRoute = () => {
 
   const light: Record<string, string> = {};
   for (const block of extractBlock(source, /(^|\})\s*:root\s*\{/g)) {
+    Object.assign(light, parseDeclarations(block));
+  }
+  for (const block of extractBlock(source, /@theme[^{]*\{/g)) {
     Object.assign(light, parseDeclarations(block));
   }
 

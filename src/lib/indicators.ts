@@ -382,7 +382,7 @@ export function renderIndicatorSvg(indicator: Indicator): string {
     const summary = `沖縄県は${fmt(okinawaRaw)}(${values.size}都道府県中、値の大きい順で${rank}位${tied ? "タイ" : ""})。${
       refRow ? `${refLabel(refRow[0])}は${fmt(refRow[colIdx])}。` : ""
     }`;
-    summaryHtml = `<p class="mt-3 text-sm font-semibold">${escapeHtml(summary)}</p>`;
+    summaryHtml = `<p class="mt-3 text-sm font-medium">${escapeHtml(summary)}</p>`;
   }
 
   // 全国タブの凡例は Plot 側が描くため、読み方の注記は地図・読み取り行の下に置く
@@ -414,7 +414,7 @@ export function renderIndicatorSvg(indicator: Indicator): string {
     });
     const draftBadge =
       trendMeta.status === "draft"
-        ? ' <span class="ml-1 rounded border px-1.5 py-0.5 text-xs" style="border-color: var(--color-line);">検証中</span>'
+        ? ' <span class="ml-1 border px-1.5 py-0.5 text-xs" style="border-color: var(--color-line);">検証中</span>'
         : "";
     trendHtml = [
       `<div class="mt-6 border-t pt-4" style="border-color: var(--color-line);">`,

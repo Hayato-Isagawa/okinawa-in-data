@@ -58,8 +58,12 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       --pagefind-ui-border: var(--color-line);
       --pagefind-ui-tag: var(--color-accent-soft);
       --pagefind-ui-border-width: 1px;
-      --pagefind-ui-border-radius: 0.5rem;
+      --pagefind-ui-border-radius: var(--radius);
       --pagefind-ui-font: inherit;
+    }
+    /* 操作の文字は 14px 以上(scale 0.9 のままだと「クリア」が 12.6px になる) */
+    #search .pagefind-ui__search-clear {
+      font-size: 0.875rem;
     }
     #search .pagefind-ui__result-link {
       color: var(--color-accent);
@@ -105,7 +109,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       font-size: 0.95rem;
     }
     #search .pagefind-ui__result-nested .pagefind-ui__result-excerpt {
-      font-size: 0.8rem;
+      font-size: 0.8125rem;
     }
   </style>
 </BaseLayout>

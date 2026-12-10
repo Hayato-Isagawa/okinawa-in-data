@@ -1369,12 +1369,11 @@ test.describe("データセットのカード", () => {
       getComputedStyle(el, "::after").outlineWidth,
     ]);
     expect(outline).toEqual(["none", "solid", "2px"]);
-    // 輪郭はカードの角丸に沿う
+    // 輪郭はカードの角に沿う(角の形はカードと同じトークンで決める)
     const radii = await link.evaluate((el) => [
       getComputedStyle(el, "::after").borderRadius,
       getComputedStyle(el.closest("article")!).borderRadius,
     ]);
-    expect(radii[0]).not.toBe("0px");
     expect(radii[0]).toBe(radii[1]);
   });
 });
@@ -1618,10 +1617,11 @@ test.describe("図の文字", () => {
   }) => {
     test.setTimeout(150_000);
     // 480〜1296px を 8px 刻みで回し、版の切り替わる境目(データセットのページで 487/488・613/614・
-    // 873/874px、トップで 487/488・613/614・639/640・645/646px)と、そのすぐ後の幅も足す。幅 480・
-    // 640/680・950 の版は、置き場所が図の幅より狭いほど縮むので、切り替わった直後の幅で文字が
-    // いちばん小さくなる。狭い幅用の版は広げずに出し、480〜487px では縮まないので、縮む幅
-    // (414px 未満)は 320px のテストで見る
+    // 889/890px、トップで 487/488・613/614・639/640・645/646px)と、そのすぐ後の幅も足す
+    // (左右の余白が 16px だった頃の境目 873/874px も残す)。幅 480・640/680・950 の版は、
+    // 置き場所が図の幅より狭いほど縮むので、切り替わった直後の幅で文字がいちばん小さくなる。
+    // 狭い幅用の版は広げずに出し、480〜487px では縮まないので、縮む幅(414px 未満)は
+    // 320px のテストで見る
     const widths = [
       ...Array.from({ length: 103 }, (_, i) => 480 + i * 8),
       487,
@@ -1639,6 +1639,10 @@ test.describe("図の文字", () => {
       874,
       875,
       877,
+      889,
+      890,
+      891,
+      893,
     ].sort((a, b) => a - b);
     const measure = () =>
       page.locator(".chart-switch").evaluateAll((els) =>

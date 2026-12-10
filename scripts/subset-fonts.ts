@@ -10,6 +10,7 @@
  * - 和文(IBM Plex Sans JP): dist の字に、ASCII・かな・和文の記号・全角英数を足した字
  * - 数字(Mona Sans): 幅を 75 に固定し、太さ 400〜700 の可変のまま、ASCII と数字まわりの記号
  * どちらも予約フォント名(Plex・Mona)を含まない名前に変える(OFL の FAQ 2.6。ADR 0011)。
+ * 和文は行の値を typo の値にそろえる(下の METRICS)。
  * 本文の詰め(palt)と、数字の書体の等幅数字(tnum)・比例数字(pnum)は残す(IBM Plex Sans JP には
  * tnum も pnum も無い)。名前の表は全部の項目を残す(fonttools の既定は 0〜6 だけで、商標(7)や
  * ライセンス(13・14)が落ちる)。
@@ -86,6 +87,30 @@ if bad:
 f.save(path)
 `;
 
+// 和文の行の値を、届く前の代わりの字(Hiragino。hhea も typo も 880 / -120 / 500)にそろえる。
+// 上と下(hhea・win)は原本の typo の値(880 / -120)にし、行の間(lineGap)は 500 にして、
+// USE_TYPO_METRICS(fsSelection の bit 7)を立てる。原本の hhea と win は 1060 / 440 で、
+// 代わりの字より行の箱が上下に広く、下線や札の字の位置が書体の切り替わりで動く(#150)。
+// 行の間は、行の高さを指定しない所(line-height: normal)だけに効く。
+// CSS の ascent-override などは出荷版の Safari が読まない(2026-12 時点)ので、書体の側で直す。
+// 横組みで出る字は、上端が 880〜881(400・500 の「ず」が 881)、下端が -223(g)で、行の箱から
+// わずかにはみ出すが、ブラウザははみ出した分も描く
+const METRICS = `
+import sys
+from fontTools.ttLib import TTFont
+path = sys.argv[1]
+f = TTFont(path)
+os2, hhea = f["OS/2"], f["hhea"]
+if os2.version < 4:
+    sys.exit("OS/2 の版が 4 未満で、USE_TYPO_METRICS を立てられない")
+asc, desc, gap = os2.sTypoAscender, os2.sTypoDescender, 500
+os2.sTypoLineGap = gap
+hhea.ascent, hhea.descent, hhea.lineGap = asc, desc, gap
+os2.usWinAscent, os2.usWinDescent = asc, -desc
+os2.fsSelection |= 1 << 7
+f.save(path)
+`;
+
 const subsetArgs = (input: string, unicodes: string, output: string) => [
   "-m",
   "fontTools.subset",
@@ -103,6 +128,7 @@ for (const [weight, file] of Object.entries(FONT_FILES.jp)) {
   const output = path.join(out, file);
   py(...subsetArgs(input, jpList, output));
   py("-c", RENAME, output, "IBM Plex Sans JP", JP_FAMILY);
+  py("-c", METRICS, output);
 }
 
 const instanced = path.join(tmp, "mona-75.ttf");

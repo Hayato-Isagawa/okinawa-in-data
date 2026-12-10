@@ -97,7 +97,7 @@ const stripSummary = `沖縄県は人口1,000人あたり${okinawa.value}人。$
             {g.rows.map((row) => (
               <div class="gap-row" data-gap-row data-row={row.row} data-column={g.column} data-value={row.value}>
                 <dt
-                  class:list={["text-sm", row.who === "okinawa" ? "font-bold" : "font-semibold"]}
+                  class:list={["text-sm", row.who === "okinawa" ? "font-bold" : "font-medium"]}
                   style={`color: var(${row.who === "okinawa" ? "--color-ink-accent" : "--color-sub"});`}
                 >
                   {row.label}
@@ -121,12 +121,12 @@ const stripSummary = `沖縄県は人口1,000人あたり${okinawa.value}人。$
               </div>
             ))}
           </dl>
-          <p class="mt-2 text-xs font-semibold">
-            <a href={`/datasets/${g.datasetId}/`} class="link-underline">
+          <p class="target-row mt-1 text-sm font-medium">
+            <a href={`/datasets/${g.datasetId}/`} class="hit-area link-underline">
               出典つきで見る →
             </a>
             {g.draft && (
-              <span class="ml-1 rounded-full border px-1.5 py-0.5" style="border-color: var(--color-line); color: var(--color-sub);">
+              <span class="ml-1 border px-1.5 py-0.5" style="border-color: var(--color-line); color: var(--color-sub);">
                 検証中
               </span>
             )}
@@ -145,7 +145,7 @@ const stripSummary = `沖縄県は人口1,000人あたり${okinawa.value}人。$
 
   <div class="gap-reveal card mt-10 p-5">
     <h3 class="text-lg font-bold">47都道府県の中の沖縄県(生活保護)</h3>
-    <p class="mt-1 text-sm font-semibold">{stripSummary}</p>
+    <p class="mt-1 text-sm font-medium">{stripSummary}</p>
     <div class="gap-strip mt-10" role="img" aria-label={`都道府県別の生活保護率の分布。${stripSummary}`}>
       <div class="gap-strip-plot">
         {
@@ -167,7 +167,7 @@ const stripSummary = `沖縄県は人口1,000人あたり${okinawa.value}人。$
       <p class="text-right text-xs" style="color: var(--color-sub);">人口1,000人あたりの人数</p>
     </div>
     <details class="mt-2">
-      <summary class="cursor-pointer text-sm font-semibold" style="color: var(--color-ink-accent);">
+      <summary class="min-h-11 cursor-pointer py-2.5 text-sm font-medium" style="color: var(--color-ink-accent);">
         点の値を表で見る
       </summary>
       <DataTable
@@ -177,8 +177,8 @@ const stripSummary = `沖縄県は人口1,000人あたり${okinawa.value}人。$
         rows={prefRows.map((r) => [r[0], r[hogoCol]])}
       />
     </details>
-    <p class="mt-2 text-xs font-semibold">
-      <a href={`/datasets/${HOGO}/`} class="link-underline">出典つきで見る →</a>
+    <p class="target-row mt-1 text-sm font-medium">
+      <a href={`/datasets/${HOGO}/`} class="hit-area link-underline">出典つきで見る →</a>
     </p>
   </div>
 </section>

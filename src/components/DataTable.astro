@@ -46,7 +46,7 @@ const rowRole = (label: string) => {
   data-pagefind-ignore
 >
   <table class="w-full border-collapse text-sm">
-    <caption class="px-4 py-3 text-left font-semibold">{caption}</caption>
+    <caption class="px-4 py-3 text-left font-bold">{caption}</caption>
     <thead>
       <tr>
         {
@@ -54,7 +54,7 @@ const rowRole = (label: string) => {
             <th
               scope="col"
               class:list={[
-                "sticky top-0 whitespace-nowrap border-b px-4 py-2 font-semibold",
+                "sticky top-0 whitespace-nowrap border-b px-4 py-2 font-bold",
                 idx === 0 || isTextColumn(idx) ? "text-left" : "text-right",
               ]}
               style="border-color: var(--color-line); background: var(--color-accent-soft);"

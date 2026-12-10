@@ -173,7 +173,7 @@ export function createMap({
       )
     );
     const el = document.createElement("p");
-    el.className = "explore-frame-label text-xs font-semibold";
+    el.className = "explore-frame-label text-xs font-medium";
     el.textContent = f.label;
     stage.append(el);
     // 枠の手前(南)の辺の中央に付ける
