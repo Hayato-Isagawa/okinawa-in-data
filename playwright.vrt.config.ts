@@ -55,8 +55,8 @@ export default defineConfig({
   },
   use: {
     baseURL: `http://localhost:${PORT}`,
-    // .anim-rise は最大 0.45s 遅延 + 0.7s。animations: "disabled" は撮影時に
-    // CSS アニメーションを止めるが、静止状態で撮ることを明示しておく。
+    // animations: "disabled" は撮影時に CSS アニメーションを止めるが、スクロールに合わせて
+    // 進む図やトップの冒頭の動き(JavaScript で描く)は止めないので、静止状態で撮ることを明示しておく。
     contextOptions: { reducedMotion: "reduce" },
   },
   projects: [

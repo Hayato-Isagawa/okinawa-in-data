@@ -26,3 +26,29 @@
   `scripts/geo/refine-daito-geometry.ts` で取り直して差し替えた
   (Douglas-Peucker 0.0002度、bbox 0.002度未満の岩礁は表示上サブピクセルの
   ため除外、沖大東島は保持)。出典・年版・ライセンスは他の市町村と同一
+
+# 海底の段(okinawa-bathymetry.json)
+
+トップの冒頭の立体の沖縄(ADR 0010)の海底。`scripts/geo/build-bathymetry.mjs` が作る派生データで、手で編集しない。
+
+- 元データ: GEBCO Bathymetric Compilation Group 2026 (2026). The GEBCO_2026 Grid - a continuous terrain model for oceans and land at 15 arc-second intervals. doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa
+- ライセンス: GEBCO の格子はパブリックドメイン(GEBCO の Gridded Bathymetry Data のページの Terms of use。2026-12-11 に原文で確認)。出典の表記を求めているので、ページには上の形に「加工して作成」を添える。元の格子はリポに置かない
+- 取得: CEDA の OPeNDAP から ASCII で 4 つの帯に分けて取った(2026-12-11 に取得。試作のときに取ったものと sha256 が一致)。`ice_surface_elevation` の elevation を、東経 122.50〜131.80 度・北緯 23.50〜27.50 度で、15 秒角の格子の 4 点に 1 点(1 分角)に間引いている
+
+  ```
+  https://dap.ceda.ac.uk/thredds/dodsC/bodc/gebco/global/gebco_2026/ice_surface_elevation/netcdf/GEBCO_2026.nc.ascii?elevation%5B<緯度>%5D%5B72600:4:74832%5D
+  ```
+
+  `<緯度>` は帯ごとに `27240:4:27476`・`27480:4:27716`・`27720:4:27956`・`27960:4:28200`(band0〜band3)。sha256 は次のとおり
+
+  ```
+  7f5d18f389d5972bd10c4f16f249141451371b903e4551d3627bca1a3f1dbb55  band0.ascii
+  6438b55609ba5346e60309e63341910b7ecbed44e8aa1cd96b46578f9dfc5060  band1.ascii
+  f958babfa0c995fd256febe7bcc2210c582efb3e2ef691c0d8642cfab535e1c5  band2.ascii
+  09be67ad28d1254e43c6833e89adc77773593fef95f3dc415c0c6b0f2b2c77c4  band3.ascii
+  ```
+
+- 作り直す: `node scripts/geo/build-bathymetry.mjs <band0〜band3.ascii を置いたディレクトリ> 30`
+- 加工: 50・200・1000・2000・4000 m の等深線で段の多角形を作る(d3-contour)。座標は小数 3 桁に丸め、0.005 度より近い点を間引く
+- 東シナ海の大陸棚: 200 m と 1000 m の段で、その深さより浅いセルが上下左右でつながった塊のうち格子の西端と北端の両方に接するもの(段ごとにちょうど 1 つ)を大陸棚とし、塊の中の 50 m より浅いセル(尖閣諸島・大正島のまわり。10 km でまとめてちょうど 3 群)から R km 以内だけを残す。R は 30 km。条件が崩れたらスクリプトが止まる
+- 描かない島: 硫黄鳥島(久米島町の多角形のうち、全部の頂点が北緯 27.5 度より北にあるもの)は、冒頭の地図に描かない(`src/lib/explore-scene.ts` の `buildHero`。境界データからは消さない)

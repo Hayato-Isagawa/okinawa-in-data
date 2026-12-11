@@ -1,12 +1,16 @@
 /**
- * 立体地図のページ(/explore/)のデータ。市町村の形(km の平面座標)と、指標ごとの値・色・表の行を
- * ビルド時に作る。ページはこれを JSON で埋め、explore-client.ts が WebGL で描く(ADR 0009)。
+ * 立体の地図のデータ。ビルド時に作る(ADR 0009・0010)。
+ * - 立体地図のページ(/explore/): 市町村の形(km の平面座標)と、指標ごとの値・色・表の行。
+ *   ページはこれを JSON で埋め、explore-client.ts が WebGL で描く
+ * - トップの冒頭(buildHero): 実際の位置と縮尺の投影 1 本で作った島と海底の段。同じオリジンの JSON で配り、
+ *   hero-client.ts が描く。JavaScript の前と WebGL が使えないときの絵(hero-poster.ts)も同じデータから作る
  */
 import fs from "node:fs";
 import path from "node:path";
 import { getDataset, getDatasetRows } from "./datasets";
 import { areaHrefByName } from "./areas";
 import { INDICATORS } from "./indicators";
+import { POPULAR_INDICATOR_KEYS } from "../data/popular";
 
 type Pt = [number, number];
 type MuniProps = { name: string; code: string };
@@ -223,6 +227,249 @@ export function buildExplore(): {
           colors,
         })
       ),
+    },
+  };
+}
+
+/**
+ * 県内の指標を、閲覧の多い順(src/data/popular.ts の POPULAR_INDICATOR_KEYS)に並べる。
+ * 並びの一覧が県内の指標の集合と一致しなければビルドを止める(指標を足した・外したのに並びを直し忘れた形)
+ */
+export function indicatorsByViews<T extends { key: string }>(list: T[]): T[] {
+  const okinawa = INDICATORS.filter((i) => i.tab === "okinawa").map(
+    (i) => i.key
+  );
+  const keys: readonly string[] = POPULAR_INDICATOR_KEYS;
+  const missing = okinawa.filter((k) => !keys.includes(k));
+  const extra = keys.filter((k) => !okinawa.includes(k));
+  if (missing.length || extra.length || new Set(keys).size !== keys.length) {
+    throw new Error(
+      `POPULAR_INDICATOR_KEYS が県内の指標と一致しません(足りない: ${missing.join(",") || "なし"} / 余計: ${extra.join(",") || "なし"} / 重複: ${keys.length - new Set(keys).size})`
+    );
+  }
+  return [...list].sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));
+}
+
+/** トップの冒頭の座標の枠(試作と同じ 1000 × 620)。x は東へ、y は南へ増える */
+export const HERO_FRAME = { w: 1000, h: 620 } as const;
+/** 投影を合わせる経度・緯度の範囲(西・南・東・北) */
+const HERO_BOX = [122.85, 23.85, 131.45, 27.05] as const;
+/** 航跡が通る市町村(西から東へ)。最後は北大東島と南大東島の間で終える */
+const HERO_TRACK = [
+  "与那国町",
+  "竹富町",
+  "石垣市",
+  "多良間村",
+  "宮古島市",
+  "久米島町",
+  "座間味村",
+  "那覇市",
+  "恩納村",
+  "名護市",
+  "国頭村",
+] as const;
+const HERO_TRACK_END = ["北大東村", "南大東村"] as const;
+
+export interface HeroScene {
+  frame: { w: number; h: number };
+  /** s は市町村の多角形(外周と穴)。a はいちばん大きい島の重心(航跡と札の位置) */
+  munis: Array<{ name: string; s: Pt[][][]; a: Pt }>;
+  /** 航跡が通る点 */
+  way: Pt[];
+  /** 海底の段。外の段ほど深い。polys はその深さより浅い範囲(陸を含む) */
+  levels: Array<{ depth: number; polys: Pt[][][] }>;
+  /** 経緯線(x1, y1, x2, y2) */
+  grat: Array<[number, number, number, number]>;
+  indicator: {
+    key: string;
+    label: string;
+    unit: string;
+    /** 値 ÷ 最大値(0 基点)。値の無い市町村は含まない */
+    ratio: Record<string, number>;
+    display: Record<string, string>;
+    hi: string[];
+    lo: string[];
+  };
+}
+
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+/** 実際の位置と縮尺の投影(メルカトル)。島と海底に同じ投影を使う */
+export function heroProjection(): (c: number[]) => Pt {
+  const rad = Math.PI / 180;
+  const merc = ([lon, lat]: number[]) => [
+    lon * rad,
+    Math.log(Math.tan(Math.PI / 4 + (lat * rad) / 2)),
+  ];
+  const [w, s, e, n] = HERO_BOX;
+  const [x0, y0] = merc([w, s]);
+  const [x1, y1] = merc([e, n]);
+  const pad = 24;
+  const k = Math.min(
+    (HERO_FRAME.w - pad * 2) / (x1 - x0),
+    (HERO_FRAME.h - pad * 2) / (y1 - y0)
+  );
+  const ox = (HERO_FRAME.w - k * (x1 - x0)) / 2;
+  const oy = (HERO_FRAME.h - k * (y1 - y0)) / 2;
+  return (c) => {
+    const [mx, my] = merc(c);
+    return [r1(ox + (mx - x0) * k), r1(oy + (y1 - my) * k)];
+  };
+}
+
+/** 前の点から min 未満の点を落とす(閉じた点は落とす)。3 点に満たない輪は null */
+function thinRing(ring: Pt[], min: number): Pt[] | null {
+  const out: Pt[] = [];
+  for (const p of ring) {
+    const last = out[out.length - 1];
+    if (!last || Math.hypot(last[0] - p[0], last[1] - p[1]) >= min) out.push(p);
+  }
+  const [f, l] = [out[0], out[out.length - 1]];
+  if (out.length > 1 && Math.hypot(f[0] - l[0], f[1] - l[1]) < min) out.pop();
+  return out.length >= 3 ? out : null;
+}
+
+/** 輪の符号付き面積と重心(平面) */
+function ringCentroid(ring: Pt[]): { area: number; c: Pt } {
+  let a = 0;
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const p0 = ring[i];
+    const p1 = ring[(i + 1) % ring.length];
+    const f = p0[0] * p1[1] - p1[0] * p0[1];
+    a += f;
+    x += (p0[0] + p1[0]) * f;
+    y += (p0[1] + p1[1]) * f;
+  }
+  return { area: a / 2, c: [r1(x / (3 * a)), r1(y / (3 * a))] };
+}
+
+type Polys = number[][][][];
+
+/** 硫黄鳥島(久米島町の多角形のうち、全部の頂点が北緯 27.5 度より北にあるもの)だけを外す(ADR 0010 の決定 4) */
+function withoutIotorishima(name: string, polys: Polys): Polys {
+  if (name !== "久米島町") return polys;
+  const kept = polys.filter((p) => !p[0].every((c) => c[1] > 27.5));
+  if (polys.length - kept.length !== 1) {
+    throw new Error(
+      `久米島町の、北緯 27.5 度より北の多角形が ${polys.length - kept.length} 個あります(硫黄鳥島の 1 個のはず)`
+    );
+  }
+  return kept;
+}
+
+/** トップの冒頭のデータ。表の行と出典はページが HTML に描く(indicator を返す) */
+export function buildHero(): { scene: HeroScene; indicator: ExploreIndicator } {
+  const project = heroProjection();
+  const fc = JSON.parse(
+    fs.readFileSync(
+      path.resolve(
+        process.cwd(),
+        "src/data/geo/okinawa-municipalities.geojson"
+      ),
+      "utf-8"
+    )
+  ) as GeoJSON.FeatureCollection<
+    GeoJSON.Polygon | GeoJSON.MultiPolygon,
+    MuniProps
+  >;
+
+  const munis = fc.features.map((f) => {
+    const name = f.properties.name;
+    const raw =
+      f.geometry.type === "Polygon"
+        ? [f.geometry.coordinates]
+        : f.geometry.coordinates;
+    const s = withoutIotorishima(name, raw)
+      .map((poly) =>
+        poly
+          .map((ring) => thinRing(ring.map(project), 0.5))
+          .filter((r): r is Pt[] => r !== null)
+      )
+      .filter((poly) => poly.length > 0);
+    const biggest = s
+      .map((poly) => ringCentroid(poly[0]))
+      .sort((p, q) => Math.abs(q.area) - Math.abs(p.area))[0];
+    if (!biggest) throw new Error(`${name} の島が 1 つも残っていません`);
+    return { name, s, a: biggest.c };
+  });
+  if (munis.length !== 41)
+    throw new Error(`市町村が ${munis.length} あります(41 のはず)`);
+
+  const anchor = (name: string) => {
+    const m = munis.find((x) => x.name === name);
+    if (!m) throw new Error(`航跡の市町村 ${name} が境界データにありません`);
+    return m.a;
+  };
+  const [e0, e1] = HERO_TRACK_END.map(anchor);
+  const way: Pt[] = [
+    ...HERO_TRACK.map(anchor),
+    [r1((e0[0] + e1[0]) / 2), r1((e0[1] + e1[1]) / 2)],
+  ];
+
+  const bathy = JSON.parse(
+    fs.readFileSync(
+      path.resolve(process.cwd(), "src/data/geo/okinawa-bathymetry.json"),
+      "utf-8"
+    )
+  ) as { levels: Array<{ depth: number; polygons: Polys }> };
+  const levels = bathy.levels.map(({ depth, polygons }) => ({
+    depth,
+    polys: polygons
+      .map((poly) =>
+        poly
+          .map((ring) => thinRing(ring.map(project), 0.6))
+          .filter((r): r is Pt[] => r !== null)
+      )
+      .filter((poly) => poly.length > 0),
+  }));
+  if (levels.some((l, k) => k > 0 && l.depth >= levels[k - 1].depth)) {
+    throw new Error("海底の段は深い順に並べてください");
+  }
+
+  const [w, s, e, n] = HERO_BOX;
+  const grat: HeroScene["grat"] = [];
+  for (let lon = Math.ceil(w); lon <= Math.floor(e); lon++) {
+    const [ax, ay] = project([lon, s]);
+    const [, by] = project([lon, n]);
+    grat.push([ax, ay, ax, by]);
+  }
+  for (let lat = Math.ceil(s); lat <= Math.floor(n); lat++) {
+    const [ax, ay] = project([w, lat]);
+    const [bx] = project([e, lat]);
+    grat.push([ax, ay, bx, ay]);
+  }
+
+  // 冒頭の指標: 閲覧の多い順の先頭の、高さを付けられる指標(buildExplore は数値の列の指標だけを返す)
+  const indicator = indicatorsByViews(buildExplore().indicators)[0];
+  const ratio: Record<string, number> = {};
+  for (const [name, v] of Object.entries(indicator.values)) {
+    ratio[name] = Math.round((v / indicator.max) * 10000) / 10000;
+  }
+  const vals = Object.values(indicator.values);
+  const hi = Math.max(...vals);
+  const lo = Math.min(...vals);
+  const namesOf = (v: number) =>
+    munis.map((m) => m.name).filter((name) => indicator.values[name] === v);
+
+  return {
+    indicator,
+    scene: {
+      frame: { w: HERO_FRAME.w, h: HERO_FRAME.h },
+      munis,
+      way,
+      levels,
+      grat,
+      indicator: {
+        key: indicator.key,
+        label: indicator.label,
+        unit: indicator.unit,
+        ratio,
+        display: indicator.display,
+        hi: namesOf(hi),
+        lo: namesOf(lo),
+      },
     },
   };
 }

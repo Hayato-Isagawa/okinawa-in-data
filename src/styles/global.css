@@ -52,6 +52,11 @@
   /* 白文字を載せる面用。--grad-ocean はシアン端が白文字と 4.5:1 を割るため、
      テキストを持つ背景はこちらを使う(全域で 5.9:1 以上) */
   --color-ocean-deep: #0c4a6e;
+  /* 暗い地(トップの冒頭)。文字・リンク・フォーカスの線の比は、この地に対して測る(ADR 0008) */
+  --ground-abyss: #061c33;
+  --on-abyss-ink: #eef6f5;
+  --on-abyss-sub: #a9c9cb;
+  --on-abyss-edge: #5f8a91;
   /* 形: 角は丸めず、影は付けない。面の境目は 1px の罫線で示す。
      例外は 2 つ: モバイルメニューの現在地の印(内側の線)と、列の多い表の端の
      ぼかし(横に続く列があることを示す) */
@@ -211,10 +216,9 @@ h1, h2, h3 {
   outline-offset: 2px;
 }
 
-/* 暗色背景では既定のフォーカス色(#0369a1)が 3:1 を満たさないため明色に切り替える */
-footer :focus-visible,
-.hero-ocean :focus-visible,
-.on-ocean :focus-visible {
+/* 暗い地の区画(data-ground が abyss・dusk)では、既定のフォーカス色(#0369a1)が 3:1 を満たさないため明色に
+   切り替える。地の区画の印は、色の規則と検査を引くためのもの(トップの冒頭・フッターなど) */
+:is([data-ground="abyss"], [data-ground="dusk"]) :focus-visible {
   outline-color: #a5f3fc;
 }
 
@@ -451,46 +455,6 @@ tr[data-row-role="total"] > * {
   }
 }
 
-/* 深海ヒーロー */
-.hero-ocean {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius);
-  background:
-    radial-gradient(60rem 24rem at 85% -20%, rgb(34 211 238 / 0.35), transparent 60%),
-    radial-gradient(40rem 20rem at -10% 110%, rgb(2 132 199 / 0.45), transparent 55%),
-    linear-gradient(160deg, #0b1e3f 0%, #0c3a5e 55%, #0e7490 100%);
-  color: #ffffff;
-}
-
-.hero-ocean .hero-lagoon {
-  background: linear-gradient(90deg, #67e8f9, #38bdf8 55%, #a5f3fc);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-/* 登場アニメーション(スタッガー) */
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.anim-rise {
-  animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.anim-d1 { animation-delay: 0.08s; }
-.anim-d2 { animation-delay: 0.18s; }
-.anim-d3 { animation-delay: 0.3s; }
-.anim-d4 { animation-delay: 0.45s; }
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -498,9 +462,6 @@ tr[data-row-role="total"] > * {
   .btn-ocean, .btn-ghost, .card-lift, .link-underline,
   .map-figure svg path {
     transition: none;
-  }
-  .anim-rise {
-    animation: none;
   }
 }
 
@@ -1262,4 +1223,265 @@ tr[data-row-role="total"] > * {
   .table-scroll tr {
     break-inside: avoid;
   }
+}
+
+/* トップの冒頭(立体の沖縄。ADR 0010)。main の左右の余白を越えて画面の幅いっぱいに出す。
+   main の上の余白(py-8)も打ち消す */
+html:has([data-bleed]) {
+  overflow-x: clip;
+}
+.hero {
+  --color-accent: var(--on-abyss-ink);
+  --color-sub: var(--on-abyss-sub);
+  position: relative;
+  display: grid;
+  align-content: end;
+  height: max(36rem, calc(100svh - 4rem));
+  margin-top: calc(var(--space-8) * -1);
+  margin-inline: calc(50% - 50vw);
+  overflow: hidden;
+  background: var(--ground-abyss);
+  color: var(--on-abyss-ink);
+}
+.hero-stage,
+.hero-poster,
+.hero-poster img,
+.hero-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hero-poster img {
+  display: block;
+}
+.hero-canvas {
+  display: block;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.hero-stage[data-stage="canvas"] .hero-canvas {
+  opacity: 1;
+}
+/* 島の上に重ねる文字は、後ろに地の色を敷く(比はその地に対して測る) */
+.hero-copy {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--space-4);
+  row-gap: var(--space-6);
+  align-items: end;
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+  padding-bottom: var(--space-12);
+  pointer-events: none;
+}
+.hero-copy :is(a, button) {
+  pointer-events: auto;
+}
+.hero-copy h1 {
+  grid-column: 1 / 8;
+  margin: 0;
+  font-size: clamp(2.5rem, 5.6vw, 4.5rem);
+  line-height: 1.11;
+  font-weight: 700;
+  font-feature-settings: "palt";
+  letter-spacing: -0.02em;
+}
+.hero-copy h1 span {
+  display: block;
+  width: fit-content;
+  white-space: nowrap;
+  background: var(--ground-abyss);
+}
+.hero-copy h1:focus {
+  outline: none;
+}
+.hero-copy h1:focus-visible {
+  outline: 2px solid #a5f3fc;
+  outline-offset: 4px;
+}
+.hero-later {
+  grid-column: 8 / 13;
+  padding: var(--space-4);
+  border-top: 1px solid var(--on-abyss-edge);
+  background: var(--ground-abyss);
+}
+.hero-lead {
+  margin: 0 0 var(--space-6);
+  line-height: 1.75;
+}
+.hero-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+.hero-stats div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-1);
+  padding: 0 var(--space-3);
+  border-left: 1px solid var(--on-abyss-edge);
+}
+.hero-stats div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.hero-stats dd {
+  margin: 0;
+  font-size: 3rem;
+  line-height: 1;
+  font-weight: 600;
+  font-stretch: 75%;
+}
+.hero-stats dt {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--on-abyss-sub);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.hero-more {
+  margin-top: var(--space-4);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.hero-skip {
+  position: absolute;
+  top: var(--space-6);
+  right: var(--gutter);
+  min-height: var(--target-min);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--on-abyss-edge);
+  background: var(--ground-abyss);
+  color: var(--on-abyss-ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.hero-key {
+  position: absolute;
+  top: var(--space-6);
+  left: 0;
+  right: 0;
+  max-width: 64rem;
+  margin: 0 auto;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--on-abyss-sub);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.hero-key span {
+  background: var(--ground-abyss);
+}
+.hero-stage[data-stage="poster"] .hero-key,
+.hero-key[data-on="true"] {
+  visibility: visible;
+  opacity: 1;
+}
+/* 札(最大と最小)。指す島の上面へ引き出し線でつなぐ。落ち着いてから出す */
+.hero-tag {
+  position: absolute;
+  width: max-content;
+  padding: 2px 8px;
+  transform: translate(-50%, calc(-100% - var(--lead, 32px)));
+  border: 1px solid var(--on-abyss-edge);
+  background: var(--ground-abyss);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.hero-tag b {
+  font-weight: 700;
+}
+.hero-tag::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1px;
+  height: var(--lead, 32px);
+  background: #e9dcc3;
+}
+.hero-tag::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(100% + var(--lead, 32px));
+  width: 7px;
+  height: 7px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: #e9dcc3;
+}
+.hero-tag[data-on="true"] {
+  visibility: visible;
+  opacity: 1;
+}
+.hero-dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: #f6e7cf;
+  box-shadow: 0 0 0 4px rgb(246 231 207 / 0.25), 0 0 24px 6px rgb(246 231 207 / 0.55);
+  opacity: 0;
+}
+.hero-dot[data-on="true"] {
+  opacity: 1;
+}
+@media (max-width: 860px) {
+  .hero-copy {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: var(--space-8);
+  }
+  .hero-copy h1,
+  .hero-later {
+    grid-column: 1 / -1;
+  }
+  .hero-copy h1 {
+    font-size: clamp(1.75rem, 8.6vw, 2.125rem);
+    line-height: 1.18;
+  }
+  .hero-later {
+    padding: var(--space-3) 0 0;
+  }
+  .hero-stats dd {
+    font-size: clamp(2rem, 10vw, 2.5rem);
+  }
+  .hero-skip,
+  .hero-key {
+    top: var(--space-4);
+  }
+}
+@media (max-width: 379px) {
+  .hero-stats div {
+    padding: 0 var(--space-2);
+  }
+  .hero-stats dt {
+    font-size: 0.8125rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-canvas,
+  .hero-key,
+  .hero-tag {
+    transition: none;
+  }
+}
+.hero-values {
+  margin-top: var(--space-12);
+}
+.hero-sources {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--color-sub);
 }

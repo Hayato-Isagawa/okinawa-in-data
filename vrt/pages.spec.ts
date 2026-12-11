@@ -17,8 +17,9 @@ import { test, expect } from "../tests/fixtures";
  * テーマ切替が無く(localStorage も prefers-color-scheme も見ていない)、
  * `client:` の hydration も無い。チャートと地図はビルド時に静的 SVG として
  * 焼かれる(ADR 0001)。つまり撮るたびに変わる要素が構造的に無い。
- * 例外は立体地図のページ(/explore/、ADR 0009)で、地図を WebGL で描く。描画の結果が
- * 環境で変わりうるので、そこだけ地図を覆って撮る(下の mask)。
+ * 例外は WebGL で描く 2 つ — 立体地図のページ(/explore/、ADR 0009)と、トップの冒頭の
+ * 立体の沖縄(ADR 0010)。描画の結果が環境で変わりうるので、/explore/ は地図を覆って撮り(下の mask)、
+ * トップは WebGL を止めて JavaScript の前の絵(ビルド時の SVG)のまま撮る(下の noWebGL)。
  *
  * ## 撮らないページ
  *
@@ -38,12 +39,17 @@ interface Target {
   path: string;
   /** 撮るときに覆う要素。描画の結果が環境で変わりうるものだけに使う */
   mask?: string;
+  /** WebGL の文脈(webgl・webgl2)を作れなくして撮る */
+  noWebGL?: boolean;
 }
 
 // 全ページは撮らない。テンプレートの代表を選ぶ。
 // データセットは市町村(地図あり) / 都道府県 / 経年の 3 型があるので 1 本ずつ。
 const pages: Target[] = [
-  { name: "home", path: "/" },
+  // 冒頭の立体の沖縄(ADR 0010)は WebGL で描く。WebGL を止め、JavaScript の前の絵(ビルド時の SVG)のまま撮る。
+  // canvas を覆うと、地図の上に重ねた見出しや数字まで塗りつぶす。canvas と札を CSS で隠して撮る形は、
+  // 手元で並列に撮ると canvas と札が写る回があり(2026-12-11)、撮るたびに絵が変わった
+  { name: "home", path: "/", noWebGL: true },
   { name: "about", path: "/about/" },
   { name: "glossary", path: "/glossary/" },
   { name: "methodology", path: "/methodology/" },
@@ -68,6 +74,22 @@ const pages: Target[] = [
 
 for (const p of pages) {
   test(p.name, async ({ page }) => {
+    if (p.noWebGL)
+      await page.addInitScript(() => {
+        const original = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (
+          this: HTMLCanvasElement,
+          type: string,
+          ...rest: unknown[]
+        ) {
+          if (/webgl/i.test(type)) return null;
+          return (original as (...a: unknown[]) => unknown).call(
+            this,
+            type,
+            ...rest
+          );
+        } as typeof original;
+      });
     await page.goto(p.path, { waitUntil: "networkidle" });
     // fixture の context ごと差し替えが外れると(後始末の判定も外れるので)、CDN が答えている間は
     // 撮れて差分 0 で通るので、ここで見る
@@ -87,6 +109,16 @@ for (const p of pages) {
         (img) => img.complete && img.naturalWidth > 0
       )
     );
+    // 書体(ADR 0011)の差し替えが撮る途中に起きないよう、届くのを待つ
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    // WebGL を止めたトップは、スクリプトが動いた後も絵のまま
+    if (p.noWebGL)
+      await expect(page.locator("#hero-stage")).toHaveAttribute(
+        "data-stage",
+        "poster"
+      );
 
     await expect(page).toHaveScreenshot(`${p.name}.png`, {
       fullPage: true,
