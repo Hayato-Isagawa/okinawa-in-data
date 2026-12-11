@@ -1,0 +1,145 @@
+---
+import { getDataset, getDatasetRows } from "../lib/datasets";
+
+/**
+ * トップの作り方の章。沖縄県の保護率がこのサイトに載るまでの手順を、実際のデータで 5 段に分けて見せる。
+ * 出典の名前・URL・保存版・取得日は meta.json から、CSV の行は data.csv から取る(手打ちしない)。
+ * 検算の段は、変換スクリプトが実際に確かめていること(許容差と比べる量)だけを書く。
+ */
+const HOGO = "seikatsu-hogo-todofuken";
+const meta = getDataset(HOGO);
+const { header, rows } = getDatasetRows(HOGO);
+const okinawaRow = rows.find((r) => r[0] === "沖縄県");
+if (!okinawaRow) throw new Error(`MakingSteps: ${HOGO} に沖縄県の行がありません`);
+const rate = okinawaRow[header.indexOf("保護率(人口千対)")];
+if (!rate) throw new Error(`MakingSteps: ${HOGO} に保護率の列がありません`);
+
+// 表の名前は長いので、調査名と表番号までにする。元の名前がこの書き出しでなくなったらビルドを止める
+const SURVEY = "被保護者調査(令和6年度確定値)";
+const table = (no: string, holds: string) => {
+  const source = meta.sources.find((s) => s.title.startsWith(`${SURVEY} ${no} `));
+  if (!source) throw new Error(`MakingSteps: ${HOGO} の出典に「${SURVEY} ${no}」がありません`);
+  if (!source.url.startsWith("https://www.e-stat.go.jp/")) {
+    throw new Error(`MakingSteps: 出典の取得先が e-Stat ではなくなりました: ${source.url}`);
+  }
+  return { no, holds, source };
+};
+// 保護率の分子(人員)は第9表、分母(推計人口)は参考第2表から取る
+const tables = [table("第9表", "人員と保護率"), table("参考第2表", "推計人口")];
+const publishers = new Set(tables.map((t) => t.source.publisher));
+const retrieved = new Set(tables.map((t) => t.source.retrievedAt));
+if (publishers.size !== 1 || retrieved.size !== 1) {
+  throw new Error("MakingSteps: 2 つの表の発行者か取得日が違います(1 行にまとめて書いているため)");
+}
+const [publisher] = publishers;
+const [retrievedAt] = retrieved;
+if (!meta.conversion?.convertedAt) throw new Error(`MakingSteps: ${HOGO} に変換日がありません`);
+---
+
+<section class="making" aria-labelledby="making-heading">
+  <h2 id="making-heading" class="fig-title font-bold">データの<wbr />作り方も、<wbr />公開しています</h2>
+  <p class="making-lead">
+    どの数字も、一次資料と照らし合わせてから載せています。作業の手順も公開しているので、元の資料までたどれます。
+  </p>
+  <h3 class="making-example font-bold">
+    例として、<wbr />沖縄県の<wbr />保護率<wbr /><span class="whitespace-nowrap">「{rate}人」を</span><wbr />載せるまでの<wbr />手順
+  </h3>
+  <ol class="making-steps">
+    <li data-step="source">
+      <span class="making-step-name">一次資料</span>
+      <p class="making-step-body">{publisher}「{SURVEY}」の 2 つの表</p>
+      <ul class="making-sources">
+        {
+          tables.map((t) => (
+            <li data-table={t.no}>
+              <p class="making-step-note">
+                <span class="whitespace-nowrap">{t.no}</span>({t.holds})
+              </p>
+              <p class="making-step-links">
+                <a href={t.source.url} target="_blank" rel="noopener noreferrer">
+                  <span>
+                    <span class="sr-only">{t.no}の</span>
+                    <span class="link-underline">元の表</span>
+                  </span>
+                </a>
+                {t.source.archiveUrl && (
+                  <a href={t.source.archiveUrl} target="_blank" rel="noopener noreferrer">
+                    <span>
+                      <span class="sr-only">{t.no}の</span>
+                      <span class="link-underline">保存版</span>
+                    </span>
+                  </a>
+                )}
+              </p>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="making-step-note">
+        e-Stat から取得<span class="whitespace-nowrap">({retrievedAt})</span>
+      </p>
+      <p class="making-step-gain">元の資料にすぐ戻れる</p>
+    </li>
+    <li data-step="convert">
+      <span class="making-step-name">変換</span>
+      <p class="making-step-body">
+        県の行に含まれていない指定都市・中核市(沖縄県では那覇市)を、所属する県に合算する
+      </p>
+      <p class="making-step-note">
+        保護率 = 1か月平均の人員 ÷ 推計人口(千人)。沖縄県の {rate} は、この合算から計算したサイトの値で、公表の表にはない。手順はスクリプトとして公開
+      </p>
+      <p class="making-step-gain">作り方まで確かめられる</p>
+    </li>
+    <li data-step="verify">
+      <span class="making-step-name">検算</span>
+      <p class="making-step-body">
+        公表されている全 130 行の保護率を人員と人口から計算し直し、どの行も公表値との差が人口千人あたり 0.1 人未満であることを確かめる
+      </p>
+      <p class="making-step-note">
+        47都道府県の人員(12 か月分の合計)を足すと、全国の行と一致することも確かめる。<span class="whitespace-nowrap">検算日 {meta.conversion.convertedAt}</span>
+      </p>
+      <p class="making-step-gain">作り方まで確かめられる</p>
+    </li>
+    <li data-step="csv">
+      <span class="making-step-name">CSV</span>
+      <p class="making-step-body making-step-csv">
+        <span class="num">
+          {
+            okinawaRow.map((cell, i) => (
+              <>
+                {cell}
+                {i < okinawaRow.length - 1 && (
+                  <>
+                    ,<wbr />
+                  </>
+                )}
+              </>
+            ))
+          }
+        </span>
+      </p>
+      <p class="making-step-note">
+        列: {
+          header.map((h, i) => (
+            <>
+              <span class="whitespace-nowrap">{h}</span>
+              {i < header.length - 1 && ", "}
+            </>
+          ))
+        }
+      </p>
+      <p class="making-step-gain">CSV・JSON でそのまま使える</p>
+    </li>
+    <li data-step="page">
+      <span class="making-step-name">このページ</span>
+      <p class="making-step-body making-step-big">
+        <span class="display-en font-bold">{rate}</span>人
+      </p>
+      <p class="making-step-note">人口1,000人あたり</p>
+    </li>
+  </ol>
+  <div class="making-actions">
+    <a href="/methodology/" class="btn-ghost">データの作り方</a>
+    <a href={`/datasets/${HOGO}/`} class="btn-ghost">このデータセットを見る</a>
+  </div>
+</section>

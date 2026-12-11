@@ -1,13 +1,23 @@
 ---
 import DataTable from "./DataTable.astro";
 import { getDataset, getDatasetRows } from "../lib/datasets";
-import { NATIONAL_COLOR, OKINAWA_COLOR } from "../lib/chart";
+import {
+  FULL_CHART_WIDTH,
+  MID_CHART_WIDTH,
+  NARROW_CHART_WIDTH,
+  NATIONAL_COLOR,
+  OKINAWA_COLOR,
+  decimalsOf,
+  renderLineChartSvg,
+  responsiveChartHtml,
+} from "../lib/chart";
 import { refLabel } from "../lib/lead";
 import { PREFECTURES } from "../../scripts/lib/prefectures";
 
 /**
- * トップの代表数値。沖縄県と全国を棒で並べる。値はすべてデータセットの CSV からビルド時に取得する
- * (手打ちの数値を置かない。データ更新に自動追随し、転記ミスを構造的に防ぐ)。
+ * トップの数字の 3 章。沖縄県と全国を棒で並べ、章ごとに 1 つの図(47 都道府県の点の列・
+ * 就学援助率の推移・5 教科の比較)と、同じ値の表を添える。値はすべてデータセットの CSV から
+ * ビルド時に取得する(手打ちの数値を置かない。データ更新に自動追随し、転記ミスを構造的に防ぐ)。
  * `getDataset(id)` / `getDatasetRows(id)` で id を直接引くので、データセットを取り下げるときは
  * ここも手で外す(以前の KeyFigures の役目を引き継いでいる)。
  */
@@ -21,12 +31,21 @@ function figure(datasetId: string, rowName: string, column: string): string {
   return value;
 }
 
+const csvColumns = (id: string) => getDataset(id).files.find((f) => f.format === "csv")!.columns;
+
+/** 2 つの値の差を、桁の多い方の小数の桁で書く */
+const diff = (a: string, b: string) => (Number(a) - Number(b)).toFixed(decimalsOf([a, b]));
+
 const HOGO = "seikatsu-hogo-todofuken";
 const HOGO_COLUMN = "保護率(人口千対)";
+const ENJO_TREND = "shugaku-enjo-keinen";
+const GAKURYOKU = "gakuryoku-chosa-r7-todofuken";
+const MATH_COLUMN = "中学校数学";
 
 const gaps = [
   {
-    title: "生活保護を受けている人",
+    key: "hogo",
+    title: ["生活保護を", "受けている人"],
     // ‰(人口千対)は見慣れない読者が % と誤読しやすいため、人数に翻訳して書く
     note: "人口1,000人あたりの人数(保護率・人口千対、令和6年度)",
     unit: "人",
@@ -35,7 +54,8 @@ const gaps = [
     nationalRow: "全国",
   },
   {
-    title: "就学援助を受けている小中学生",
+    key: "enjo",
+    title: ["就学援助を", "受けている", "小中学生"],
     note: "就学援助率(令和4年度)",
     unit: "%",
     datasetId: "shugaku-enjo-r4-todofuken",
@@ -43,11 +63,12 @@ const gaps = [
     nationalRow: "合計",
   },
   {
-    title: "中学校数学の平均正答率",
+    key: "math",
+    title: ["中学校数学の", "平均正答率"],
     note: "全国学力・学習状況調査(令和7年度)",
     unit: "%",
-    datasetId: "gakuryoku-chosa-r7-todofuken",
-    column: "中学校数学",
+    datasetId: GAKURYOKU,
+    column: MATH_COLUMN,
     nationalRow: "全国（公立）",
   },
 ].map((g) => {
@@ -64,9 +85,9 @@ const gaps = [
   };
 });
 
-// 47 都道府県の中の沖縄県(生活保護率)。点の列と、同じ値の表
+// --- 生活保護: 47 都道府県の中の沖縄県。点の列と、同じ値の表 ---
 const hogoMeta = getDataset(HOGO);
-const hogoColumns = hogoMeta.files.find((f) => f.format === "csv")!.columns;
+const hogoColumns = csvColumns(HOGO);
 const hogo = getDatasetRows(HOGO);
 const hogoCol = hogo.header.indexOf(HOGO_COLUMN);
 const prefSet = new Set<string>(PREFECTURES);
@@ -78,52 +99,119 @@ const rank = prefValues.filter((p) => p.value > okinawa.value).length + 1;
 const pct = (v: number) => `${((v / stripMax) * 100).toFixed(2)}%`;
 const ticks = Array.from({ length: stripMax / 5 + 1 }, (_, i) => i * 5);
 const stripSummary = `沖縄県は人口1,000人あたり${okinawa.value}人。${prefValues.length}都道府県のうち、値の大きい順で${rank}番目です。`;
+
+// --- 就学援助: 沖縄県と全国の推移(テーマページと同じ折れ線) ---
+const enjo = getDatasetRows(ENJO_TREND);
+const enjoParams = {
+  header: enjo.header,
+  rows: enjo.rows,
+  xColumn: "年度",
+  yColumns: ["沖縄県", "全国"],
+  yLabel: "就学援助率(%)",
+};
+const enjoSvg = responsiveChartHtml({
+  wide: renderLineChartSvg(enjoParams),
+  mid: renderLineChartSvg({ ...enjoParams, width: MID_CHART_WIDTH }),
+  narrow: renderLineChartSvg({ ...enjoParams, width: NARROW_CHART_WIDTH }),
+  full: renderLineChartSvg({ ...enjoParams, width: FULL_CHART_WIDTH }),
+});
+const enjoFirst = enjo.rows[0];
+const enjoLast = enjo.rows[enjo.rows.length - 1];
+// 空のセルを 0 として差を出さないよう、空ならビルドを止める
+const at = (row: string[], name: string) => {
+  const value = row[enjo.header.indexOf(name)];
+  if (value === undefined || value === "") {
+    throw new Error(`GapBars: ${ENJO_TREND} ${row[0]}/${name} が空です`);
+  }
+  return value;
+};
+// 推移の図に載せていない年度。注記は、その年度で始まる meta.json の注意書きをそのまま出す
+// (理由を手で書き直すと、記録と食い違いうる)。注意書きが見つからないとき、2 つ以上あるとき、
+// その年度が CSV に入ったときは、注記を黙って消したり残したりせず、ビルドを止める
+const ENJO_UNLISTED = "令和5年度";
+if (enjo.rows.some((r) => r[0] === ENJO_UNLISTED)) {
+  throw new Error(`GapBars: ${ENJO_TREND} の CSV に ${ENJO_UNLISTED} が入りました。ENJO_UNLISTED と注記を外してください`);
+}
+const enjoUnlistedNotes = getDataset(ENJO_TREND).caveats.filter((c) => c.startsWith(`${ENJO_UNLISTED}率`));
+if (enjoUnlistedNotes.length !== 1) {
+  throw new Error(`GapBars: ${ENJO_TREND} の注意書きに「${ENJO_UNLISTED}率」で始まるものが ${enjoUnlistedNotes.length} 件あります(1 件のはず)`);
+}
+const enjoUnlistedNote = enjoUnlistedNotes[0];
+const enjoGapNow = diff(at(enjoLast, "沖縄県"), at(enjoLast, "全国"));
+const enjoGapFirst = diff(at(enjoFirst, "沖縄県"), at(enjoFirst, "全国"));
+const enjoLabel = `就学援助率の推移。沖縄県は${enjoFirst[0]}${at(enjoFirst, "沖縄県")}%から${enjoLast[0]}${at(enjoLast, "沖縄県")}%、全国平均は${at(enjoFirst, "全国")}%から${at(enjoLast, "全国")}%。`;
+
+// --- 数学: 5 教科の沖縄県と全国(公立) ---
+const gakuryoku = getDatasetRows(GAKURYOKU);
+const subjects = gakuryoku.header.slice(1);
+const NATIONAL_PUBLIC = "全国（公立）";
+const subjectRows = subjects.map((s) => ({
+  subject: s,
+  okinawa: figure(GAKURYOKU, "沖縄県", s),
+  national: figure(GAKURYOKU, NATIONAL_PUBLIC, s),
+}));
+const subjectValues = subjectRows.flatMap((r) => [Number(r.okinawa), Number(r.national)]);
+const subjectLo = Math.floor(Math.min(...subjectValues) / 10) * 10;
+const subjectHi = Math.ceil(Math.max(...subjectValues) / 10) * 10;
+const subjectPct = (v: string | number) =>
+  `${(((Number(v) - subjectLo) / (subjectHi - subjectLo)) * 100).toFixed(2)}%`;
+const subjectTicks = Array.from(
+  { length: (subjectHi - subjectLo) / 10 + 1 },
+  (_, i) => subjectLo + i * 10,
+);
+const below = subjectRows.filter((r) => Number(r.okinawa) < Number(r.national)).length;
+const nationalPublicLabel = refLabel(NATIONAL_PUBLIC);
+const belowText =
+  below === subjects.length
+    ? `小中学校の${subjects.length}教科すべてで、${nationalPublicLabel}を下回っています`
+    : `${subjects.length}教科のうち${below}教科で、${nationalPublicLabel}を下回っています`;
+const subjectLabel = `${subjects.length}教科の平均正答率。${subjectRows
+  .map((r) => `${r.subject}は沖縄県${r.okinawa}%、${nationalPublicLabel}${r.national}%`)
+  .join("。")}。`;
+
+const pctColumn = (name: string, description: string) => ({
+  name,
+  type: "number" as const,
+  unit: "%",
+  description,
+});
 ---
 
 <!-- 沖縄県と全国の色は、折れ線の図(chart.ts)と同じ色にする -->
-<section
-  aria-label="沖縄の代表的な数値"
-  style={`--gap-okinawa: ${OKINAWA_COLOR}; --gap-national: ${NATIONAL_COLOR};`}
->
-  <div class="grid gap-9">
-    {
-      gaps.map((g) => (
+<div class="fig-chapters" style={`--gap-okinawa: ${OKINAWA_COLOR}; --gap-national: ${NATIONAL_COLOR};`}>
+  {
+    gaps.map((g) => (
+      <section class="fig-chapter" aria-labelledby={`fig-${g.key}-heading`}>
+        <h2 id={`fig-${g.key}-heading`} class="fig-title font-bold">
+          {g.title.map((phrase, i) => (
+            <>
+              {i > 0 && <wbr />}
+              {phrase}
+            </>
+          ))}
+        </h2>
+        <p class="fig-note">{g.note}</p>
         <div class="gap-reveal" data-gap>
-          <h3 class="text-lg font-bold">{g.title}</h3>
-          <p class="text-xs" style="color: var(--color-sub);">
-            {g.note}
-          </p>
-          <dl class="mt-3 grid gap-2">
+          <dl class="fig-rows">
             {g.rows.map((row) => (
               <div class="gap-row" data-gap-row data-row={row.row} data-column={g.column} data-value={row.value}>
-                <dt
-                  class:list={["text-sm", row.who === "okinawa" ? "font-bold" : "font-medium"]}
-                  style={`color: var(${row.who === "okinawa" ? "--color-ink-accent" : "--color-sub"});`}
-                >
-                  {row.label}
-                </dt>
+                <dt class:list={["gap-who", `gap-who-${row.who}`]}>{row.label}</dt>
                 <dd class="gap-track">
+                  <span class:list={["display-en gap-value font-bold", `gap-value-${row.who}`]}>
+                    {row.value}
+                    <span class="gap-unit">{g.unit}</span>
+                  </span>
                   <span
                     class:list={["gap-bar", `gap-bar-${row.who}`]}
-                    style={`width: calc((100% - 6.5rem) * ${row.ratio.toFixed(4)});`}
+                    style={`width: calc(100% * ${row.ratio.toFixed(4)});`}
                   />
-                  <span
-                    class:list={[
-                      "display-en gap-value font-bold",
-                      row.who === "okinawa" ? "text-2xl" : "text-xl",
-                    ]}
-                    style={`color: var(${row.who === "okinawa" ? "--color-ink-accent" : "--color-sub"});`}
-                  >
-                    {row.value}
-                    <span class="text-sm">{g.unit}</span>
-                  </span>
                 </dd>
               </div>
             ))}
           </dl>
-          <p class="target-row mt-1 text-sm font-medium">
+          <p class="target-row fig-more text-sm font-medium">
             <a href={`/datasets/${g.datasetId}/`} class="hit-area link-underline">
-              出典つきで見る →
+              出典つきで見る
             </a>
             {g.draft && (
               <span class="ml-1 border px-1.5 py-0.5" style="border-color: var(--color-line); color: var(--color-sub);">
@@ -132,53 +220,185 @@ const stripSummary = `沖縄県は人口1,000人あたり${okinawa.value}人。$
             )}
           </p>
         </div>
-      ))
-    }
-  </div>
+
+        {g.key === "hogo" && (
+          <div class="fig-detail">
+            <p class="fig-rank">
+              <span class="display-en fig-rank-num font-bold" aria-hidden="true">
+                {rank}
+                <span class="fig-rank-unit">番目</span>
+              </span>
+              <span class="fig-rank-text">{stripSummary}</span>
+            </p>
+            <div class="gap-strip" role="img" aria-label={`都道府県別の生活保護率の分布。${stripSummary}`}>
+              <div class="gap-strip-plot">
+                {prefValues
+                  .filter((p) => p.name !== "沖縄県")
+                  .map((p) => (
+                    <span class="gap-dot" style={`left: ${pct(p.value)};`} />
+                  ))}
+                <span class="gap-dot gap-dot-okinawa" style={`left: ${pct(okinawa.value)};`} />
+                <span
+                  class="gap-dot-label text-sm font-bold"
+                  style={
+                    okinawa.value / stripMax > 0.5
+                      ? `right: calc(100% - ${pct(okinawa.value)} - 0.75rem);`
+                      : `left: calc(${pct(okinawa.value)} - 0.75rem);`
+                  }
+                >
+                  沖縄県 {okinawa.value}
+                </span>
+              </div>
+              <div class="gap-strip-axis text-xs">
+                {ticks.map((t) => (
+                  <span style={`left: ${pct(t)};`}>{t}</span>
+                ))}
+              </div>
+              <p class="text-right text-xs" style="color: var(--color-sub);">
+                人口1,000人あたりの人数
+              </p>
+            </div>
+            <details class="fig-table">
+              <summary class="min-h-11 cursor-pointer py-2.5 text-sm font-medium" style="color: var(--color-ink-accent);">
+                点の値を表で見る
+              </summary>
+              <DataTable
+                id="gap-pref-table"
+                caption={`${hogoMeta.title}(${HOGO_COLUMN})`}
+                columns={[hogoColumns[0], hogoColumns.find((c) => c.name === HOGO_COLUMN)!]}
+                rows={prefRows.map((r) => [r[0], r[hogoCol]])}
+              />
+            </details>
+          </div>
+        )}
+
+        {g.key === "enjo" && (
+          <div class="fig-detail">
+            <p class="fig-rank">
+              <span class="display-en fig-rank-num font-bold">
+                {enjoGapNow}
+                <span class="fig-rank-unit">ポイント</span>
+              </span>
+              <span class="fig-rank-text">
+                {enjoLast[0]}の、全国平均との差。{enjoFirst[0]}は{enjoGapFirst}ポイントでした
+              </span>
+            </p>
+            <div class="fig-trend">
+              <div class="trend-chart" role="img" aria-label={enjoLabel} set:html={enjoSvg} />
+              <p class="fig-caveat">{enjoUnlistedNote}</p>
+            </div>
+            <details class="fig-table">
+              <summary class="min-h-11 cursor-pointer py-2.5 text-sm font-medium" style="color: var(--color-ink-accent);">
+                年度ごとの値を表で見る
+              </summary>
+              <DataTable
+                id="enjo-trend-table"
+                caption="就学援助率の推移(%)"
+                columns={csvColumns(ENJO_TREND)}
+                rows={enjo.rows}
+              />
+            </details>
+            <p class="target-row text-sm font-medium">
+              <a href={`/datasets/${ENJO_TREND}/`} class="hit-area link-underline">
+                推移を出典つきで見る
+              </a>
+            </p>
+          </div>
+        )}
+
+        {g.key === "math" && (
+          <div class="fig-detail">
+            <p class="fig-rank">
+              <span class="display-en fig-rank-num font-bold" aria-hidden="true">
+                {below}
+                <span class="fig-rank-unit">教科</span>
+              </span>
+              <span class="fig-rank-text">{belowText}</span>
+            </p>
+            <div class="fig-subjects">
+              <div class="subjects" role="img" aria-label={subjectLabel}>
+                <div class="subjects-axis">
+                  <span class="subjects-label" />
+                  <div class="subjects-scale">
+                    {subjectTicks.map((t) => (
+                      <span style={`left: ${subjectPct(t)};`}>{t}</span>
+                    ))}
+                  </div>
+                </div>
+                {subjectRows.map((r) => {
+                  const okLower = Number(r.okinawa) <= Number(r.national);
+                  return (
+                    <div
+                      class:list={["subjects-row", r.subject === MATH_COLUMN && "subjects-row-focus"]}
+                      data-subject={r.subject}
+                      data-okinawa={r.okinawa}
+                      data-national={r.national}
+                    >
+                      <span class="subjects-label">{r.subject}</span>
+                      <div
+                        class="subjects-track"
+                        style={`--o: ${subjectPct(r.okinawa)}; --n: ${subjectPct(r.national)};`}
+                      >
+                        <span class="subjects-line" />
+                        <span class="subjects-dot subjects-dot-national" />
+                        <span class="subjects-dot subjects-dot-okinawa" />
+                        <span
+                          class:list={[
+                            "display-en subjects-value subjects-value-okinawa",
+                            okLower ? "is-left" : "is-right",
+                          ]}
+                        >
+                          {r.okinawa}
+                        </span>
+                        <span
+                          class:list={[
+                            "display-en subjects-value subjects-value-national",
+                            okLower ? "is-right" : "is-left",
+                          ]}
+                        >
+                          {r.national}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+                <p class="subjects-key">
+                  <span class="subjects-key-okinawa">沖縄県</span>
+                  <span class="subjects-key-national">{nationalPublicLabel}</span>
+                </p>
+              </div>
+              <p class="fig-caveat">
+                沖縄県の値は整数、{nationalPublicLabel}は小数第1位で公表されています(元の資料のまま載せています)。
+              </p>
+            </div>
+            <details class="fig-table">
+              <summary class="min-h-11 cursor-pointer py-2.5 text-sm font-medium" style="color: var(--color-ink-accent);">
+                教科ごとの値を表で見る
+              </summary>
+              <DataTable
+                id="subjects-table"
+                caption="沖縄県と全国(公立)の平均正答率(令和7年度、%)"
+                columns={[
+                  { name: "教科", type: "string" as const, description: "教科" },
+                  pctColumn("沖縄県", "沖縄県の平均正答率"),
+                  pctColumn(nationalPublicLabel, "全国(公立)の平均正答率"),
+                ]}
+                rows={subjectRows.map((r) => [r.subject, r.okinawa, r.national])}
+              />
+            </details>
+          </div>
+        )}
+      </section>
+    ))
+  }
   {
     gaps.some((g) => g.draft) && (
       <p class="mt-3 text-xs" style="color: var(--color-sub);">
-        「検証中」は、元の資料との突き合わせがまだ終わっていないデータです。照合が完了するまで数値が変わる可能性があります(<a href="/methodology/" class="link-underline">検証の流れ</a>)。
+        「検証中」は、元の資料との突き合わせがまだ終わっていないデータです。照合が完了するまで数値が変わる可能性があります(<a
+          href="/methodology/"
+          class="link-underline">検証の流れ</a
+        >)。
       </p>
     )
   }
-
-  <div class="gap-reveal card mt-10 p-5">
-    <h3 class="text-lg font-bold">47都道府県の中の沖縄県(生活保護)</h3>
-    <p class="mt-1 text-sm font-medium">{stripSummary}</p>
-    <div class="gap-strip mt-10" role="img" aria-label={`都道府県別の生活保護率の分布。${stripSummary}`}>
-      <div class="gap-strip-plot">
-        {
-          prefValues
-            .filter((p) => p.name !== "沖縄県")
-            .map((p) => <span class="gap-dot" style={`left: ${pct(p.value)};`} />)
-        }
-        <span class="gap-dot gap-dot-okinawa" style={`left: ${pct(okinawa.value)};`} />
-        <span
-          class="gap-dot-label text-sm font-bold"
-          style={okinawa.value / stripMax > 0.5 ? `right: calc(100% - ${pct(okinawa.value)} - 0.75rem);` : `left: calc(${pct(okinawa.value)} - 0.75rem);`}
-        >
-          沖縄県 {okinawa.value}
-        </span>
-      </div>
-      <div class="gap-strip-axis text-xs">
-        {ticks.map((t) => <span style={`left: ${pct(t)};`}>{t}</span>)}
-      </div>
-      <p class="text-right text-xs" style="color: var(--color-sub);">人口1,000人あたりの人数</p>
-    </div>
-    <details class="mt-2">
-      <summary class="min-h-11 cursor-pointer py-2.5 text-sm font-medium" style="color: var(--color-ink-accent);">
-        点の値を表で見る
-      </summary>
-      <DataTable
-        id="gap-pref-table"
-        caption={`${hogoMeta.title}(${HOGO_COLUMN})`}
-        columns={[hogoColumns[0], hogoColumns.find((c) => c.name === HOGO_COLUMN)!]}
-        rows={prefRows.map((r) => [r[0], r[hogoCol]])}
-      />
-    </details>
-    <p class="target-row mt-1 text-sm font-medium">
-      <a href={`/datasets/${HOGO}/`} class="hit-area link-underline">出典つきで見る →</a>
-    </p>
-  </div>
-</section>
+</div>

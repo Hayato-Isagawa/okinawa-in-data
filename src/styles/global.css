@@ -575,28 +575,78 @@ tr[data-row-role="total"] > * {
   }
 }
 
-/* トップの代表数値(GapBars.astro)。沖縄県と全国の棒と、47 都道府県の点の列 */
-/* 狭い画面では名前を棒の上に置く(「全国平均(公立)」を横に置くと棒が短くなりすぎる) */
+/* トップの数字の 3 章(GapBars.astro)と、よく見られているデータセット・作り方の章(index.astro・MakingSteps.astro)。
+   章は罫線 1 本で区切り、48rem からは左 1 : 右 3 の 2 列(左に名前・順位、右に値と図)にそろえる */
+.fig-chapters {
+  margin-top: clamp(3rem, 8vw, 5rem);
+}
+.fig-chapter,
+.popular,
+.making {
+  padding-block: clamp(3.5rem, 9vw, 6rem);
+  border-top: var(--rule);
+}
+.fig-title {
+  font-size: clamp(1.75rem, 1.25rem + 2.2vw, 2.75rem);
+  line-height: 1.27;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  /* 行を分けるのは、HTML に <wbr> を置いた文節の切れ目だけ(WebKit は auto-phrase に対応しない)。
+     切れ目の無い文節が幅に入らないときは、body の overflow-wrap: anywhere で字の間で分かれる */
+  word-break: keep-all;
+}
+.fig-note {
+  margin-top: 0.5rem;
+  color: var(--color-sub);
+}
+.fig-rows {
+  margin-top: clamp(2rem, 5vw, 3.5rem);
+}
+/* 狭い画面では名前を値の上に置く */
 .gap-row {
   display: grid;
-  align-items: center;
-  gap: 0.15rem 0.75rem;
+  align-items: baseline;
+  gap: 0.25rem 1.5rem;
+  padding-block: 1.25rem;
 }
-@media (min-width: 40rem) {
-  .gap-row {
-    grid-template-columns: 7.5rem 1fr;
-  }
+.gap-row + .gap-row {
+  border-top: var(--rule);
+}
+.gap-who {
+  font-weight: 500;
+  color: var(--color-sub);
+}
+.gap-who-okinawa {
+  font-weight: 700;
+  color: var(--color-ink);
 }
 .gap-track {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
   min-width: 0;
+}
+.gap-value {
+  display: block;
+  font-size: clamp(3.5rem, 2rem + 6.5vw, 7rem);
+  line-height: 0.95;
+  white-space: nowrap;
+  color: var(--color-ink);
+}
+.gap-value-national {
+  font-size: clamp(2.5rem, 1.5rem + 4.5vw, 5rem);
+  color: var(--color-sub);
+}
+/* 単位は和文の書体で、値の 4 分の 1 ほど。13px を割らない */
+.gap-unit {
+  margin-left: 0.5rem;
+  font-family: "OkiData Sans JP", "Hiragino Sans", system-ui, sans-serif;
+  font-size: max(0.8125rem, 0.24em);
+  font-weight: 500;
+  letter-spacing: 0;
 }
 /* 幅は GapBars.astro が値の比で付ける。伸び縮みさせると比が崩れる */
 .gap-bar {
-  flex: none;
-  height: 1.6rem;
+  display: block;
+  height: 0.625rem;
+  margin-top: 0.875rem;
   transform-origin: left center;
   /* 背景で描いているので、既定の印刷(背景を刷らない)でも棒を残す */
   print-color-adjust: exact;
@@ -608,38 +658,342 @@ tr[data-row-role="total"] > * {
 .gap-bar-national {
   background: var(--gap-national);
 }
-.gap-value {
+.fig-detail {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: clamp(2.5rem, 6vw, 4rem);
+}
+@media (min-width: 48rem) {
+  .gap-row,
+  .fig-detail {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  }
+  .fig-detail > :not(.fig-rank) {
+    grid-column: 2;
+  }
+}
+.fig-rank {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-sub);
+}
+.fig-rank-num {
+  display: block;
+  font-size: clamp(3.5rem, 2.5rem + 3.5vw, 5.5rem);
+  line-height: 0.95;
+  color: var(--color-ink);
   white-space: nowrap;
-  line-height: 1.2;
+}
+.fig-rank-unit {
+  margin-left: 0.25rem;
+  font-family: "OkiData Sans JP", "Hiragino Sans", system-ui, sans-serif;
+  font-size: 1.25rem;
+  letter-spacing: 0;
+}
+.fig-rank-text {
+  display: block;
+  margin-top: 0.75rem;
+}
+.fig-caveat {
+  margin-top: 1rem;
+  font-size: var(--text-xs);
+  color: var(--color-sub);
+}
+.fig-table > summary {
+  width: fit-content;
+}
+
+/* 5 教科の比較(沖縄県と全国の点を線で結ぶ)。値の札は外側(低い方は左、高い方は右)に出すので、
+   目盛りと点の範囲の左右に札の分の余白を取る */
+.subjects-axis,
+.subjects-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  column-gap: 1rem;
+  align-items: center;
+}
+.subjects-label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-sub);
+}
+.subjects-row-focus .subjects-label {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.subjects-scale,
+.subjects-track {
+  position: relative;
+  margin-inline: 3rem 4rem;
+}
+.subjects-scale {
+  height: 1.75rem;
+  border-bottom: var(--rule);
+}
+.subjects-scale span {
+  position: absolute;
+  bottom: 0.25rem;
+  translate: -50% 0;
+  font-size: var(--text-xs);
+  color: var(--color-sub);
+  white-space: nowrap;
+}
+.subjects-row {
+  border-bottom: var(--rule);
+}
+.subjects-track {
+  height: 3rem;
+}
+.subjects-line {
+  position: absolute;
+  top: 50%;
+  left: min(var(--o), var(--n));
+  right: calc(100% - max(var(--o), var(--n)));
+  height: 2px;
+  margin-top: -1px;
+  background: var(--color-sub);
+  print-color-adjust: exact;
+}
+.subjects-dot {
+  position: absolute;
+  top: 50%;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin: -0.4375rem 0 0 -0.4375rem;
+  border-radius: 50%;
+  print-color-adjust: exact;
+}
+.subjects-dot-okinawa {
+  left: var(--o);
+  background: var(--gap-okinawa);
+}
+.subjects-dot-national {
+  left: var(--n);
+  border: 2px solid var(--gap-national);
+  background: var(--color-card);
+}
+.subjects-row-focus .subjects-dot-okinawa {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: -0.5625rem 0 0 -0.5625rem;
+}
+.subjects-value {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.subjects-row-focus .subjects-value {
+  font-size: 1.625rem;
+}
+.subjects-value-okinawa {
+  color: var(--color-ink);
+}
+.subjects-value-national {
+  color: var(--color-sub);
+}
+.subjects-value-okinawa.is-left {
+  right: calc(100% - var(--o) + 0.875rem);
+}
+.subjects-value-okinawa.is-right {
+  left: calc(var(--o) + 0.875rem);
+}
+.subjects-value-national.is-left {
+  right: calc(100% - var(--n) + 0.875rem);
+}
+.subjects-value-national.is-right {
+  left: calc(var(--n) + 0.875rem);
+}
+.subjects-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin-top: 0.75rem;
+  font-size: var(--text-xs);
+  color: var(--color-sub);
+}
+.subjects-key span::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  vertical-align: -1px;
+  print-color-adjust: exact;
+}
+.subjects-key-okinawa::before {
+  background: var(--gap-okinawa);
+}
+.subjects-key-national::before {
+  border: 2px solid var(--gap-national);
+}
+/* 狭い画面では教科名を線の上に置き、目盛りの左の空きをなくす */
+@media (max-width: 29.99rem) {
+  .subjects-axis,
+  .subjects-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .subjects-axis > .subjects-label {
+    display: none;
+  }
+  .subjects-row > .subjects-label {
+    padding-top: 0.625rem;
+  }
+}
+
+/* 作り方の章。手順の 5 段を、狭い画面では縦に、60rem からは横に並べる */
+.making-lead {
+  max-width: 40rem;
+  margin-top: 1rem;
+}
+.making-example {
+  margin-top: 2.5rem;
+  word-break: keep-all;
+  font-size: 1.25rem;
+  line-height: 1.6;
+}
+.making-steps {
+  display: grid;
+  gap: 2rem;
+  margin-top: 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+.making-steps > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding-left: 1.5rem;
+  border-left: 2px solid var(--color-ink-accent);
+}
+.making-steps > li::before {
+  content: "";
+  position: absolute;
+  top: 0.3rem;
+  left: -7px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-ink-accent);
+  print-color-adjust: exact;
+}
+.making-steps > li:last-child::before {
+  background: var(--gap-okinawa, #0e7490);
+}
+@media (min-width: 60rem) {
+  .making-steps {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0 1.5rem;
+  }
+  .making-steps > li {
+    padding: 1.5rem 0 0;
+    border-top: 2px solid var(--color-ink-accent);
+    border-left: 0;
+  }
+  .making-steps > li::before {
+    top: -7px;
+    left: 0;
+  }
+}
+.making-step-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-ink-accent);
+}
+.making-step-body {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+/* 区切りのカンマの後でだけ折り返す(セルの途中で割らない) */
+.making-step-csv .num {
+  font-size: 1.125rem;
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+.making-step-big .display-en {
+  margin-right: 0.25rem;
+  font-size: 3rem;
+  line-height: 1;
+}
+.making-step-note {
+  font-size: var(--text-xs);
+  color: var(--color-sub);
+}
+.making-sources {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.making-step-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  font-size: var(--text-xs);
+}
+.making-step-links > a {
+  display: inline-flex;
+  align-items: center;
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+}
+.making-step-gain {
+  margin-top: auto;
+  padding-top: 0.5rem;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-ink-accent);
+}
+.making-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 2.5rem;
+}
+
+/* 沖縄県の札は点の列の上にはみ出す。1 列のときは、上の順位の文と札の間をここで空ける */
+@media (max-width: 47.99rem) {
+  .gap-strip {
+    padding-top: 1.5rem;
+  }
 }
 .gap-strip-plot {
   position: relative;
-  height: 1.5rem;
+  height: 2rem;
   margin-inline: 0.75rem;
   border-bottom: 1px solid #9fb4bd;
 }
 .gap-dot {
   position: absolute;
-  bottom: 0.25rem;
-  width: 0.75rem;
-  height: 0.75rem;
-  margin-left: -0.375rem;
+  bottom: 0.3rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-left: -0.4375rem;
   border: 1px solid #5f7a86;
   border-radius: 50%;
   background: color-mix(in srgb, #5f7a86 22%, transparent);
 }
 .gap-dot-okinawa {
-  bottom: 0.15rem;
-  width: 1.1rem;
-  height: 1.1rem;
-  margin-left: -0.55rem;
+  bottom: 0.1rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-left: -0.6875rem;
   border: 2px solid #ffffff;
   background: var(--gap-okinawa);
   outline: 1px solid var(--gap-okinawa);
+  print-color-adjust: exact;
 }
 .gap-dot-label {
   position: absolute;
-  bottom: 1.7rem;
+  bottom: 2rem;
   color: var(--color-ink-accent);
   white-space: nowrap;
 }
@@ -668,6 +1022,25 @@ tr[data-row-role="total"] > * {
   .gap-dot-okinawa {
     background: Highlight;
     outline-color: Highlight;
+  }
+  /* 凡例の印は .subjects-key span::before(詳細度 0,1,2)より強く書く。最後の段の点は
+     :last-child の規則(0,2,2)が勝つので、同じ詳細度で並べる */
+  .subjects-line,
+  .subjects-dot,
+  .subjects-key span::before,
+  .making-steps > li::before,
+  .making-steps > li:last-child::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+    border-color: CanvasText;
+  }
+  .subjects-dot-national,
+  .subjects-key .subjects-key-national::before {
+    background: Canvas;
+  }
+  .subjects-dot-okinawa,
+  .subjects-key .subjects-key-okinawa::before {
+    background: Highlight;
   }
 }
 /* スクロールに合わせた動きは、動きを減らす設定が無く、対応するブラウザでだけ足す。
@@ -709,6 +1082,26 @@ tr[data-row-role="total"] > * {
       animation-timeline: --gap-strip;
       animation-range: entry 0% entry 100%;
     }
+    /* 5 教科の比較は、沖縄県の点がその値の位置で現れ、2 点を結ぶ線と値が浮かび上がる。
+       点も線の端も横には動かさない: スクロールを途中で止めたとき、点が別の値の位置に見えないように */
+    .subjects {
+      view-timeline-name: --subjects;
+    }
+    .subjects-dot-okinawa,
+    .subjects-line,
+    .subjects-value-okinawa {
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --subjects;
+      animation-range: entry 0% entry 100%;
+    }
+    .subjects-dot-okinawa {
+      animation-name: subjects-pop;
+    }
+    .subjects-line,
+    .subjects-value-okinawa {
+      animation-name: subjects-fade;
+    }
     /* 縦に非常に長い画面では、ページの末尾までスクロールしても組が画面の中央まで上がらず、
        棒が伸びきらないまま残る。そこでは、入りきった時点で終わる上の範囲のままにする */
     @media (max-height: 125rem) {
@@ -716,7 +1109,10 @@ tr[data-row-role="total"] > * {
         animation-range: entry 100% cover 50%;
       }
       .gap-dot-okinawa,
-      .gap-dot-label {
+      .gap-dot-label,
+      .subjects-dot-okinawa,
+      .subjects-line,
+      .subjects-value-okinawa {
         animation-range: entry 100% cover 50%;
       }
     }
@@ -731,6 +1127,17 @@ tr[data-row-role="total"] > * {
 @keyframes gap-grow {
   from {
     transform: scaleX(0);
+  }
+}
+@keyframes subjects-pop {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+@keyframes subjects-fade {
+  from {
+    opacity: 0;
   }
 }
 @keyframes gap-drop {
