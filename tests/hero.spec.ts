@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { test, expect, blockBeacon } from "./fixtures";
+import { tabKey } from "./keys";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const csp = fs
@@ -505,3 +506,388 @@ for (const width of [320, 390]) {
     expect(m.skip[1]).toBeGreaterThanOrEqual(44);
   });
 }
+
+// 札の置き場所は stage の中の位置で決める(ページの位置で決めると、スクロールしたまま落ち着いたときに札が欠けた)
+test("動きの途中でスクロールしたまま落ち着いても、先頭へ戻すと札が先頭で落ち着いたときと同じ場所に出ている", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const where = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("[data-hero-tag]")].map(
+        (t) =>
+          `${t.dataset.heroTag} on=${t.dataset.on} below=${t.dataset.below} lead=${t.style.getPropertyValue("--lead")}`
+      )
+    );
+  // 先頭で落ち着いたとき(動きを減らす設定で、最初から落ち着いた状態)
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await settled(page);
+  const atTop = await where();
+  expect(atTop.every((t) => t.includes("on=true"))).toBe(true);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await expect(page.locator("#hero-skip")).toBeVisible();
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => scrollTo({ top: 200, behavior: "instant" }));
+  await settled(page, 8_000);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  for (const which of ["hi", "lo"])
+    await expect(page.locator(`[data-hero-tag='${which}']`)).toBeVisible();
+  expect(await where()).toEqual(atTop);
+});
+
+// # の行き先へ移るのと、再読み込みで位置が戻るのは読み込みの終わりごろ。その前に位置を読むと流してしまう
+for (const how of [
+  "# の行き先へ開いたとき",
+  "途中の位置で再読み込みしたとき",
+]) {
+  test(`${how}は、飛ばすボタンを一度も出さない`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const watch = () =>
+      page.addInitScript(() => {
+        const w = window as unknown as { __skipShown: boolean };
+        w.__skipShown = false;
+        new MutationObserver(() => {
+          const skip = document.getElementById("hero-skip");
+          if (skip && !skip.hidden) w.__skipShown = true;
+        }).observe(document, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["hidden"],
+        });
+      });
+    if (how.startsWith("#")) {
+      await watch();
+      await page.goto("/#hero-values");
+    } else {
+      await page.goto("/");
+      await page.evaluate(() => scrollTo({ top: 1500, behavior: "instant" }));
+      await page.waitForTimeout(300);
+      await watch();
+      await page.reload();
+    }
+    await page.waitForLoadState("load");
+    await expect(stage(page)).toHaveAttribute("data-stage", "canvas", {
+      timeout: 20_000,
+    });
+    await page.waitForTimeout(1500);
+    // # の行き先へ移るかはブラウザしだい(WebKit は読み込みで移らないことがある)。# があれば流さない
+    if (!how.startsWith("#"))
+      expect(await page.evaluate(() => scrollY)).toBeGreaterThan(40);
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __skipShown: boolean }).__skipShown
+      )
+    ).toBe(false);
+  });
+}
+
+test("先頭で再読み込みしたときは、動きを流す", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await page.reload();
+  await expect(page.locator("#hero-skip")).toBeVisible();
+});
+
+test("飛ばすボタンにフォーカスを置いたままスクロールしても、落ち着いたときにページが戻らない", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const skip = page.locator("#hero-skip");
+  await expect(skip).toBeVisible();
+  await skip.focus();
+  await page.evaluate(() => scrollTo({ top: 770, behavior: "instant" }));
+  await settled(page, 8_000);
+  await page.waitForTimeout(1500);
+  await expect(page.locator("#hero-heading")).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(770);
+});
+
+test("描画の文脈が失われたら絵に戻し、戻ったら描き直して canvas に替える", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await onCanvas(page);
+  await settled(page);
+  await page.evaluate(() => {
+    const canvas = document.getElementById("hero-canvas") as HTMLCanvasElement;
+    const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    const ext = gl!.getExtension("WEBGL_lose_context")!;
+    (window as unknown as { __ext: typeof ext }).__ext = ext;
+    ext.loseContext();
+  });
+  await expect(stage(page)).toHaveAttribute("data-stage", "poster");
+  await expect(page.locator("#hero-canvas")).toHaveCSS("opacity", "0");
+  await page.evaluate(() =>
+    (
+      window as unknown as { __ext: { restoreContext(): void } }
+    ).__ext.restoreContext()
+  );
+  await onCanvas(page);
+  // 描き直した canvas には、海の底の色(地の色)以外の画素がある
+  const drawn = await page.evaluate(async () => {
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    const canvas = document.getElementById("hero-canvas") as HTMLCanvasElement;
+    const copy = document.createElement("canvas");
+    copy.width = 64;
+    copy.height = 40;
+    const ctx = copy.getContext("2d")!;
+    ctx.drawImage(canvas, 0, 0, 64, 40);
+    const px = ctx.getImageData(0, 0, 64, 40).data;
+    let other = 0;
+    for (let i = 0; i < px.length; i += 4)
+      if (
+        Math.abs(px[i] - 6) +
+          Math.abs(px[i + 1] - 28) +
+          Math.abs(px[i + 2] - 51) >
+        30
+      )
+        other++;
+    return other;
+  });
+  expect(drawn).toBeGreaterThan(100);
+});
+
+// 以前の「トップの背景は動かない」が見ていた CSS のアニメーション。描画のループ(上の rAF のテスト)とは別に見る
+for (const motion of ["no-preference", "reduce"] as const) {
+  test(`落ち着いた冒頭には、CSS のアニメーションと遷移が残っていない(${motion === "reduce" ? "動きを減らす設定" : "動きを許す設定"})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.goto("/");
+    await settled(page);
+    await page.waitForTimeout(1000);
+    const left = await page.evaluate(() =>
+      document
+        .querySelector(".hero")!
+        .getAnimations({ subtree: true })
+        .map(
+          (a) =>
+            `${(a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty} ${a.playState}`
+        )
+    );
+    expect(left).toEqual([]);
+  });
+}
+
+test("冒頭の見出しの文字を、マウスで選べる", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await settled(page);
+  await page.locator("#hero-heading > span").first().click({ clickCount: 3 });
+  expect(
+    await page.evaluate(() => getSelection()!.toString().replace(/\s/g, ""))
+  ).toContain("沖縄の「いま」を、");
+});
+
+/**
+ * 絵(/hero/*.svg)の島の頂点を、画面の stage の位置へ写す(絵は preserveAspectRatio="xMidYMid meet" で置き、
+ * canvas も同じ姿勢なので、島の位置は絵で測れる)
+ */
+const islandPoints = async (page: Page) => {
+  const kind = await page.evaluate(() =>
+    matchMedia("(max-width: 860px) and (max-aspect-ratio: 1/1)").matches
+      ? "narrow"
+      : "wide"
+  );
+  const svg = await (await page.request.get(`/hero/${kind}.svg`)).text();
+  return page.evaluate((svg) => {
+    const sb = document.getElementById("hero-stage")!.getBoundingClientRect();
+    const [vw, vh] = svg
+      .match(/viewBox="0 0 (\d+) (\d+)"/)!
+      .slice(1)
+      .map(Number);
+    const s = Math.min(sb.width / vw, sb.height / vh);
+    const ox = sb.left + (sb.width - vw * s) / 2;
+    const oy = sb.top + (sb.height - vh * s) / 2;
+    const pts: [number, number][] = [];
+    for (const m of svg.matchAll(
+      /<path fill="#(?:e9dcc3|d1c5ae|c2b7a2)"[^>]* d="([^"]+)"/g
+    ))
+      for (const p of m[1].matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g))
+        pts.push([ox + Number(p[1]) * s, oy + Number(p[2]) * s]);
+    return pts;
+  }, svg);
+};
+
+// 低い画面・横向きでは、説明と数字を地図の下に置き、見出しだけを重ねる(2026-12 の独立レビュー)
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+  [390, 664],
+  [360, 740],
+  [390, 844],
+  [568, 320],
+  [844, 390],
+  [932, 430],
+  [1024, 540],
+  [1280, 500],
+  [1280, 700],
+  [1366, 768],
+  [1280, 800],
+  [1920, 1080],
+] as const) {
+  test(`${width}×${height}px で、見出しが最初の画面に収まり、島が説明や見出しに隠れず、札が文字に重ならない`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await onCanvas(page);
+    await settled(page);
+    const pts = await islandPoints(page);
+    expect(pts.length, "絵から島の頂点を読めない").toBeGreaterThan(1000);
+    const m = await page.evaluate((pts) => {
+      const box = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return {
+          name: el.textContent!.trim().slice(0, 12),
+          l: r.left,
+          r: r.right,
+          t: r.top,
+          b: r.bottom,
+          w: r.width,
+        };
+      };
+      const copy = [
+        ...document.querySelectorAll("#hero-heading > span, .hero-later"),
+      ].map(box);
+      const key = box(document.querySelector("[data-hero-key] span")!);
+      const tags = [...document.querySelectorAll("[data-hero-tag]")].map(box);
+      const over = (p: ReturnType<typeof box>, q: ReturnType<typeof box>) =>
+        p.l < q.r && q.l < p.r && p.t < q.b && q.t < p.b;
+      const header = document
+        .querySelector("body > header")!
+        .getBoundingClientRect().bottom;
+      const h1 = document
+        .getElementById("hero-heading")!
+        .getBoundingClientRect();
+      return {
+        h1: [h1.top >= header - 0.5, h1.bottom <= innerHeight + 0.5],
+        hidden: pts.filter(([x, y]) =>
+          copy.some((q) => x > q.l && x < q.r && y > q.t && y < q.b)
+        ).length,
+        tagsOn: [
+          ...document.querySelectorAll<HTMLElement>("[data-hero-tag]"),
+        ].map((t) => t.dataset.on),
+        tagOver: tags.flatMap((t) =>
+          [...copy, key]
+            .filter((q) => over(t, q))
+            .map((q) => `${t.name} × ${q.name}`)
+        ),
+        tagsApart: !over(tags[0], tags[1]),
+      };
+    }, pts);
+    expect(m.h1, "見出しが最初の画面に収まらない").toEqual([true, true]);
+    expect(m.hidden, "説明や見出しの下に入った島の頂点の数").toBe(0);
+    expect(m.tagsOn).toEqual(["true", "true"]);
+    expect(m.tagOver).toEqual([]);
+    expect(m.tagsApart).toBe(true);
+  });
+}
+
+// ブラウザの文字の大きさの設定。Chromium は設定そのものを CDP で変える。WebKit には同じ口が無いので、ルートの
+// 文字の大きさを変える(このサイトは html に文字の大きさを指定していないので、rem と em の効き方は設定と同じ)
+for (const [size, width] of [
+  [24, 320],
+  [24, 390],
+  [32, 390],
+  [24, 861],
+  [32, 1024],
+] as const) {
+  test(`文字の大きさを ${size}px にしても、${width}px で見出しが切れず、数字が折れない`, async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    if (browserName === "chromium") {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Page.setFontSizes", {
+        fontSizes: { standard: size, fixed: 13 },
+      });
+    } else
+      await page.addInitScript((size) => {
+        const set = () => {
+          if (!document.documentElement) return false;
+          document.documentElement.style.fontSize = `${size}px`;
+          return true;
+        };
+        if (!set())
+          new MutationObserver((_, o) => {
+            if (set()) o.disconnect();
+          }).observe(document, { childList: true });
+      }, size);
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await settled(page);
+    expect(
+      await page.evaluate(() =>
+        parseFloat(getComputedStyle(document.documentElement).fontSize)
+      ),
+      "文字の大きさの設定が効いていない"
+    ).toBe(size);
+    const m = await page.evaluate(() => {
+      const hero = document.querySelector(".hero")!.getBoundingClientRect();
+      const lines = [...document.querySelectorAll("#hero-heading > span")].map(
+        (el) => el.getBoundingClientRect()
+      );
+      return {
+        clipped: lines.filter(
+          (r) =>
+            r.left < -0.5 ||
+            r.right > innerWidth + 0.5 ||
+            r.top < hero.top - 0.5 ||
+            r.bottom > hero.bottom + 0.5
+        ).length,
+        later:
+          document.querySelector(".hero-later")!.getBoundingClientRect().top >=
+          hero.top - 0.5,
+        dd: [...document.querySelectorAll(".hero-stats dd")].map(
+          (dd) =>
+            dd.getBoundingClientRect().height /
+            parseFloat(getComputedStyle(dd).fontSize)
+        ),
+      };
+    });
+    expect(m.clipped).toBe(0);
+    expect(m.later).toBe(true);
+    for (const lines of m.dd)
+      expect(lines, "数字が 2 行に折れた").toBeLessThan(1.5);
+  });
+}
+
+// 列見出しを枠の上に固定した表。Shift+Tab で上へ戻ったとき、フォーカスしたリンクが列見出しの下に隠れない
+test("値の表を Shift+Tab で上へ戻っても、フォーカスしたリンクが列見出しの下に隠れない", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await settled(page);
+  await page.locator("[data-hero-table] tbody tr:last-child a").focus();
+  const hidden: string[] = [];
+  let seen = 0;
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press(tabKey(true));
+    const r = await page.evaluate(() => {
+      const el = document.activeElement!;
+      if (!el.closest("[data-hero-table] tbody")) return null;
+      const q = el.getBoundingClientRect();
+      const th = el
+        .closest(".table-scroll")!
+        .querySelector("thead th")!
+        .getBoundingClientRect();
+      return { name: el.textContent!.trim(), covered: q.top < th.bottom - 0.5 };
+    });
+    if (!r) break;
+    seen++;
+    if (r.covered) hidden.push(r.name);
+  }
+  expect(seen).toBeGreaterThan(30);
+  expect(hidden).toEqual([]);
+});

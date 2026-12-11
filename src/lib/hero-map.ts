@@ -3,7 +3,7 @@
  *
  * 動きは 1 回だけ: 光の線(航跡)が与那国から大東へ延び、光の点が航跡を西へ戻りながら、通った島を
  * 冒頭の指標の高さへ伸ばす。カメラは最後の姿勢(hero-view.ts。JavaScript の前の絵と同じ)へ移り、
- * 島と海底に面が付く。最大と最小の札は、カメラが最後の姿勢に落ち着いてから出す。
+ * 島と海底に面が付く。最大と最小の札は、カメラが最後の姿勢に落ち着いてから出す(重ねた文字を避けて置き、置けなければ出さない)。
  * 落ち着いたら描画を止める(requestAnimationFrame を回さない)。回す・傾ける・寄る操作は置かない
  */
 import {
@@ -42,7 +42,7 @@ import {
   LEVEL_COLORS,
   LEVEL_TOPS,
   FRAMES,
-  NARROW_MAX,
+  NARROW_QUERY,
   SAND,
   applyView,
   finalPose,
@@ -61,8 +61,9 @@ const SETTLE = 3200;
 const SKIP = 900;
 /** 島が伸びきるまで(ms) */
 const RISE = 700;
-/** 札の引き出し線の長さ(px) */
+/** 札の引き出し線の長さ(px)。重ねた文字やもう一方の札を避けるときは、残りの長さを順に試す */
 const LEAD = 32;
+const LEADS = [LEAD, 24, 16, 44, 56, 72, 96, 128];
 /** 動きが止まってから描画を止めるまでの時間(ミリ秒) */
 const IDLE = 300;
 
@@ -75,6 +76,8 @@ export interface HeroElements {
   lo: HTMLElement;
   /** 札と一緒に出す、指標名の説明 */
   key: HTMLElement;
+  /** 札を重ねない、stage の上の文字(注記・見出し・説明・飛ばすボタン) */
+  avoid: HTMLElement[];
 }
 
 export interface Hero {
@@ -231,7 +234,7 @@ export function createHero(
   let W = 1;
   let H = 1;
   let kind: Kind = "wide";
-  const narrowMq = matchMedia(`(max-width: ${NARROW_MAX}px)`);
+  const narrowMq = matchMedia(NARROW_QUERY);
   const fit = () => {
     W = Math.max(1, el.stage.clientWidth);
     H = Math.max(1, el.stage.clientHeight);
@@ -281,7 +284,7 @@ export function createHero(
   const settleCbs: Array<() => void> = [];
   const tv = new Vector3();
 
-  /** 札を、指す点の上に置く。画面の外(上下左右と、カメラの後ろ)なら false */
+  /** 光の点を、指す点に置く。画面の外(上下左右と、カメラの後ろ)なら false */
   const place = (node: HTMLElement, at: Vector3) => {
     tv.copy(at).project(cam);
     const x = ((tv.x + 1) / 2) * W;
@@ -322,6 +325,75 @@ export function createHero(
       })
     );
   };
+  type Box = { l: number; r: number; t: number; b: number };
+  const hits = (p: Box, q: Box, m = 4) =>
+    p.l < q.r + m && q.l < p.r + m && p.t < q.b + m && q.t < p.b + m;
+  /**
+   * 最大と最小の札を置く。座標はどれも stage の中の位置(ページのスクロールに依らない)。
+   * 札は指す点の真上に引き出し線でつなぎ、線の長さを LEADS の順に試して、stage の中に収まり、重ねた文字ともう一方の
+   * 札に重ならない最初の長さを使う。上に置けなければ点の真下で同じように試す。指す点が文字の下にあるときと、
+   * どこにも置けないときは出さない(値は下の表にある)
+   */
+  const placeTags = (
+    tags: { node: HTMLElement; at: Vector3; on: boolean }[]
+  ) => {
+    const sb = el.stage.getBoundingClientRect();
+    const blocks: Box[] = el.avoid
+      .map((n) => n.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0)
+      .map((r) => ({
+        l: r.left - sb.left,
+        r: r.right - sb.left,
+        t: r.top - sb.top,
+        b: r.bottom - sb.top,
+      }));
+    const at = tags.map((t) => {
+      tv.copy(t.at).project(cam);
+      return { x: ((tv.x + 1) / 2) * W, y: ((1 - tv.y) / 2) * H, z: tv.z };
+    });
+    const placed: Box[] = [];
+    // 指す点が下にある札から置く(上の札が、下の札の上へ逃げる)
+    for (const k of [0, 1].sort((p, q) => at[q].y - at[p].y)) {
+      const t = tags[k];
+      const { x, y, z } = at[k];
+      t.node.style.left = `${x}px`;
+      t.node.style.top = `${y}px`;
+      t.on = false;
+      const point = { l: x - 4, r: x + 4, t: y - 4, b: y + 4 };
+      if (z >= 1 || y > H - 8 || blocks.some((b) => hits(point, b, 0)))
+        continue;
+      const w = t.node.offsetWidth;
+      const h = t.node.offsetHeight;
+      const fits = (box: Box) =>
+        box.l >= 8 &&
+        box.r <= W - 8 &&
+        box.t >= 8 &&
+        box.b <= H - 8 &&
+        !blocks.some((b) => hits(box, b)) &&
+        !placed.some((b) => hits(box, b));
+      // 点の上に置けなければ、点の下に置く
+      for (const below of [false, true]) {
+        const lead = LEADS.find((d) =>
+          fits(
+            below
+              ? { l: x - w / 2, r: x + w / 2, t: y + d, b: y + d + h }
+              : { l: x - w / 2, r: x + w / 2, t: y - d - h, b: y - d }
+          )
+        );
+        if (lead === undefined) continue;
+        t.node.style.setProperty("--lead", `${lead}px`);
+        t.node.dataset.below = String(below);
+        t.on = true;
+        placed.push(
+          below
+            ? { l: x - w / 2, r: x + w / 2, t: y + lead, b: y + lead + h }
+            : { l: x - w / 2, r: x + w / 2, t: y - lead - h, b: y - lead }
+        );
+        break;
+      }
+    }
+  };
+
   fillTag(el.hi, data.indicator.hi, "最大");
   fillTag(el.lo, data.indicator.lo, "最小");
 
@@ -329,17 +401,19 @@ export function createHero(
   /** 動きが止まった時刻。止まってから IDLE ミリ秒たったら描画を止める(コマの数ではなく時間で決める) */
   let idleSince: number | null = null;
   let visible = true;
+  /** 描画の文脈が失われている間は描かない */
+  let lost = false;
   const kick = () => {
     // 落ち着いた後(大きさが変わった・画面に戻った)は、1 コマだけ描いて止める
     idleSince = settledOnce ? -Infinity : null;
-    if (!rafId && visible) {
+    if (!rafId && visible && !lost) {
       rafId = requestAnimationFrame(loop);
     }
   };
 
   function loop(now: number) {
     rafId = 0;
-    if (!visible) return;
+    if (!visible || lost) return;
     const el0 = now - t0;
     const a = el0 - FLY;
     let u = cl(el0 / FLY);
@@ -435,30 +509,9 @@ export function createHero(
       ] as const
     ).map(([node, names]) => {
       const isl = islands.find((o) => o.name === names[0])!;
-      node.style.setProperty("--lead", `${LEAD}px`);
       return { node, at: toWorld(isl.anchor, isl.h), on: false };
     });
-    if (still) {
-      for (const t of tags) t.on = place(t.node, t.at);
-      // 2 つの札が重なったら、指す点が上にある札の引き出し線を延ばして、もう一方の上へ逃がす
-      const [p, q] = tags;
-      if (p.on && q.on) {
-        const a = p.node.getBoundingClientRect();
-        const b = q.node.getBoundingClientRect();
-        const over = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-        if (over > -4 && a.left < b.right + 4 && b.left < a.right + 4) {
-          const up =
-            parseFloat(p.node.style.top) <= parseFloat(q.node.style.top)
-              ? p
-              : q;
-          const other = up === p ? b : a;
-          const mine = up === p ? a : b;
-          const lead = LEAD + (mine.bottom - other.top) + 4;
-          up.node.style.setProperty("--lead", `${lead}px`);
-          up.on = mine.top - (mine.bottom - other.top) - 4 >= 8;
-        }
-      }
-    }
+    if (still) placeTags(tags);
     for (const t of tags) show(t.node, t.on);
     show(el.key, still);
 
@@ -472,6 +525,24 @@ export function createHero(
     if (idleSince === null || now - idleSince < IDLE)
       rafId = requestAnimationFrame(loop);
   }
+
+  // 描画の文脈が失われたら、JavaScript の前の絵に戻す。戻ったら描き直してから canvas に替える
+  // (three が喪失の既定の動作を止めるので、文脈は戻りうる)
+  el.canvas.addEventListener("webglcontextlost", () => {
+    lost = true;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
+    el.stage.dataset.stage = "poster";
+  });
+  el.canvas.addEventListener("webglcontextrestored", () => {
+    lost = false;
+    kick();
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (!lost) el.stage.dataset.stage = "canvas";
+      })
+    );
+  });
 
   fit();
   new ResizeObserver(() => {

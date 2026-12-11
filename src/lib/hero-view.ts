@@ -7,8 +7,11 @@
  */
 import { PerspectiveCamera, Vector3 } from "three";
 
-/** 画面の幅がこれ以下なら狭い画面の絵と視点を使う(px) */
-export const NARROW_MAX = 860;
+/**
+ * 狭い画面の絵と視点を使う画面。幅が 860px 以下で、縦長(横向きのスマートフォンは広い画面の絵の方が島が大きく出る)。
+ * 絵の <picture> と canvas が同じ条件で切り替える
+ */
+export const NARROW_QUERY = "(max-width: 860px) and (max-aspect-ratio: 1/1)";
 
 export const FOV = 34;
 

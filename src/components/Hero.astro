@@ -5,7 +5,7 @@
  * 見出し・説明・数字は最初から見せ、動きの間も隠さない。値の表と出典は下の HeroValues.astro
  */
 import { buildHero } from "../lib/explore-scene";
-import { NARROW_MAX } from "../lib/hero-view";
+import { NARROW_QUERY } from "../lib/hero-view";
 import { getAllDatasets } from "../lib/datasets";
 
 const { indicator } = buildHero();
@@ -15,7 +15,7 @@ const datasets = getAllDatasets();
 <section class="hero" data-ground="abyss" data-bleed aria-labelledby="hero-heading">
   <div id="hero-stage" class="hero-stage" data-stage="poster" aria-hidden="true">
     <picture class="hero-poster">
-      <source media={`(max-width: ${NARROW_MAX}px)`} srcset="/hero/narrow.svg" />
+      <source media={NARROW_QUERY} srcset="/hero/narrow.svg" />
       <img src="/hero/wide.svg" alt="" decoding="async" />
     </picture>
     <canvas id="hero-canvas" class="hero-canvas"></canvas>
@@ -26,7 +26,7 @@ const datasets = getAllDatasets();
   </div>
   <div class="hero-copy page-gutter">
     <h1 id="hero-heading" tabindex="-1">
-      <span>沖縄の「いま」を、</span><span>データで見わたす。</span>
+      <span><span>沖縄の</span><span>「いま」を、</span></span><span><span>データで</span><span>見わたす。</span></span>
     </h1>
     <div class="hero-later">
       <p class="hero-lead">

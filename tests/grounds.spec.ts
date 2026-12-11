@@ -7,14 +7,20 @@
  *    冒頭の地図(#hero-stage)の箱と重なる文字は、区画の手前の要素(文字か、その祖先で区画より内側)に地を敷いていること
  *    (canvas の色の上に文字を直に置かない。ADR 0010)
  *
+ * 3. 条件つきで出る文字(「検証中」の印と注記。データが検証中のときにだけ出る)は、出す側のソースから形を読んで
+ *    ふだん出る場所へ差し込み、2 と同じく比を測る。動きの間だけ出る「飛ばす」ボタンのフォーカスの線も、動きの間に測る
+ *
  * axe(a11y.spec.ts)は HTML の文字の比しか落とさず、下線・フォーカスの線・SVG の文字・canvas の上の文字を見ないので、
- * これを別に置く。条件つきで出る文字(数字の章の「検証中」の注記)は、データが検証中のときにしか出ないので、
- * ここでは見ていない(注記は数字の章の区画の中に置いている)。
+ * これを別に置く。
  */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { tabKey } from "./keys";
 
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const GROUNDS = ["abyss", "page", "dusk"];
 
 /** ページの中で、色の比を測る部品を用意する */
@@ -290,4 +296,213 @@ test("区画ごとに、キーボードで移ったフォーカスの線が、�
   expect(checked).toBeGreaterThan(20);
   expect([...grounds].sort()).toEqual(["abyss", "dusk", "page"]);
   expect(bad).toEqual([]);
+});
+
+// 動きを流している間だけ出る「飛ばす」ボタン。落ち着いてからの Tab では hidden なので、上のテストは当たらない
+test("動きの間に出る「飛ばす」ボタンのフォーカスの線が、その場の地に対して 3:1 を満たす", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await expect(page.locator("#hero-skip")).toBeVisible();
+  await install(page);
+  let r: { ok: boolean; outline: boolean; ratio: number } | null = null;
+  for (let i = 0; i < 40 && !r; i++) {
+    await page.keyboard.press(tabKey());
+    r = await page.evaluate(() => {
+      type C = { r: number; g: number; b: number; a: number };
+      const g = (
+        window as unknown as {
+          __g: {
+            parse: (s: string) => C;
+            over: (t: C, u: { r: number; g: number; b: number }) => C;
+            ratio: (x: C, y: C) => number;
+            ground: (el: Element) => { color: C };
+          };
+        }
+      ).__g;
+      const el = document.activeElement!;
+      if (el.id !== "hero-skip") return null;
+      const style = getComputedStyle(el);
+      const bg = g.ground(el.parentElement ?? el).color;
+      return {
+        ok: el.matches(":focus-visible"),
+        outline:
+          style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0,
+        ratio: g.ratio(g.over(g.parse(style.outlineColor), bg), bg),
+      };
+    });
+  }
+  expect(
+    r,
+    "Tab で「飛ばす」ボタンに届かない(動きが先に終わった)"
+  ).not.toBeNull();
+  expect(r!.ok).toBe(true);
+  expect(r!.outline).toBe(true);
+  expect(r!.ratio).toBeGreaterThanOrEqual(3);
+});
+
+/**
+ * 条件つきで出る「検証中」。いまは検証中のデータが無く(meta.json の status がどれも published)、dist には出ていない。
+ * そこで、出す側のソースから印の形(要素・class・style)を読み、ふだん出る場所へ差し込んで、地に対する比を測る。
+ * ソースの形が変わって読めなくなったら落ちる(差し込む形をテストに書き写さない)
+ */
+test("条件つきで出る「検証中」の印と注記を出した状態で、文字と下線が地に対して比を満たす", async ({
+  page,
+}) => {
+  const read = (p: string) => fs.readFileSync(path.join(ROOT, p), "utf8");
+  const pick = (src: string, re: RegExp, what: string) => {
+    const m = src.match(re);
+    expect(m, `${what} の形をソースから読めない`).not.toBeNull();
+    return m!;
+  };
+  const gap = read("src/components/GapBars.astro");
+  const card = read("src/components/DatasetCard.astro");
+  const map = read("src/components/MapExplorer.astro");
+  const ind = read("src/lib/indicators.ts");
+  const gapBadge = pick(
+    gap,
+    /\{g\.draft && \(\s*(<span[^>]*>)\s*検証中\s*<\/span>/,
+    "数字の章の札"
+  )[1];
+  const gapNote = pick(
+    gap,
+    /gaps\.some\(\(g\) => g\.draft\) && \(\s*(<p[^>]*>[\s\S]*?<\/p>)/,
+    "数字の章の注記"
+  )[1];
+  const cardBadge = pick(
+    card,
+    /meta\.status === "draft" && \(\s*(<span[^>]*>)\s*検証中/,
+    "データセットのカード"
+  )[1];
+  const mapBadge = pick(
+    map,
+    /initialEntry\.draft && (<span[^>]*>)検証中/,
+    "地図の出典(最初)"
+  )[1];
+  const mapScript = pick(
+    map,
+    /badge\.className = "([^"]+)";\s*badge\.style\.borderColor = "([^"]+)";\s*badge\.textContent = "検証中";/,
+    "地図の出典(切り替え後)"
+  );
+  const trendBadge = pick(
+    ind,
+    /(<span[^>]*>)検証中<\/span>'/,
+    "地図の経年の図"
+  )[1];
+
+  await page.goto("/");
+  await expect(page.locator("#hero-stage")).toHaveAttribute(
+    "data-settled",
+    "true",
+    { timeout: 30_000 }
+  );
+  await install(page);
+  const result = await page.evaluate(
+    ({ gapBadge, gapNote, cardBadge, mapBadge, mapScript, trendBadge }) => {
+      type C = { r: number; g: number; b: number; a: number };
+      const g = (
+        window as unknown as {
+          __g: {
+            parse: (s: string) => C;
+            over: (t: C, u: { r: number; g: number; b: number }) => C;
+            ratio: (x: C, y: C) => number;
+            ground: (el: Element) => { color: C };
+          };
+        }
+      ).__g;
+      const make = (html: string) => {
+        const t = document.createElement("template");
+        t.innerHTML = html.trim();
+        return t.content.firstElementChild as HTMLElement;
+      };
+      const missing: string[] = [];
+      const placed: [string, HTMLElement][] = [];
+      const put = (
+        what: string,
+        at: Element | null | undefined,
+        el: HTMLElement,
+        after = false
+      ) => {
+        if (!at) return missing.push(what);
+        if (!el.textContent!.trim()) el.textContent = "検証中";
+        if (after) at.after(el);
+        else at.append(" ", el);
+        placed.push([what, el]);
+      };
+      for (const p of document.querySelectorAll(".fig-more"))
+        put("数字の章の札", p, make(gapBadge));
+      const lastGap = [...document.querySelectorAll(".fig-more")]
+        .at(-1)
+        ?.closest("section");
+      put("数字の章の注記", lastGap, make(gapNote), true);
+      put(
+        "データセットのカード",
+        document.querySelector("article.card > div"),
+        make(cardBadge)
+      );
+      put(
+        "地図の出典(最初)",
+        document.getElementById("map-source"),
+        make(mapBadge)
+      );
+      const s = document.createElement("span");
+      s.className = mapScript[1];
+      s.style.borderColor = mapScript[2];
+      put("地図の出典(切り替え後)", document.getElementById("map-source"), s);
+      put(
+        "地図の経年の図",
+        document.getElementById("map-source")?.parentElement,
+        make(trendBadge)
+      );
+      const bad: string[] = [];
+      let measured = 0;
+      for (const [what, el] of placed) {
+        const region = el.closest<HTMLElement>("[data-ground]");
+        if (!region) {
+          bad.push(`${what}: 地の区画の外`);
+          continue;
+        }
+        for (const node of [el, ...el.querySelectorAll<HTMLElement>("*")]) {
+          if (!node.textContent!.trim()) continue;
+          const style = getComputedStyle(node);
+          const bg = g.ground(node).color;
+          const r = g.ratio(g.over(g.parse(style.color), bg), bg);
+          measured++;
+          if (r < 4.5)
+            bad.push(
+              `${what}「${node.textContent!.trim().slice(0, 12)}」 文字 ${r.toFixed(2)} < 4.5`
+            );
+          if (node.tagName === "A") {
+            const u = g.ratio(g.over(g.parse(style.borderBottomColor), bg), bg);
+            if (
+              style.borderBottomStyle === "none" ||
+              parseFloat(style.borderBottomWidth) === 0
+            )
+              bad.push(`${what}: リンクに下線が無い`);
+            else if (u < 3) bad.push(`${what}: 下線 ${u.toFixed(2)} < 3`);
+          }
+        }
+      }
+      return {
+        missing,
+        bad,
+        measured,
+        kinds: new Set(placed.map(([w]) => w)).size,
+      };
+    },
+    {
+      gapBadge,
+      gapNote,
+      cardBadge,
+      mapBadge,
+      mapScript: [...mapScript],
+      trendBadge,
+    }
+  );
+  expect(result.missing).toEqual([]);
+  expect(result.kinds).toBe(6);
+  expect(result.measured).toBeGreaterThan(8);
+  expect(result.bad).toEqual([]);
 });

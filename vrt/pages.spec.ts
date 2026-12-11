@@ -19,7 +19,8 @@ import { test, expect } from "../tests/fixtures";
  * 焼かれる(ADR 0001)。つまり撮るたびに変わる要素が構造的に無い。
  * 例外は WebGL で描く 2 つ — 立体地図のページ(/explore/、ADR 0009)と、トップの冒頭の
  * 立体の沖縄(ADR 0010)。描画の結果が環境で変わりうるので、/explore/ は地図を覆って撮り(下の mask)、
- * トップは WebGL を止めて JavaScript の前の絵(ビルド時の SVG)のまま撮る(下の noWebGL)。
+ * トップは WebGL を止めて JavaScript の前の絵(ビルド時の SVG)のまま撮る(下の noWebGL)。canvas に替わった後の
+ * トップは home-canvas.spec.ts で撮る(ソフトウェア描画で起動するので、ほかのページと別のファイルにする)。
  *
  * ## 撮らないページ
  *

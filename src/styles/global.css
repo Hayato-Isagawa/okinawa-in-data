@@ -398,6 +398,12 @@ main li:not(nav li) > .link-underline:is(:hover, :focus-visible) {
   background-attachment: local, local, scroll, scroll;
 }
 
+/* 枠の中で縦にスクロールし、列見出しを枠の上に固定した表(冒頭の値の表・立体地図のページの表)。
+   Shift+Tab で上へ戻ったとき、フォーカスしたリンクとボタンが列見出しの下に隠れないよう、列見出しの分を空けて見せる */
+.table-scroll:has(> table > thead th.sticky) {
+  scroll-padding-top: 3.5rem;
+}
+
 /* 列の多い表では、横にスクロールしても行見出しを残す。
    border-collapse のままだと、固定したセルの罫線が置いていかれるので分ける。
    印刷では付けない。背景は下の行の強調(tr[data-row-role])に負けるよう :where で書く */
@@ -1236,7 +1242,9 @@ html:has([data-bleed]) {
   position: relative;
   display: grid;
   align-content: end;
-  height: max(36rem, calc(100svh - 4rem));
+  /* 文字を大きくした設定では、文字に合わせて伸びる(上の注記の分は空ける) */
+  min-height: max(36rem, calc(100svh - 4rem));
+  padding-top: 3.5rem;
   margin-top: calc(var(--space-8) * -1);
   margin-inline: calc(50% - 50vw);
   overflow: hidden;
@@ -1275,10 +1283,6 @@ html:has([data-bleed]) {
   max-width: 64rem;
   margin-inline: auto;
   padding-bottom: var(--space-12);
-  pointer-events: none;
-}
-.hero-copy :is(a, button) {
-  pointer-events: auto;
 }
 .hero-copy h1 {
   grid-column: 1 / 8;
@@ -1289,11 +1293,23 @@ html:has([data-bleed]) {
   font-feature-settings: "palt";
   letter-spacing: -0.02em;
 }
-.hero-copy h1 span {
+.hero-copy h1 > span {
   display: block;
   width: fit-content;
-  white-space: nowrap;
+  max-width: 100%;
   background: var(--ground-abyss);
+}
+/* 行は句の切れ目(中の span の境)でだけ折る。収まる幅では 1 行。<wbr> は nowrap の中でも折れるので使わない */
+.hero-copy h1 > span > span {
+  display: inline-block;
+  white-space: nowrap;
+}
+/* 広い画面で説明と横に並べるときは、見出しの列から少しはみ出しても折らない */
+@media (min-width: 861px) {
+  .hero-copy h1 > span {
+    max-width: none;
+    white-space: nowrap;
+  }
 }
 .hero-copy h1:focus {
   outline: none;
@@ -1312,12 +1328,16 @@ html:has([data-bleed]) {
   margin: 0 0 var(--space-6);
   line-height: 1.75;
 }
+/* 3 つを横に並べ、文字を大きくして数字が収まらなくなったら折り返す(数字の中では折らない) */
 .hero-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: var(--space-3);
   margin: 0;
 }
 .hero-stats div {
+  flex: 1 1 0;
+  min-width: min-content;
   display: flex;
   flex-direction: column-reverse;
   gap: var(--space-1);
@@ -1330,6 +1350,7 @@ html:has([data-bleed]) {
 }
 .hero-stats dd {
   margin: 0;
+  white-space: nowrap;
   font-size: 3rem;
   line-height: 1;
   font-weight: 600;
@@ -1421,6 +1442,19 @@ html:has([data-bleed]) {
   border-radius: 50%;
   background: #e9dcc3;
 }
+/* 点の上に置けないときは、点の下に置く */
+.hero-tag[data-below="true"] {
+  transform: translate(-50%, var(--lead, 32px));
+}
+.hero-tag[data-below="true"]::after {
+  top: auto;
+  bottom: 100%;
+}
+.hero-tag[data-below="true"]::before {
+  top: auto;
+  bottom: calc(100% + var(--lead, 32px));
+  margin: 0 0 -3px -3px;
+}
 .hero-tag[data-on="true"] {
   visibility: visible;
   opacity: 1;
@@ -1468,6 +1502,57 @@ html:has([data-bleed]) {
   }
   .hero-stats dt {
     font-size: 0.8125rem;
+  }
+}
+/* 縦に短い画面(横向きのスマートフォン・低い窓)。説明と数字まで地図に重ねると島が隠れ、見出しも最初の画面の
+   下へ出るので、見出しだけを地図の下端に重ね、説明と数字は地図の下に置く。地図の大きさは変えない。
+   境の高さは em なので、文字を大きくした設定ではもっと高い画面からこの組み方になる */
+@media (max-width: 860px) and (max-height: 52rem),
+  (min-width: 861px) and (max-height: 48.75rem) {
+  .hero {
+    grid-template-rows: minmax(max(16rem, calc(100svh - 4rem)), auto) auto;
+    align-content: start;
+    min-height: 0;
+    padding-top: 0;
+  }
+  .hero-stage {
+    position: relative;
+    grid-area: 1 / 1;
+    height: auto;
+  }
+  .hero-copy {
+    display: contents;
+  }
+  .hero-copy h1,
+  .hero-later {
+    grid-column: 1;
+    width: min(100% - 2 * var(--gutter), 64rem - 2 * var(--gutter));
+    margin-inline: auto;
+  }
+  .hero-copy h1 {
+    grid-row: 1;
+    position: relative;
+    align-self: end;
+    margin-top: 3.5rem;
+    margin-bottom: var(--space-8);
+  }
+  .hero-copy h1 > span {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .hero-later {
+    grid-row: 2;
+    padding: var(--space-4) 0 var(--space-8);
+  }
+}
+@media (max-width: 860px) and (max-height: 52rem) {
+  .hero-copy h1 {
+    font-size: min(clamp(1.75rem, 8.6vw, 2.125rem), max(1.5rem, 8svh));
+  }
+}
+@media (min-width: 861px) and (max-height: 48.75rem) {
+  .hero-copy h1 {
+    font-size: min(clamp(2.5rem, 5.6vw, 4.5rem), max(1.5rem, 8svh));
   }
 }
 @media (prefers-reduced-motion: reduce) {

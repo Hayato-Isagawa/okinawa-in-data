@@ -29,17 +29,24 @@ function hasWebGL() {
 async function start() {
   if (!stage || !canvas || !skipButton || !heading || !hasWebGL()) return;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // 動きを流すのは、ページの先頭で読み込んだときだけ(再読み込み・戻るで途中の位置に来たときは流さない)
-  const animate = !reduced && scrollY <= 40;
+  const loaded =
+    document.readyState === "complete"
+      ? Promise.resolve()
+      : new Promise<void>((resolve) =>
+          addEventListener("load", () => resolve(), { once: true })
+        );
   const [{ createHero }, data] = await Promise.all([
     import("./hero-map"),
     fetch("/hero/scene.json").then((r) => {
       if (!r.ok) throw new Error(`冒頭のデータを読めません(${r.status})`);
       return r.json() as Promise<HeroScene>;
     }),
+    loaded,
   ]);
-  // 取りに行く間にスクロールしていたら流さない
-  const go = animate && scrollY <= 40;
+  // 動きを流すのは、# の行き先なしにページの先頭で読み込んだときだけ。再読み込み・戻るで位置が戻るのと、
+  // # の行き先へ移るのは読み込みの終わりごろなので、load の後の 1 コマを待ってから位置を読む
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  const go = !reduced && !location.hash && scrollY <= 40;
   const $ = (sel: string) => stage.querySelector<HTMLElement>(sel)!;
   const hero = createHero(
     data,
@@ -50,6 +57,13 @@ async function start() {
       hi: $("[data-hero-tag='hi']"),
       lo: $("[data-hero-tag='lo']"),
       key: $("[data-hero-key]"),
+      avoid: [
+        $("[data-hero-key] span"),
+        ...document.querySelectorAll<HTMLElement>(
+          "#hero-heading > span, .hero-later"
+        ),
+        skipButton,
+      ],
     },
     { animate: go }
   );
@@ -61,7 +75,8 @@ async function start() {
   const finish = () => {
     const hadFocus = document.activeElement === skipButton;
     skipButton.hidden = true;
-    if (hadFocus) heading.focus();
+    // 見出しは画面の中にあるとは限らない(フォーカスを置いたままスクロールしたとき)。スクロールは動かさない
+    if (hadFocus) heading.focus({ preventScroll: true });
   };
   if (go) {
     skipButton.hidden = false;

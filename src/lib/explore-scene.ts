@@ -381,13 +381,24 @@ export function buildHero(): { scene: HeroScene; indicator: ExploreIndicator } {
       f.geometry.type === "Polygon"
         ? [f.geometry.coordinates]
         : f.geometry.coordinates;
+    // 小さな島(北小島・入砂島など)は 0.5 の間引きで 3 点に満たなくなるので、外周だけは細かい間引きで残す
+    // (尖閣諸島も、ほかの島と同じく描く。ADR 0010 の決定 4)
     const s = withoutIotorishima(name, raw)
-      .map((poly) =>
-        poly
-          .map((ring) => thinRing(ring.map(project), 0.5))
-          .filter((r): r is Pt[] => r !== null)
-      )
+      .map((poly) => {
+        const [outer, ...holes] = poly.map((ring) => ring.map(project));
+        const kept = thinRing(outer, 0.5) ?? thinRing(outer, 0.1);
+        if (!kept) return [];
+        return [
+          kept,
+          ...holes
+            .map((ring) => thinRing(ring, 0.5))
+            .filter((r): r is Pt[] => r !== null),
+        ];
+      })
       .filter((poly) => poly.length > 0);
+    const dropped = raw.length - (name === "久米島町" ? 1 : 0) - s.length;
+    if (dropped !== 0)
+      throw new Error(`${name} の島が ${dropped} 個、点が少なすぎて描けません`);
     const biggest = s
       .map((poly) => ringCentroid(poly[0]))
       .sort((p, q) => Math.abs(q.area) - Math.abs(p.area))[0];
