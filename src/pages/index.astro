@@ -3,22 +3,19 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import DatasetCard from "../components/DatasetCard.astro";
 import MapExplorer from "../components/MapExplorer.astro";
 import GapBars from "../components/GapBars.astro";
-import { getAllDatasets } from "../lib/datasets";
+import MakingSteps from "../components/MakingSteps.astro";
+import { getAllDatasets, getDataset } from "../lib/datasets";
+import { POPULAR_DATASET_IDS, POPULAR_PERIOD } from "../data/popular";
 
 const datasets = getAllDatasets();
-const recent = [...datasets]
-  .sort((a, b) => {
-    const lastA = a.changelog[a.changelog.length - 1]?.date ?? "";
-    const lastB = b.changelog[b.changelog.length - 1]?.date ?? "";
-    return lastB.localeCompare(lastA);
-  })
-  .slice(0, 4);
-
-const features = [
-  { title: "元の資料にすぐ戻れる" },
-  { title: "CSV・JSON でそのまま使える" },
-  { title: "作り方まで確かめられる" },
-];
+const popular = POPULAR_DATASET_IDS.map((id) => getDataset(id));
+const dateJa = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${y}年${m}月${d}日`;
+};
+// 同じ年なら、終わりの日付の年を省く
+const sameYear = POPULAR_PERIOD.from.slice(0, 4) === POPULAR_PERIOD.to.slice(0, 4);
+const popularPeriod = `${dateJa(POPULAR_PERIOD.from)}〜${sameYear ? dateJa(POPULAR_PERIOD.to).replace(/^\d+年/, "") : dateJa(POPULAR_PERIOD.to)}`;
 ---
 
 <BaseLayout
@@ -68,52 +65,18 @@ const features = [
     <MapExplorer />
   </div>
 
-  <div class="mt-12">
-    <p class="display-en text-xs font-bold tracking-[0.25em]" style="color: var(--color-accent);">KEY FIGURES</p>
-    <h2 class="mt-1 text-2xl font-bold">沖縄の数字、まずこの3つ</h2>
-    <div class="mt-5">
-      <GapBars />
+  <GapBars />
+
+  <section aria-labelledby="popular-heading" class="popular">
+    <h2 id="popular-heading" class="fig-title font-bold">よく見られている<wbr />データセット</h2>
+    <p class="fig-note">{popularPeriod}に、ページがよく開かれた順です。</p>
+    <div class="mt-6 grid gap-5 sm:grid-cols-2">
+      {popular.map((meta) => <DatasetCard meta={meta} />)}
     </div>
-  </div>
-
-  {
-    recent.length > 0 && (
-      <section aria-labelledby="recent-heading" class="mt-14">
-        <div class="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p class="display-en text-xs font-bold tracking-[0.25em]" style="color: var(--color-accent);">DATASETS</p>
-            <h2 id="recent-heading" class="mt-1 text-2xl font-bold">
-              データセット
-            </h2>
-          </div>
-          <a href="/datasets/" class="link-underline hit-area text-sm font-bold" style="color: var(--color-accent);">
-            すべて見る →
-          </a>
-        </div>
-        <div class="mt-5 grid gap-5 sm:grid-cols-2">
-          {recent.map((meta) => (
-            <DatasetCard meta={meta} />
-          ))}
-        </div>
-      </section>
-    )
-  }
-
-  <section class="on-ocean mt-14 p-8 text-center" style="background: var(--color-ocean-deep);">
-    <h2 class="text-xl font-bold text-white">データの作り方も、公開しています</h2>
-    <p class="mx-auto mt-2 max-w-xl text-sm text-white/90" style="text-wrap: balance;">
-      どの数字も、一次資料と照らし合わせてから載せています。作業の手順も公開しているので、元の資料までたどれます。
+    <p class="target-row mt-4 text-sm font-bold">
+      <a href="/datasets/" class="hit-area link-underline">すべてのデータセット({datasets.length}件)</a>
     </p>
-    <ul class="mx-auto mt-6 grid max-w-2xl gap-3 text-left text-sm font-medium text-white/95 sm:grid-cols-3">
-      {features.map((f) => <li class="border-l-[3px] pl-3" style="border-color: #67e8f9;">{f.title}</li>)}
-    </ul>
-    <div class="mt-6 flex flex-wrap justify-center gap-3">
-      <a href="/methodology/" class="btn-ghost" style="border-color: rgba(255,255,255,0.6); color: #ffffff;">
-        データの作り方
-      </a>
-      <a href="/datasets/" class="bg-white px-6 py-2.5 font-bold" style="color: var(--color-ink-accent);">
-        データセットを見る
-      </a>
-    </div>
   </section>
+
+  <MakingSteps />
 </BaseLayout>

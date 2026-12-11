@@ -8,6 +8,7 @@ import {
   NARROW_CHART_WIDTH,
   renderBarRankingSvg,
 } from "../src/lib/chart";
+import { POPULAR_DATASET_IDS, POPULAR_PERIOD } from "../src/data/popular";
 
 const DATASET = "/datasets/gakuryoku-chosa-r7-todofuken/";
 
@@ -773,7 +774,10 @@ test.describe("トップの代表数値の棒", () => {
             row: row.dataset.row!,
             column: row.dataset.column!,
             value: row.dataset.value!,
-            shown: row.querySelector(".gap-value")!.textContent!,
+            // 単位の span の前の文字(値そのもの)
+            shown: row
+              .querySelector(".gap-value")!
+              .firstChild!.textContent!.trim(),
             width: row.querySelector(".gap-bar")!.getBoundingClientRect().width,
           })
         ),
@@ -801,7 +805,7 @@ test.describe("トップの代表数値の棒", () => {
         expect(cells?.[column], `${id}: ${row.row} / ${row.column}`).toBe(
           row.value
         );
-        expect(row.shown).toContain(row.value);
+        expect(row.shown).toBe(row.value);
         expect(row.width).toBeGreaterThan(0);
       }
       const expected = Number(okinawa.value) / Number(national.value);
@@ -1096,8 +1100,9 @@ test.describe("トップの代表数値の棒", () => {
     expect(strip.label).toBe(`沖縄県 ${okinawa}`);
     // 順位の文は、表の値から数え直したものと一致する
     const rank = values.filter((v) => v > okinawa).length + 1;
-    expect(strip.summary).toContain(`${values.length}都道府県のうち`);
-    expect(strip.summary).toContain(`値の大きい順で${rank}番目`);
+    expect(strip.summary.replace(/\s+/g, "")).toBe(
+      `${rank}番目沖縄県は人口1,000人あたり${okinawa}人。${values.length}都道府県のうち、値の大きい順で${rank}番目です。`
+    );
   });
 
   for (const width of [320, 390]) {
@@ -1141,6 +1146,368 @@ test.describe("トップの代表数値の棒", () => {
       expect(await page.locator("[data-gap-row]").count()).toBeGreaterThan(0);
     });
   }
+});
+
+test.describe("トップの数字の章の図", () => {
+  const csv = (id: string) =>
+    readFileSync(`data/datasets/${id}/data.csv`, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => line.split(","));
+
+  test("就学援助の差と推移の表は、CSV の値から作られている", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const lines = csv("shugaku-enjo-keinen");
+    const [first, last] = [lines[1], lines[lines.length - 1]];
+    // 差は、桁の多い方のセルの小数の桁で書く(GapBars の diff と同じ前提)
+    const decimals = (cell: string) => cell.split(".")[1]?.length ?? 0;
+    const gap = (row: string[]) =>
+      (Number(row[1]) - Number(row[2])).toFixed(
+        Math.max(decimals(row[1]), decimals(row[2]))
+      );
+    const detail = page.locator(".fig-detail", {
+      has: page.locator("#enjo-trend-table"),
+    });
+    const squash = async (sel: string) =>
+      (await detail.locator(sel).textContent())!.replace(/\s+/g, "");
+    expect(await squash(".fig-rank-num")).toBe(`${gap(last)}ポイント`);
+    expect(await squash(".fig-rank-text")).toBe(
+      `${last[0]}の、全国平均との差。${first[0]}は${gap(first)}ポイントでした`
+    );
+    const table = await page
+      .locator("#enjo-trend-table tbody tr")
+      .evaluateAll((trs) =>
+        trs.map((tr) => [...tr.children].map((c) => c.textContent!.trim()))
+      );
+    expect(table).toEqual(lines.slice(1));
+    // 折れ線はテーマページと同じ部品(幅ごとの版と文字の検査がそのまま効く)
+    await expect(detail.locator(".chart-switch")).toHaveCount(1);
+    const label = (await detail
+      .locator('[role="img"]')
+      .getAttribute("aria-label"))!;
+    expect(label).toBe(
+      `就学援助率の推移。沖縄県は${first[0]}${first[1]}%から${last[0]}${last[1]}%、全国平均は${first[2]}%から${last[2]}%。`
+    );
+  });
+
+  test("就学援助の推移の図には、CSV に無い年度の注記が、meta.json の注意書きのまま 1 つ出る", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const years = csv("shugaku-enjo-keinen")
+      .slice(1)
+      .map((row) => row[0]);
+    const meta = JSON.parse(
+      readFileSync("data/datasets/shugaku-enjo-keinen/meta.json", "utf8")
+    ) as { caveats: string[] };
+    const unlisted = meta.caveats.filter((c) => {
+      const year = c.match(/^(.+?年度)率/)?.[1];
+      return (
+        year !== undefined && !years.includes(year) && c.includes("未収録")
+      );
+    });
+    expect(unlisted).toHaveLength(1);
+    const notes = page
+      .locator(".fig-detail", {
+        has: page.locator("#enjo-trend-table"),
+      })
+      .locator(".fig-caveat");
+    await expect(notes).toHaveCount(1);
+    expect((await notes.textContent())!.trim()).toBe(unlisted[0]);
+  });
+
+  test("5 教科の点の位置・値・表と、下回る教科の数は CSV に一致する", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const lines = csv("gakuryoku-chosa-r7-todofuken");
+    const subjects = lines[0].slice(1);
+    const okinawa = lines.find((l) => l[0] === "沖縄県")!;
+    const national = lines.find((l) => l[0] === "全国（公立）")!;
+    const shown = await page.evaluate(() => {
+      const ticks = [...document.querySelectorAll(".subjects-scale span")].map(
+        (t) => Number(t.textContent)
+      );
+      return {
+        lo: Math.min(...ticks),
+        hi: Math.max(...ticks),
+        rows: [...document.querySelectorAll<HTMLElement>(".subjects-row")].map(
+          (row) => {
+            const track = row
+              .querySelector(".subjects-track")!
+              .getBoundingClientRect();
+            const at = (sel: string) => {
+              const box = row.querySelector(sel)!.getBoundingClientRect();
+              return (box.left + box.width / 2 - track.left) / track.width;
+            };
+            return {
+              subject: row
+                .querySelector(".subjects-label")!
+                .textContent!.trim(),
+              okinawa: row
+                .querySelector(".subjects-value-okinawa")!
+                .textContent!.trim(),
+              national: row
+                .querySelector(".subjects-value-national")!
+                .textContent!.trim(),
+              okinawaAt: at(".subjects-dot-okinawa"),
+              nationalAt: at(".subjects-dot-national"),
+            };
+          }
+        ),
+        table: [...document.querySelectorAll("#subjects-table tbody tr")].map(
+          (tr) => [...tr.children].map((c) => c.textContent!.trim())
+        ),
+        rankNum: document
+          .querySelector(".fig-detail:has(.subjects) .fig-rank-num")!
+          .textContent!.replace(/\s+/g, ""),
+        rank: document.querySelector(".fig-detail:has(.subjects) .fig-rank")!
+          .textContent!,
+      };
+    });
+    expect(shown.rows.map((r) => r.subject)).toEqual(subjects);
+    subjects.forEach((subject, i) => {
+      const row = shown.rows[i];
+      const ok = okinawa[i + 1];
+      const nat = national[i + 1];
+      expect(row.okinawa, subject).toBe(ok);
+      expect(row.national, subject).toBe(nat);
+      const pos = (v: string) => (Number(v) - shown.lo) / (shown.hi - shown.lo);
+      expect(Math.abs(row.okinawaAt - pos(ok)), subject).toBeLessThan(0.005);
+      expect(Math.abs(row.nationalAt - pos(nat)), subject).toBeLessThan(0.005);
+      expect(shown.table[i]).toEqual([subject, ok, nat]);
+    });
+    const below = subjects.filter(
+      (_, i) => Number(okinawa[i + 1]) < Number(national[i + 1])
+    ).length;
+    expect(shown.rankNum).toBe(`${below}教科`);
+    expect(shown.rank).toMatch(
+      below === subjects.length
+        ? new RegExp(`${subjects.length}教科すべてで`)
+        : new RegExp(`${subjects.length}教科のうち${below}教科で`)
+    );
+  });
+
+  for (const width of [320, 390, 768, 1280]) {
+    test(`${width}px で、5 教科の値の札が図に収まり、互いに重ならない`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/");
+      const wrong = await page.evaluate(() => {
+        const out: string[] = [];
+        const frame = document
+          .querySelector(".subjects")!
+          .getBoundingClientRect();
+        for (const row of document.querySelectorAll(".subjects-row")) {
+          const boxes = [
+            ".subjects-value-okinawa",
+            ".subjects-dot-okinawa",
+            ".subjects-dot-national",
+            ".subjects-value-national",
+          ].map((sel) => row.querySelector(sel)!.getBoundingClientRect());
+          const name = row.querySelector(".subjects-label")!.textContent;
+          for (const box of boxes) {
+            if (box.left < frame.left - 0.5 || box.right > frame.right + 0.5) {
+              out.push(`${name}: 図の外`);
+            }
+          }
+          // 左から順に並ぶ札・点・点・札(低い方の札は左、高い方の札は右)が重ならない
+          const sorted = [...boxes].sort((a, b) => a.left - b.left);
+          const [lowLabel, , , highLabel] = sorted;
+          const dots = sorted.slice(1, 3);
+          if (lowLabel.right > dots[0].left + 0.5)
+            out.push(`${name}: 左の札が点に重なる`);
+          if (highLabel.left < dots[1].right - 0.5)
+            out.push(`${name}: 右の札が点に重なる`);
+        }
+        return out;
+      });
+      expect(wrong).toEqual([]);
+      expect(await page.locator(".subjects-row").count()).toBeGreaterThan(0);
+    });
+  }
+
+  test("5 教科の図は、動きを許す設定ではスクロールに合わせて現れ、点の位置はどこで止めても値の位置のまま", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    expect(
+      await page.evaluate(() => CSS.supports("animation-timeline: view()"))
+    ).toBe(true);
+    // 要素ごとのアニメーションの名前と、進める timeline
+    const animated = await page
+      .locator(".subjects-dot-okinawa, .subjects-line, .subjects-value-okinawa")
+      .evaluateAll((els) =>
+        els.map((el) => {
+          const s = getComputedStyle(el);
+          return `${el.classList[0]} ${el.classList[1] ?? ""} / ${s.animationName} / ${s.animationTimeline}`;
+        })
+      );
+    expect(animated.length).toBe(15);
+    for (const line of animated) {
+      expect(line).toMatch(
+        /^(subjects-dot subjects-dot-okinawa \/ subjects-pop|subjects-line  \/ subjects-fade|display-en subjects-value \/ subjects-fade) \/ --subjects$/
+      );
+    }
+    // 図が画面に入りきる前・入りきってから中央までの途中・末尾の 3 つの位置で測る
+    const states = await page.evaluate(async () => {
+      const figure = document.querySelector(".subjects")!;
+      const box = figure.getBoundingClientRect();
+      const top = box.top + scrollY;
+      const h = innerHeight;
+      const enter = top + box.height - h;
+      const center = top + box.height / 2 - h / 2;
+      const out = [];
+      for (const [name, y] of [
+        ["before", Math.max(0, enter - 200)],
+        ["mid", (enter + center) / 2],
+        ["end", document.documentElement.scrollHeight],
+      ] as const) {
+        scrollTo({ top: y, behavior: "instant" });
+        await new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r))
+        );
+        out.push({
+          name,
+          rows: [
+            ...document.querySelectorAll<HTMLElement>(".subjects-track"),
+          ].map((track) => {
+            const t = track.getBoundingClientRect();
+            const o =
+              parseFloat(getComputedStyle(track).getPropertyValue("--o")) / 100;
+            const n =
+              parseFloat(getComputedStyle(track).getPropertyValue("--n")) / 100;
+            const dot = track.querySelector<HTMLElement>(
+              ".subjects-dot-okinawa"
+            )!;
+            const line = track.querySelector<HTMLElement>(".subjects-line")!;
+            const label = track.querySelector<HTMLElement>(
+              ".subjects-value-okinawa"
+            )!;
+            const d = dot.getBoundingClientRect();
+            const l = line.getBoundingClientRect();
+            return {
+              dotOff: Math.abs((d.left + d.width / 2 - t.left) / t.width - o),
+              lineOff: Math.max(
+                Math.abs((l.left - t.left) / t.width - Math.min(o, n)),
+                Math.abs((l.right - t.left) / t.width - Math.max(o, n))
+              ),
+              dot: Number(getComputedStyle(dot).opacity),
+              line: Number(getComputedStyle(line).opacity),
+              label: Number(getComputedStyle(label).opacity),
+            };
+          }),
+        });
+      }
+      return out;
+    });
+    for (const { name, rows } of states) {
+      expect(rows.length, name).toBe(5);
+      for (const row of rows) {
+        // 点の中心と線の両端は、どの位置でも値の位置(scale で縮んでも中心は動かない)
+        expect(row.dotOff, name).toBeLessThan(0.005);
+        expect(row.lineOff, name).toBeLessThan(0.005);
+        const expected = { before: [0, 0], mid: [0.05, 0.95], end: [1, 1] }[
+          name
+        ];
+        for (const op of [row.dot, row.line, row.label]) {
+          expect(op, name).toBeGreaterThanOrEqual(expected[0]);
+          expect(op, name).toBeLessThanOrEqual(expected[1]);
+        }
+      }
+    }
+  });
+
+  test("動きを減らす設定と印刷では、5 教科の図は最初から最終の状態", async ({
+    page,
+  }) => {
+    for (const media of [
+      { reducedMotion: "reduce" as const },
+      { media: "print" as const, reducedMotion: "no-preference" as const },
+    ]) {
+      await page.emulateMedia(media);
+      await page.goto("/");
+      const names = await page
+        .locator(
+          ".subjects-dot-okinawa, .subjects-line, .subjects-value-okinawa"
+        )
+        .evaluateAll((els) =>
+          els.map((el) => getComputedStyle(el).animationName)
+        );
+      expect(names.length).toBeGreaterThan(0);
+      expect(new Set(names)).toEqual(new Set(["none"]));
+    }
+  });
+});
+
+test("よく見られているデータセットは、popular.ts の順に並ぶ", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const hrefs = await page
+    .locator("section[aria-labelledby='popular-heading'] .card-link")
+    .evaluateAll((els) => els.map((el) => el.getAttribute("href")));
+  expect(hrefs).toEqual(POPULAR_DATASET_IDS.map((id) => `/datasets/${id}/`));
+  const note = await page
+    .locator("section[aria-labelledby='popular-heading'] .fig-note")
+    .textContent();
+  const [fy, fm, fd] = POPULAR_PERIOD.from.split("-").map(Number);
+  const [ty, tm, td] = POPULAR_PERIOD.to.split("-").map(Number);
+  // 同じ年なら後ろの年は省く
+  const period = `${fy}年${fm}月${fd}日〜${ty === fy ? "" : `${ty}年`}${tm}月${td}日`;
+  expect(note!.trim()).toBe(`${period}に、ページがよく開かれた順です。`);
+});
+
+test("作り方の章の出典と CSV の行は、meta.json と CSV のまま", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const meta = JSON.parse(
+    readFileSync("data/datasets/seikatsu-hogo-todofuken/meta.json", "utf8")
+  );
+  const lines = readFileSync(
+    "data/datasets/seikatsu-hogo-todofuken/data.csv",
+    "utf8"
+  ).split("\n");
+  const okinawa = lines.find((l) => l.startsWith("沖縄県,"))!;
+  // 人員と保護率は第9表、分母の推計人口は参考第2表から取っている。両方へのリンクが要る
+  const source = page.locator(".making [data-step='source']");
+  const tables = ["第9表", "参考第2表"].map((no) =>
+    meta.sources.find((s: { title: string }) =>
+      s.title.startsWith(`被保護者調査(令和6年度確定値) ${no} `)
+    )!
+  );
+  expect(
+    await source
+      .locator("a")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("href")))
+  ).toEqual(tables.flatMap((t) => [t.url, t.archiveUrl]));
+  for (const t of tables) {
+    await expect(source).toContainText(t.retrievedAt);
+    await expect(source).toContainText(t.publisher);
+  }
+  await expect(page.locator(".making [data-step='csv'] .num")).toHaveText(
+    okinawa
+  );
+  await expect(page.locator(".making [data-step='csv']")).toContainText(
+    `列: ${lines[0].split(",").join(", ")}`
+  );
+  const rate = okinawa.split(",")[3];
+  expect(
+    (await page
+      .locator(".making [data-step='page'] .making-step-big")
+      .textContent())!.replace(/\s+/g, "")
+  ).toBe(`${rate}人`);
+  await expect(page.locator(".making-example")).toContainText(`「${rate}人」`);
+  await expect(page.locator(".making [data-step='verify']")).toContainText(
+    meta.conversion.convertedAt
+  );
 });
 
 test.describe("ヘッダーの現在地", () => {
