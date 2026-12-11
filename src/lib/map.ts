@@ -219,7 +219,7 @@ function legendHtml(
   const noteHtml = note
     ? `<span style="flex-basis:100%; font-weight:400; color:#4a6572;">${escapeAttr(note)}</span>`
     : "";
-  return `<div style="display:flex; flex-wrap:wrap; gap:0.4rem 0.9rem; font-size:0.75rem; margin-bottom:0.75rem;"><span style="font-weight:600;">${escapeAttr(label)}:</span>${items}${noteHtml}</div>`;
+  return `<div style="display:flex; flex-wrap:wrap; gap:0.4rem 0.9rem; font-size:0.8125rem; margin-bottom:0.75rem;"><span style="font-weight:500;">${escapeAttr(label)}:</span>${items}${noteHtml}</div>`;
 }
 
 /** 各拡大パネルの実際の位置を県域全体図に示すロケーターミニマップ */
@@ -477,9 +477,9 @@ export function renderOkinawaMunicipalityMapSvg(params: {
     }
     // 先島・大東は「別枠拡大」であることを実線の細枠で明示(地図のインセット作法)
     const frame = panel.names
-      ? " border:1px solid #9fc3d4; border-radius:0.5rem; padding:0.4rem 0.5rem;"
+      ? " border:1px solid #9fc3d4; padding:0.4rem 0.5rem;"
       : "";
-    return `<div style="${frame}"><p style="margin:0 0 0.25rem; font-size:0.8rem; color:#4a6572;">${panel.title}${panel.names ? "(拡大)" : ""}</p>${svg}</div>`;
+    return `<div style="${frame}"><p style="margin:0 0 0.25rem; font-size:0.8125rem; color:#4a6572;">${panel.title}${panel.names ? "(拡大)" : ""}</p>${svg}</div>`;
   });
 
   // 位置関係のロケーター(各パネルの範囲を県域全体図に示す)
@@ -488,7 +488,7 @@ export function renderOkinawaMunicipalityMapSvg(params: {
     { label: "宮古・八重山", bbox: [122.8, 23.95, 125.6, 25.1] },
     { label: "大東", bbox: [131.05, 25.7, 131.45, 26.05] },
   ]);
-  const locatorPanel = `<div><p style="margin:0 0 0.25rem; font-size:0.8rem; color:#4a6572;">位置関係(枠=各図の範囲)</p>${locator}</div>`;
+  const locatorPanel = `<div><p style="margin:0 0 0.25rem; font-size:0.8125rem; color:#4a6572;">位置関係(枠=各図の範囲)</p>${locator}</div>`;
 
   const legend = legendHtml(label, legendLabels, legendColors, legendNote);
   // 本島(全幅)→[宮古・八重山+大東+位置関係](横並び・幅不足時は折返し)の2段。

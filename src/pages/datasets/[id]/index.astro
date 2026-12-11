@@ -236,29 +236,29 @@ const temporalText =
 
 <BaseLayout title={`${meta.title} | データでみる沖縄`} description={meta.description} jsonLd={datasetJsonLd}>
   <nav aria-label="パンくず" class="text-sm">
-    <ol role="list" class="flex flex-wrap gap-x-2 gap-y-0.5" style="color: var(--color-sub);">
-      <li><a href="/" class="link-underline">トップ</a></li>
+    <ol role="list" class="flex flex-wrap gap-x-2 gap-y-2.5" style="color: var(--color-sub);">
+      <li><a href="/" class="hit-area link-underline">トップ</a></li>
       <li aria-hidden="true">/</li>
-      <li><a href="/datasets/" class="link-underline">データセット</a></li>
+      <li><a href="/datasets/" class="hit-area link-underline">データセット</a></li>
       <li aria-hidden="true">/</li>
       <li aria-current="page">{meta.title}</li>
     </ol>
   </nav>
 
-  <div class="mt-4 flex flex-wrap items-center gap-2">
+  <div class="mt-5 flex flex-wrap items-center gap-2">
     {
       meta.themes.map((theme) =>
         THEME_PAGES[theme] ? (
           <a
             href={THEME_PAGES[theme]}
-            class="rounded-full px-2.5 py-0.5 text-xs font-bold text-white no-underline"
+            class="hit-area px-2.5 py-0.5 text-sm font-bold text-white no-underline"
             style="background: var(--color-ocean-deep);"
           >
             {THEME_LABELS[theme]}
           </a>
         ) : (
           <span
-            class="rounded-full px-2.5 py-0.5 text-xs font-bold text-white"
+            class="px-2.5 py-0.5 text-sm font-bold text-white"
             style="background: var(--color-ocean-deep);"
           >
             {THEME_LABELS[theme]}
@@ -273,7 +273,7 @@ const temporalText =
   {
     meta.status === "draft" && (
       <p
-        class="mt-4 rounded-lg border px-4 py-3 text-sm"
+        class="mt-4 border px-4 py-3 text-sm"
         style="border-color: #d97706; background: #fffbeb;"
       >
         <strong>検証中:</strong>
@@ -299,10 +299,10 @@ const temporalText =
     meta.readingGuide && (
       <aside
         aria-label="この数字の読み方"
-        class="mt-4 rounded-lg border p-4"
+        class="mt-4 border p-4"
         style="border-color: var(--color-line); background: var(--color-accent-soft);"
       >
-        <p class="font-semibold">この数字の読み方</p>
+        <p class="font-medium">この数字の読み方</p>
         <p class="mt-1 text-sm">{meta.readingGuide}</p>
         <p class="mt-2 text-xs">
           統計・制度の用語は<a href="/glossary/" class="link-underline" style="color: var(--color-accent);">用語集</a>で平易に説明しています。
@@ -351,10 +351,10 @@ const temporalText =
   <section aria-labelledby="meta-heading" class="my-8">
     <h2 id="meta-heading" class="text-xl font-bold">メタデータ</h2>
     <dl
-      class="mt-4 grid gap-x-8 gap-y-3 rounded-lg border p-4 sm:grid-cols-[auto_1fr]"
+      class="mt-4 grid gap-x-8 gap-y-3 border p-4 sm:grid-cols-[auto_1fr]"
       style="border-color: var(--color-line); background: var(--color-card);"
     >
-      <dt class="font-semibold">ライセンス</dt>
+      <dt class="font-bold">ライセンス</dt>
       <dd>
         <a href={meta.license.url} rel="noopener noreferrer" target="_blank" class="link-underline" style="color: var(--color-accent);">
           {meta.license.name}
@@ -362,16 +362,16 @@ const temporalText =
         <span class="num text-sm" style="color: var(--color-sub);">({meta.license.confirmedAt} 確認)</span>
         {meta.license.note && <span class="block text-sm" style="color: var(--color-sub);">{meta.license.note}</span>}
       </dd>
-      <dt class="font-semibold">対象期間</dt>
+      <dt class="font-bold">対象期間</dt>
       <dd class="num">{temporalText}({meta.temporal.granularity})</dd>
-      <dt class="font-semibold">地域粒度</dt>
+      <dt class="font-bold">地域粒度</dt>
       <dd>{meta.spatial.area} / {meta.spatial.level}単位</dd>
-      <dt class="font-semibold">更新周期</dt>
+      <dt class="font-bold">更新周期</dt>
       <dd>
         {meta.updateFrequency}
         {meta.nextExpectedUpdate && <span class="text-sm" style="color: var(--color-sub);">(次回目安: {meta.nextExpectedUpdate})</span>}
       </dd>
-      <dt class="font-semibold">変換方法</dt>
+      <dt class="font-bold">変換方法</dt>
       <dd>
         {meta.conversion.method}
         <span class="block text-sm" style="color: var(--color-sub);">
@@ -401,7 +401,7 @@ const temporalText =
       {
         meta.changelog.map((entry) => (
           <li class="text-sm">
-            <span class="num font-semibold">{entry.date}</span> — {entry.description}
+            <span class="num font-medium">{entry.date}</span> — {entry.description}
           </li>
         ))
       }
@@ -414,8 +414,8 @@ const temporalText =
         <h2 id="related-heading" class="text-xl font-bold">関連データセット</h2>
         <ul class="mt-3 list-disc pl-6">
           {meta.relatedDatasets.map((relId) => (
-            <li>
-              <a href={`/datasets/${relId}/`} class="link-underline" style="color: var(--color-accent);">
+            <li class="target-row">
+              <a href={`/datasets/${relId}/`} class="hit-area link-underline" style="color: var(--color-accent);">
                 {getAllDatasets().find((d) => d.id === relId)?.title ?? relId}
               </a>
             </li>

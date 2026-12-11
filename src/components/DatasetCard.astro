@@ -25,14 +25,14 @@ const temporalText =
         THEME_PAGES[theme] ? (
           <a
             href={THEME_PAGES[theme]}
-            class="relative z-10 rounded-full px-2.5 py-0.5 text-xs font-bold text-white no-underline"
+            class="hit-area z-10 px-2.5 py-0.5 text-sm font-bold text-white no-underline"
             style="background: var(--color-ocean-deep);"
           >
             {THEME_LABELS[theme]}
           </a>
         ) : (
           <span
-            class="rounded-full px-2.5 py-0.5 text-xs font-bold text-white"
+            class="px-2.5 py-0.5 text-sm font-bold text-white"
             style="background: var(--color-ocean-deep);"
           >
             {THEME_LABELS[theme]}
@@ -42,7 +42,7 @@ const temporalText =
     }
     {
       meta.status === "draft" && (
-        <span class="rounded-full border px-2.5 py-0.5 text-xs font-semibold" style="border-color: var(--color-line); color: var(--color-sub);">
+        <span class="border px-2.5 py-0.5 text-xs font-medium" style="border-color: var(--color-line); color: var(--color-sub);">
           検証中
         </span>
       )

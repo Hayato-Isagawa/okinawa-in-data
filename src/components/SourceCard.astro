@@ -27,13 +27,13 @@ const FORMAT_LABELS: Record<DatasetSource["format"], string> = {
         <li
           class="card p-4"
         >
-          <p class="font-semibold">{source.publisher}</p>
-          <p class="mt-1">
+          <p class="font-medium">{source.publisher}</p>
+          <p class="target-row">
             <a
               href={source.url}
               rel="noopener noreferrer"
               target="_blank"
-              class="link-underline"
+              class="hit-area link-underline"
               style="color: var(--color-accent);"
             >
               {source.title}({FORMAT_LABELS[source.format]})
@@ -48,12 +48,12 @@ const FORMAT_LABELS: Record<DatasetSource["format"], string> = {
             </p>
           )}
           {source.archiveUrl && (
-            <p class="mt-1 text-sm">
+            <p class="target-row text-sm">
               <a
                 href={source.archiveUrl}
                 rel="noopener noreferrer"
                 target="_blank"
-                class="link-underline"
+                class="hit-area link-underline"
                 style="color: var(--color-accent);"
               >
                 アーカイブ(取得時点のスナップショット)

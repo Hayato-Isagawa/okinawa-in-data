@@ -12,25 +12,25 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   </p>
 
   <ol class="mt-8 space-y-6">
-    <li class="rounded-lg border p-5" style="border-color: var(--color-line); background: var(--color-card);">
+    <li class="border p-5" style="border-color: var(--color-line); background: var(--color-card);">
       <h2 class="text-lg font-bold">1. 一次資料の取得</h2>
       <p class="mt-2 text-sm">
         発行元(国・県など公的機関)のページから資料を取得し、URL・取得日を記録します。年度ごとに URL が変わる資料は、その旨をデータセットの出典欄に明記します。
       </p>
     </li>
-    <li class="rounded-lg border p-5" style="border-color: var(--color-line); background: var(--color-card);">
+    <li class="border p-5" style="border-color: var(--color-line); background: var(--color-card);">
       <h2 class="text-lg font-bold">2. テキストの取り出しと表への変換</h2>
       <p class="mt-2 text-sm">
         PDF は <code>pdftotext -layout</code> で生テキストに変換し、そのまま照合用の記録として保存します。生テキストから CSV への変換は専用スクリプトで行い、セル結合の解釈や欠損の扱いなど判断を要した点はすべてメモに記録します。
       </p>
     </li>
-    <li class="rounded-lg border p-5" style="border-color: var(--color-line); background: var(--color-card);">
+    <li class="border p-5" style="border-color: var(--color-line); background: var(--color-card);">
       <h2 class="text-lg font-bold">3. 原文との突き合わせ(逐語照合)</h2>
       <p class="mt-2 text-sm">
         変換した数値は一次資料の原文と1件ずつ突き合わせます。照合が完了するまでデータセットは「検証中」と表示し、引用を推奨しません。
       </p>
     </li>
-    <li class="rounded-lg border p-5" style="border-color: var(--color-line); background: var(--color-card);">
+    <li class="border p-5" style="border-color: var(--color-line); background: var(--color-card);">
       <h2 class="text-lg font-bold">4. 機械検証</h2>
       <p class="mt-2 text-sm">
         メタデータ(出典・ライセンス・列定義)と CSV の整合(行数・列名・数値型・欠損)を検証スクリプトが全件チェックし、通過したものだけを公開します。CSV と JSON は同一データから機械生成され、手編集しません。

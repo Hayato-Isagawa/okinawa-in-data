@@ -78,9 +78,9 @@ const citationText = `出典: ${citation}をもとに「データでみる沖縄
       キーの配列にあります(Python 例:
       <code>pd.json_normalize(obj, record_path="records")</code>)。
     </p>
-    <p class="mt-4 text-sm font-semibold">利用時の出典表記例</p>
+    <p class="mt-4 text-sm font-medium">利用時の出典表記例</p>
     <p
-      class="mt-1 rounded border px-3 py-2 text-sm select-all"
+      class="mt-1 border px-3 py-2 text-sm select-all"
       style="border-color: var(--color-line); background: var(--color-bg);"
       id="citation-text"
     >
@@ -89,7 +89,7 @@ const citationText = `出典: ${citation}をもとに「データでみる沖縄
     <button
       type="button"
       id="citation-copy"
-      class="mt-2 hidden rounded border px-3 py-1 text-sm"
+      class="mt-2 hidden min-h-11 border px-3 py-1 text-sm"
       style="border-color: var(--color-line); color: var(--color-accent);"
     >
       出典表記をコピー

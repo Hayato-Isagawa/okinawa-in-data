@@ -22,7 +22,7 @@ const first = indicators[0].key;
     </span>
   </p>
   <noscript>
-    <p class="mt-4 rounded border px-3 py-2 text-sm" style="border-color: var(--color-line);">
+    <p class="mt-4 border px-3 py-2 text-sm" style="border-color: var(--color-line);">
       JavaScript が無効のため、立体の地図と指標の切替は使えません。下に、すべての指標の表を並べて表示しています。色分けの地図は<a href="/" class="link-underline">トップページ</a>にあります。
     </p>
     <!-- is:inline: Astro に抜き取らせず、noscript の中に残す(JS が有効なときに効かせない) -->
@@ -43,7 +43,7 @@ const first = indicators[0].key;
       <select
         id="explore-indicator"
         autocomplete="off"
-        class="explore-select rounded-lg border px-3 py-2 text-base"
+        class="explore-select select-field min-h-11 border px-3 py-2 text-base"
         style="border-color: var(--color-line);"
       >
         {indicators.map((i) => <option value={i.key}>{i.label}</option>)}
@@ -54,7 +54,7 @@ const first = indicators[0].key;
       indicators.map((i) => (
         <div data-explore-panel={i.key} class:list={["mt-4", { "explore-off": i.key !== first }]}>
           <p class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-            <span class="font-semibold">
+            <span class="font-medium">
               {i.label}
               {i.unit && `(${i.unit})`}:
             </span>
@@ -94,7 +94,7 @@ const first = indicators[0].key;
           <button type="button" disabled autocomplete="off" class="text-sm" data-explore-zoom="-1">離れる</button>
         </div>
       </div>
-      <div id="explore-stage" class="explore-stage mt-3 rounded-xl">
+      <div id="explore-stage" class="explore-stage mt-3">
         <canvas
           id="explore-canvas"
           role="img"
@@ -113,7 +113,7 @@ const first = indicators[0].key;
         枠の中は位置を移して表示しています(宮古・八重山は縮尺も半分。柱の高さは同じ基準)。尖閣諸島などの離れた属島は描いていません。
       </p>
     </div>
-    <p id="explore-readout" data-explore-js class="mt-3 text-sm font-semibold" aria-live="polite">
+    <p id="explore-readout" data-explore-js class="mt-3 text-sm font-medium" aria-live="polite">
       市町村を選ぶと値が出ます。
     </p>
 
@@ -130,13 +130,13 @@ const first = indicators[0].key;
           <p class="text-sm" style="color: var(--color-sub);">
             出典: {i.publisher}(一次資料)
             {i.draft && (
-              <span class="ml-1 rounded border px-1.5 py-0.5 text-xs" style="border-color: var(--color-line);">
+              <span class="ml-1 border px-1.5 py-0.5 text-xs" style="border-color: var(--color-line);">
                 検証中
               </span>
             )}
           </p>
-          <p class="text-sm font-bold">
-            <a href={`/datasets/${i.datasetId}/`} class="link-underline">
+          <p class="target-row text-sm font-bold">
+            <a href={`/datasets/${i.datasetId}/`} class="hit-area link-underline">
               {i.label}の出典・表・ダウンロード →
             </a>
           </p>
@@ -161,16 +161,16 @@ const first = indicators[0].key;
             data-pagefind-ignore
           >
             <table class="w-full border-collapse text-sm" data-explore-table={i.key} data-dataset={i.datasetId} data-column={i.column}>
-              <caption class="px-4 py-3 text-left font-semibold">{i.label}</caption>
+              <caption class="px-4 py-3 text-left font-bold">{i.label}</caption>
               <thead>
                 <tr>
-                  <th scope="col" class="sticky top-0 border-b px-4 py-2 text-left font-semibold" style="border-color: var(--color-line); background: var(--color-accent-soft);">
+                  <th scope="col" class="sticky top-0 z-10 border-b px-4 py-2 text-left font-bold" style="border-color: var(--color-line); background: var(--color-accent-soft);">
                     市町村
                   </th>
-                  <th scope="col" class="sticky top-0 whitespace-nowrap border-b px-4 py-2 text-right font-semibold" style="border-color: var(--color-line); background: var(--color-accent-soft);">
+                  <th scope="col" class="sticky top-0 z-10 whitespace-nowrap border-b px-4 py-2 text-right font-bold" style="border-color: var(--color-line); background: var(--color-accent-soft);">
                     値{i.unit && `(${i.unit})`}
                   </th>
-                  <th scope="col" data-explore-js class="sticky top-0 border-b px-4 py-2 text-left font-semibold" style="border-color: var(--color-line); background: var(--color-accent-soft);">
+                  <th scope="col" data-explore-js class="sticky top-0 z-10 border-b px-4 py-2 text-left font-bold" style="border-color: var(--color-line); background: var(--color-accent-soft);">
                     地図
                   </th>
                 </tr>
@@ -178,8 +178,8 @@ const first = indicators[0].key;
               <tbody>
                 {i.rows.map((row) => (
                   <tr>
-                    <th scope="row" class="whitespace-nowrap border-b px-4 py-2 text-left font-normal" style="border-color: var(--color-line);">
-                      <a href={row.href} class="link-underline">{row.name}</a>
+                    <th scope="row" class="h-12 whitespace-nowrap border-b px-4 py-2 text-left font-normal" style="border-color: var(--color-line);">
+                      <a href={row.href} class="hit-area link-underline">{row.name}</a>
                     </th>
                     <td class="num whitespace-nowrap border-b px-4 py-2 text-right" style="border-color: var(--color-line);">
                       {row.display ?? "データなし"}

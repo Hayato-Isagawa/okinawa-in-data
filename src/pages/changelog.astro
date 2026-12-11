@@ -4,6 +4,11 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 // サイト全体の更新履歴(ユーザーに見える変化のみを記載する運用)
 const entries: Array<{ date: string; description: string }> = [
   {
+    date: "2026-12-10",
+    description:
+      "読みやすく押しやすいように、全ページの文字と余白を見直しました。画面の小さな文字は 13px 以上(グラフと地図の中の文字は画面の幅に合わせて縮むので、11px 以上)にしています。ボタンや選択欄、リンクを並べた一覧など押す所は 44px 以上にしています(文中のリンクと、地図の上の市町村を除く)。",
+  },
+  {
     date: "2026-12-09",
     description:
       "どの端末でも同じ形の文字で読めるように、本文と見出しの書体を IBM Plex Sans JP にしました。大きな数字は Mona Sans で表示します。どちらもこのサイトで使う文字だけに絞り、このサイトから配信しています。",
@@ -384,10 +389,10 @@ const entries: Array<{ date: string; description: string }> = [
     {
       entries.map((entry) => (
         <li
-          class="rounded-lg border p-5"
+          class="border p-5"
           style="border-color: var(--color-line); background: var(--color-card);"
         >
-          <p class="num font-semibold" style="color: var(--color-accent);">
+          <p class="num font-medium" style="color: var(--color-accent);">
             {entry.date}
           </p>
           <p class="mt-2 text-sm">{entry.description}</p>
