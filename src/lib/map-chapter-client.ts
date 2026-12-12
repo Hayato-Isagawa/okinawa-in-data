@@ -72,8 +72,8 @@ function renderReadout() {
   if (!readout) return;
   const ind = entryOf(indKey);
   if (!ind) return;
+  // 文が変わらなければ置き換えない(読み上げを繰り返さない)。同点の名前は範囲で変わる
   if (!picked) {
-    // 同点の名前は範囲で変わる。文が変わらなければ置き換えない(読み上げを繰り返さない)
     const text = readoutSummary(ind, region) + READOUT_HINT;
     if (readout.textContent !== text) readout.textContent = text;
     return;
@@ -99,7 +99,8 @@ function renderReadout() {
     p.append(link);
     parts.push(p);
   }
-  readout.replaceChildren(...parts);
+  if (readout.textContent !== parts.map((n) => n.textContent).join(""))
+    readout.replaceChildren(...parts);
 }
 
 function showIndicator(key: string) {
@@ -126,7 +127,8 @@ function setRegion(r: Region) {
 
 /**
  * 市町村を選ぶ(null で未選択に戻す)。その市町村の範囲へ移る(「全体」を見ているときはそのまま)。
- * 狭い画面では、選択欄から選んだときだけ、地図が見えるところまでスクロールを戻す(読み取り欄は画面に残す)
+ * 狭い画面では、選択欄から選んだときだけ、選んだ値を示す読み取り欄が画面に収まるようにスクロールする(収まる範囲で、
+ * パネルを下げて地図を見せる)
  */
 function select(name: string | null, from: "select" | "table" | "map") {
   picked = name;
@@ -138,8 +140,8 @@ function select(name: string | null, from: "select" | "table" | "map") {
   renderReadout();
   hero?.select(name);
   if (from === "select" && name && !sideMq.matches && panel && readout) {
-    // パネルの上端を stage の 56% の位置へ戻す量と、選んだ値を示す読み取り欄(選択欄のすぐ下)が画面の下端から 16px 内に
-    // 残る量の、小さい方だけ戻す
+    // 読み取り欄(選択欄のすぐ下。選ぶと伸びる)が画面の下端から 16px 内に収まっていなければ、収まるまで進める。収まって
+    // いれば、パネルの上端を stage の 56% の位置へ戻す量と、読み取り欄が収まったまま戻せる量の、小さい方だけ戻す
     const top =
       parseFloat(
         getComputedStyle(document.documentElement).getPropertyValue(
@@ -149,9 +151,8 @@ function select(name: string | null, from: "select" | "table" | "map") {
     const stageH = stage?.clientHeight ?? innerHeight;
     const want = top + stageH * 0.56 - panel.getBoundingClientRect().top;
     const room = innerHeight - 16 - readout.getBoundingClientRect().bottom;
-    const up = Math.min(want, room);
-    if (up > 0)
-      scrollBy({ top: -up, behavior: reduced() ? "instant" : "smooth" });
+    const up = room < 0 ? room : Math.max(0, Math.min(want, room));
+    if (up) scrollBy({ top: -up, behavior: reduced() ? "instant" : "smooth" });
   }
 }
 
@@ -229,17 +230,22 @@ async function updateFlat() {
   note.textContent = FLAT_NOTE;
 }
 
-/** `#map-<key>-values` で着いたら、その指標を選び、表を開いて見せる */
-function followHash() {
-  const m = /^#map-(.+)-values$/.exec(location.hash);
+/** `#map-<key>-values` の指標を選び、表を開く。開いた表を返す */
+function openHash(hash: string) {
+  const m = /^#map-(.+)-values$/.exec(hash);
   const key = m ? decodeURIComponent(m[1]) : null;
-  if (!key || !entryOf(key)) return;
+  if (!key || !entryOf(key)) return null;
   showIndicator(key);
   const table = document.getElementById(`map-${key}-values`);
   const details = table?.closest("details");
-  if (!table || !details) return;
+  if (!table || !details) return null;
   details.open = true;
-  table.scrollIntoView({
+  return table;
+}
+
+/** `#map-<key>-values` で着いたら、その指標を選び、表を開いて見せる */
+function followHash() {
+  openHash(location.hash)?.scrollIntoView({
     block: "start",
     behavior: reduced() ? "instant" : "smooth",
   });
@@ -272,14 +278,15 @@ if (chapter && stage && panel && readout && selectEl && registry.length) {
     attributeFilter: ["data-stage"],
   });
   addEventListener("hashchange", followHash);
-  // 着いた後に別の指標へ替えてから同じリンクを押しても、# が変わらず hashchange が来ないので、ここで追う
+  // 着いた後に別の指標へ替えてから同じリンクを押すと、# が変わらず hashchange が来ない。リンク本来の移動(表へのスクロールと、
+  // フォーカスの移動の起点)はブラウザに任せ、その前に指標と表をその # のものにしておく。修飾キーつき(新しいタブなど)は触らない
   document.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+      return;
     const a = (e.target as Element | null)?.closest<HTMLAnchorElement>(
       'a[href^="#map-"]'
     );
-    if (!a || a.hash !== location.hash) return;
-    e.preventDefault();
-    followHash();
+    if (a && a.hash === location.hash) openHash(a.hash);
   });
   followHash();
 }

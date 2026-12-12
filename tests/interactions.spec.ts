@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { test, expect, blockBeacon } from "./fixtures";
 import { tabKey } from "./keys";
+import { textOnFillRatios } from "./forced-text";
 import {
   FULL_CHART_WIDTH,
   MID_CHART_WIDTH,
@@ -637,6 +638,40 @@ test.describe("強制カラー", () => {
       for (const l of looks)
         expect(l.fill === highlight, l.name).toBe(l.pressed);
       // フォーカスの輪郭は map-chapter.spec.ts が見る(範囲のボタンは、立体を描けないときは隠れていてフォーカスできない)
+    });
+
+    test(`地図の章の押しているボタンの文字が、強調色の塗りに対して 4.5:1 以上(${colorScheme})`, async ({
+      page,
+    }) => {
+      // 押しているボタンは forced-color-adjust: none で塗るので、文字の色を HighlightText にしないと作者の色が残る。
+      // 12 個のボタンを 1 つずつ押して見る(WebKit も Highlight と HighlightText の値を持つので回す)
+      await page.emulateMedia({
+        forcedColors: "active",
+        colorScheme,
+        reducedMotion: "reduce",
+      });
+      await blockTopWebGL(page);
+      await page.goto("/");
+      const buttons = page.locator(".map-regions button, .map-inds button");
+      await expect(buttons).toHaveCount(12);
+      await expect(buttons.first()).toBeEnabled();
+      const seen = new Set<string>();
+      for (let i = 0; i < 12; i++) {
+        const button = buttons.nth(i);
+        await button.evaluate((b: HTMLButtonElement) => b.click());
+        await expect(button).toHaveAttribute("aria-pressed", "true");
+        const ratios = await page
+          .locator(
+            '.map-regions button[aria-pressed="true"], .map-inds button[aria-pressed="true"]'
+          )
+          .evaluateAll(textOnFillRatios);
+        expect(ratios).toHaveLength(2);
+        for (const r of ratios) {
+          seen.add(r.name);
+          expect(r.ratio, r.name).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      expect(seen.size).toBe(12);
     });
   }
 

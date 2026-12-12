@@ -273,6 +273,44 @@ test("選択欄と表の「地図で示す」で選ぶと、読み取り欄に�
   }
 });
 
+test("読み取り欄(aria-live)は、中身が変わる操作でだけ 1 回作り直し、変わらない操作では触らない", async ({
+  page,
+}) => {
+  await openMap(page);
+  await page.locator("[data-map-readout]").evaluate((el) => {
+    const w = window as unknown as { changes: number };
+    w.changes = 0;
+    new MutationObserver((list) => (w.changes += list.length)).observe(el, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+  const changes = async (act: () => Promise<unknown>) => {
+    await page.evaluate(
+      () => ((window as unknown as { changes: number }).changes = 0)
+    );
+    await act();
+    await page.waitForTimeout(300);
+    return page.evaluate(
+      () => (window as unknown as { changes: number }).changes
+    );
+  };
+  const click = (selector: string) =>
+    page.locator(selector).evaluate((b: HTMLElement) => b.click());
+  const select = page.locator("#map-select");
+  // 範囲をまたいで選ぶと、範囲も移るが、作り直すのは 1 回
+  expect(await changes(() => select.selectOption("宮古島市"))).toBe(1);
+  expect(await changes(() => select.selectOption("浦添市"))).toBe(1);
+  // 選んだまま範囲・押している指標・同じ市町村を押しても、中身は変わらない
+  expect(await changes(() => click('[data-region="daito"]'))).toBe(0);
+  expect(await changes(() => click('[data-region="main"]'))).toBe(0);
+  expect(await changes(() => click('[data-region="all"]'))).toBe(0);
+  expect(await changes(() => click('[data-ind][aria-pressed="true"]'))).toBe(0);
+  expect(await changes(() => click('[data-pick="浦添市"] >> nth=0'))).toBe(0);
+  await expect(page.locator("[data-map-readout] b")).toHaveText("浦添市");
+});
+
 test("未選択のときは、読み取り欄に最大と最小の市町村と値が文で出て、表の最大と最小と一致する。空の項目で未選択に戻る", async ({
   page,
 }) => {
@@ -553,7 +591,19 @@ for (const [width, height] of [
     await page.waitForTimeout(400);
     await expect(select).toBeFocused();
     await expect(select).toBeInViewport();
-    // 選んだ値を示す読み取り欄も画面に残る(地図が見えるところまで戻すスクロールで押し出さない)
+    // 選んだ値を示す読み取り欄も画面に残る(パネルを下げて地図を見せるスクロールで押し出さない)
+    await expect(readout).toBeInViewport({ ratio: 1 });
+    // 選択欄が画面の下の方にあって、選ぶと伸びる読み取り欄がはみ出すときは、読み取り欄が収まるまで進める
+    await select.evaluate((el) =>
+      scrollBy({
+        top: el.getBoundingClientRect().top - innerHeight * 0.8,
+        behavior: "instant",
+      })
+    );
+    await select.selectOption("宜野湾市");
+    await page.waitForTimeout(400);
+    await expect(readout).toContainText("宜野湾市");
+    await expect(select).toBeInViewport();
     await expect(readout).toBeInViewport({ ratio: 1 });
     const block = page.locator(`[data-map-ind="${indicatorKeys[0]}"]`);
     await block.locator("summary").click();
@@ -750,6 +800,33 @@ test("#map-<key>-values で開くと、その指標を選び、表を開いて�
   await expect(
     page.locator("#map-okinawa-shugaku-enjo-values")
   ).toBeInViewport();
+  // キーボードで同じリンクをもう一度押したときも、次の Tab は表の中へ進む(フォーカスの移動の起点をリンクに残さない)
+  await page.click(`[data-ind="${indicatorKeys[0]}"]`);
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.locator('[data-ind="okinawa-shugaku-enjo"]')
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.locator("#map-okinawa-shugaku-enjo-values")
+  ).toBeInViewport();
+  await page.keyboard.press(tabKey());
+  expect(
+    await page.evaluate(
+      () =>
+        !!document.activeElement?.closest("#map-okinawa-shugaku-enjo-values")
+    )
+  ).toBe(true);
+  // 修飾キーつきのクリック(新しいタブ・ウインドウ)は、ページの側で止めない
+  const prevented = page.evaluate(
+    () =>
+      new Promise<boolean>((r) =>
+        addEventListener("click", (e) => r(e.defaultPrevented), { once: true })
+      )
+  );
+  await link.click({ modifiers: ["Shift"] });
+  expect(await prevented).toBe(false);
+  for (const p of page.context().pages()) if (p !== page) await p.close();
   // 冒頭の「島の高さの値と出典」から着くのは最初の指標の表
   await page.goto("/");
   await page.locator(".hero-more a").click();
@@ -907,7 +984,12 @@ for (const [width, height] of [
       );
       expect(names.length).toBeGreaterThan(region === "daito" ? 1 : 3);
       for (const name of names) {
-        await page.selectOption("#map-select", name);
+        // 表の「地図で示す」で選ぶ(狭い画面で選択欄から選ぶと、読み取り欄を画面に収めるためにパネルを上げて地図を隠すので、
+        // 範囲の見せ方を見るこの検査では使わない。ボタンへのスクロールも起こさないよう、ページの中で押す)
+        await page
+          .locator(`[data-pick="${name}"]`)
+          .first()
+          .evaluate((b: HTMLButtonElement) => b.click());
         await expect(
           page.locator(`[data-region="${region}"]`),
           `${name} を選んでも ${region} のまま`
