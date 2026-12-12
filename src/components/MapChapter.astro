@@ -11,7 +11,7 @@ import { INDICATORS, renderIndicatorSvg } from "../lib/indicators";
 import { NONE_STRIPES, rampColor } from "../lib/hero-view";
 import { REGIONS } from "../lib/map-regions";
 import { escapeLd } from "../lib/jsonld";
-import { readoutSummary } from "../lib/map-chapter-text";
+import { READOUT_HINT, readoutSummary } from "../lib/map-chapter-text";
 
 const { indicators } = buildHero();
 const first = indicators[0];
@@ -65,7 +65,7 @@ const hrefs = escapeLd(Object.fromEntries(first.rows.map((r) => [r.name, r.href]
         {names.map((n) => <option value={n}>{n}</option>)}
       </select>
     </div>
-    <p class="map-readout" aria-live="polite" data-map-readout>{readoutSummary(first)}</p>
+    <p class="map-readout" aria-live="polite" data-map-readout>{readoutSummary(first, "main")}<span class="map-readout-hint">{READOUT_HINT}</span></p>
     <noscript>
       <div class="map-flat map-flat-static" data-ground="page">
         <div class="map-figure" set:html={flatSvg} />
@@ -160,11 +160,28 @@ const hrefs = escapeLd(Object.fromEntries(first.rows.map((r) => [r.name, r.href]
 <noscript>
   <!-- is:inline: Astro に抜き取らせず、noscript の中に残す(JavaScript が有効なときに効かせない) -->
   <style is:inline>
+    /* スクリプトが無いと選べないので、指標のボタン・市町村の選択欄・選び方の案内・表の「地図で示す」の列を出さない
+       (押せないボタンを読み上げで順に聞かせない) */
+    .map-inds,
+    .map-select,
+    .map-readout-hint,
+    .map-table :is(th, td):nth-child(3) {
+      display: none;
+    }
     .map-ind.map-off:has(:target) {
       display: block;
     }
-    .map-panel:has(.map-off :target) .map-ind:not(.map-off) {
+    /* 最初の指標以外の表へ # で着いたら、最初の指標の読み取り欄と平面の地図も隠す(その指標の注記・表・出典だけを見せる) */
+    .map-panel:has(.map-off :target) :is(.map-ind:not(.map-off), .map-readout, .map-flat-static) {
       display: none;
+    }
+    /* 広い画面で地図の章のパネルが重なる位置では、冒頭の指標名の注記をパネルの右に置く(冒頭の文字の左端より左には出さない) */
+    @media (min-width: 861px) {
+      .hero-key {
+        left: max(calc(24rem + 1.5rem), calc((100% - 64rem) / 2));
+        right: auto;
+        margin: 0;
+      }
     }
   </style>
 </noscript>

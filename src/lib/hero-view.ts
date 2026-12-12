@@ -235,8 +235,6 @@ export function rampColor(t: number): string {
 
 /** 狭い画面で、地図の章のパネルが始まる位置(stage の高さに対する割合) */
 export const PANEL_TOP = 0.56;
-/** 広い画面のパネルの幅(px) */
-export const PANEL_W = 384;
 
 /**
  * 地図の章の姿勢: 範囲の島(points)を、画面(縦横比 aspect)の中の box(NDC。x・y とも -1〜1、y は上が正)に

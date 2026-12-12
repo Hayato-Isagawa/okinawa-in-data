@@ -29,5 +29,20 @@ export function regionOf(name: string): Exclude<Region, "all"> {
   return "main";
 }
 
+/**
+ * 同点の市町村(最大・最小が複数)を、いまの範囲にあるものから並べる(「全体」ではそのまま)。札はその先頭の島を指し、
+ * 札と読み取り欄の文は先頭の名前に「ほか N 市町村」を付ける。範囲に同点の島があるのに、範囲の外の島を指して札が出ないのを避ける
+ */
+export function tiesFirstIn(
+  names: readonly string[],
+  region: Region
+): string[] {
+  if (region === "all") return [...names];
+  return [
+    ...names.filter((n) => regionOf(n) === region),
+    ...names.filter((n) => regionOf(n) !== region),
+  ];
+}
+
 /** 地図の章でパネルが画面の左に並ぶ幅(これより狭いと、パネルは地図の下に流れる) */
 export const SIDE_QUERY = "(min-width: 861px)";

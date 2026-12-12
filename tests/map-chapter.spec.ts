@@ -424,6 +424,77 @@ test("「全体」を選んだまま 860px 以下へ縮むと本島へ移り、�
   await expect(main).toBeFocused();
 });
 
+test("「全体」を押さずにフォーカスだけ置いたまま 860px 以下へ縮むと、範囲は変えず、押している範囲のボタンへフォーカスが移る", async ({
+  page,
+}) => {
+  await openMap(page, 1280, 800);
+  const daito = page.locator('[data-region="daito"]');
+  await daito.click();
+  const all = page.locator('[data-region="all"]');
+  await all.focus();
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await page.setViewportSize({ width: 800, height: 800 });
+  await expect(all).toBeHidden();
+  await expect(daito).toHaveAttribute("aria-pressed", "true");
+  await expect(daito).toBeFocused();
+});
+
+for (const forcedColors of ["none", "active"] as const) {
+  test(`押している範囲と指標のボタンも、キーボードでフォーカスすると輪郭が変わり、外側に 2px 以上の線が出る(強制カラー: ${forcedColors})`, async ({
+    page,
+  }) => {
+    // WebKit は forced-colors: active のメディアクエリには当たるが、色そのものは置き換えない。輪郭の規則はメディアクエリの中の
+    // CSS なので、WebKit でも回る
+    await page.emulateMedia({ forcedColors });
+    await openMap(page, 1280, 800);
+    // 強制カラーでは、塗り(Highlight)と見分けられる CanvasText の線
+    const canvasText = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "CanvasText";
+      document.body.append(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    });
+    for (const sel of [
+      '[data-region][aria-pressed="true"]',
+      '[data-ind][aria-pressed="true"]',
+    ]) {
+      const b = page.locator(sel);
+      const look = () =>
+        b.evaluate((el) => {
+          const s = getComputedStyle(el);
+          return {
+            style: s.outlineStyle,
+            width: parseFloat(s.outlineWidth),
+            color: s.outlineColor,
+            offset: parseFloat(s.outlineOffset),
+          };
+        });
+      await b.evaluate((el) => (el as HTMLElement).blur());
+      const before = await look();
+      // 1 つ前の要素から Tab で移る(マウスで押したフォーカスでは :focus-visible にならない)
+      await b.evaluate((el) => {
+        const prev = document.createElement("button");
+        prev.dataset.probe = "";
+        el.before(prev);
+        prev.focus();
+      });
+      await page.keyboard.press(tabKey());
+      await expect(b).toBeFocused();
+      const after = await look();
+      await page.evaluate(() =>
+        document.querySelector("[data-probe]")!.remove()
+      );
+      expect(after, sel).not.toEqual(before);
+      expect(after.style, sel).not.toBe("none");
+      expect(after.width, sel).toBeGreaterThanOrEqual(2);
+      expect(after.offset, sel).toBeGreaterThanOrEqual(0);
+      if (forcedColors === "active") expect(after.color, sel).toBe(canvasText);
+    }
+  });
+}
+
 for (const [width, height] of [
   [1280, 600],
   [1280, 720],
@@ -463,6 +534,7 @@ for (const [width, height] of [
 
 for (const [width, height] of [
   [390, 844],
+  [375, 667],
   [360, 640],
   [844, 390],
 ]) {
@@ -471,12 +543,18 @@ for (const [width, height] of [
   }) => {
     await openMap(page, width, height);
     const select = page.locator("#map-select");
+    const readout = page.locator("[data-map-readout]");
+    // 選択欄と、そのすぐ下の読み取り欄の両方が見える位置から選ぶ
+    await readout.scrollIntoViewIfNeeded();
     await select.scrollIntoViewIfNeeded();
+    await expect(readout).toBeInViewport({ ratio: 1 });
     await select.focus();
     await select.selectOption("名護市");
     await page.waitForTimeout(400);
     await expect(select).toBeFocused();
     await expect(select).toBeInViewport();
+    // 選んだ値を示す読み取り欄も画面に残る(地図が見えるところまで戻すスクロールで押し出さない)
+    await expect(readout).toBeInViewport({ ratio: 1 });
     const block = page.locator(`[data-map-ind="${indicatorKeys[0]}"]`);
     await block.locator("summary").click();
     const button = block.locator('[data-pick="那覇市"]');
@@ -518,7 +596,51 @@ test("WebGL が使えないときは、地図の章が画面に入ると stage �
   expect(errors).toEqual([]);
 });
 
-test("JavaScript が無効でも、パネルの見出し・選択欄・表・最初の指標の平面の地図が読め、ボタンは押せない状態で配られる", async ({
+test("WebGL が使えず平面の地図を取れないときは、前の指標の地図を残さず、取れなかったことを示す。取れる指標へ替えれば出る", async ({
+  page,
+}) => {
+  await blockWebGL(page);
+  await page.route(`**/maps/${indicatorKeys[5]}.svg`, (r) => r.abort());
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await toMap(page);
+  await expect(stage(page)).toHaveAttribute("data-flat", "true");
+  const figure = page.locator("#hero-stage .map-flat .map-figure");
+  const note = page.locator("#hero-stage .map-flat-note");
+  // ほかの spec と並べて走らせると、最初の地図の取得に 5 秒を超えることがある
+  await expect(figure).toHaveAttribute("data-key", indicatorKeys[0], {
+    timeout: 15_000,
+  });
+  await page.click(`[data-ind="${indicatorKeys[5]}"]`);
+  await expect(note).toContainText("読み込めませんでした");
+  await expect(figure).not.toHaveAttribute("data-key", /./);
+  await expect(figure.locator("svg")).toHaveCount(0);
+  await page.click(`[data-ind="${indicatorKeys[1]}"]`);
+  await expect(figure).toHaveAttribute("data-key", indicatorKeys[1]);
+  await expect(note).not.toContainText("読み込めませんでした");
+});
+
+for (const [width, height] of [
+  [390, 844],
+  [768, 1024],
+]) {
+  test(`${width}×${height}px で WebGL が使えないとき、先頭では平面の地図を出さず、地図の章が画面に入ってから出す`, async ({
+    page,
+  }) => {
+    await blockWebGL(page);
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    // 地図の章の上端が画面の下端にちょうど接する大きさ。接しただけでは出さない
+    await page.waitForTimeout(500);
+    await expect(stage(page)).not.toHaveAttribute("data-flat", "true");
+    await page.evaluate(() => scrollTo({ top: 40, behavior: "instant" }));
+    await expect(stage(page)).toHaveAttribute("data-flat", "true");
+  });
+}
+
+test("JavaScript が無効でも、パネルの見出し・最初の指標の文・平面の地図・表が読め、選べない操作は出さず、ボタンは押せない状態で配られる", async ({
   browser,
   baseURL,
 }) => {
@@ -530,15 +652,26 @@ test("JavaScript が無効でも、パネルの見出し・選択欄・表・最
   const page = await context.newPage();
   await page.goto("/");
   await expect(page.locator("#map-heading")).toBeVisible();
-  await expect(page.locator("#map-select")).toBeEnabled();
   await expect(page.locator(".map-flat-static svg").first()).toBeVisible();
+  const readout = page.locator("[data-map-readout]");
+  await expect(readout).toContainText("最大が");
+  // 選べないので、指標のボタン・選択欄・選び方の案内・表の「地図で示す」の列は出さない
+  for (const hidden of [
+    ".map-inds",
+    ".map-select",
+    "[data-map-readout] .map-readout-hint",
+  ])
+    await expect(page.locator(hidden), hidden).toBeHidden();
+  await expect(
+    page.locator(`#map-${indicatorKeys[0]}-values thead th`).nth(2)
+  ).toBeHidden();
   for (const b of await page
     .locator("[data-ind], [data-region], [data-pick]")
     .all()) {
     await expect(b).toBeDisabled();
     await expect(b).toHaveAttribute("autocomplete", "off");
   }
-  // # で指した指標の表は、その指標のブロックを出して表を見せる
+  // # で指した指標の表は、その指標のブロックだけを出して表を見せる(最初の指標の文と平面の地図は隠す)
   await page.goto(`/#map-${indicatorKeys[4]}-values`);
   await expect(
     page.locator(`[data-map-ind="${indicatorKeys[4]}"]`)
@@ -546,8 +679,39 @@ test("JavaScript が無効でも、パネルの見出し・選択欄・表・最
   await expect(
     page.locator(`[data-map-ind="${indicatorKeys[0]}"]`)
   ).toBeHidden();
+  await expect(readout).toBeHidden();
+  await expect(page.locator(".map-flat-static")).toBeHidden();
+  await expect(
+    page.locator(`#map-${indicatorKeys[4]}-values`)
+  ).toBeInViewport();
   await context.close();
 });
+
+for (const width of [1280, 1440, 1700]) {
+  test(`JavaScript が無効で ${width}px のとき、冒頭の指標名の注記が地図の章のパネルの下に隠れない`, async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      baseURL,
+      viewport: { width, height: 800 },
+    });
+    await blockBeacon(context);
+    const page = await context.newPage();
+    await page.goto("/");
+    await toMap(page);
+    await page.evaluate(() => scrollBy({ top: 300, behavior: "instant" }));
+    const { key, panel } = await page.evaluate(() => ({
+      key: document.querySelector(".hero-key")!.getBoundingClientRect().left,
+      panel: document.querySelector("[data-map-panel]")!.getBoundingClientRect()
+        .right,
+    }));
+    await expect(page.locator(".hero-key")).toBeVisible();
+    expect(key).toBeGreaterThanOrEqual(panel);
+    await context.close();
+  });
+}
 
 test("#map-<key>-values で開くと、その指標を選び、表を開いて見せる。後から # を変えても追う", async ({
   page,
@@ -571,6 +735,20 @@ test("#map-<key>-values で開くと、その指標を選び、表を開いて�
   await expect(page.locator(`#map-${indicatorKeys[6]}-values`)).toBeVisible();
   await expect(
     page.locator(`#map-${indicatorKeys[6]}-values`)
+  ).toBeInViewport();
+  // 就学援助の章のリンクで着いた後に別の指標へ替えてから、同じリンクをもう一度押しても(# は変わらない)、その指標へ戻る
+  const link = page.locator('a[href="#map-okinawa-shugaku-enjo-values"]');
+  await link.click();
+  await expect(
+    page.locator('[data-ind="okinawa-shugaku-enjo"]')
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.click(`[data-ind="${indicatorKeys[0]}"]`);
+  await link.click();
+  await expect(
+    page.locator('[data-ind="okinawa-shugaku-enjo"]')
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.locator("#map-okinawa-shugaku-enjo-values")
   ).toBeInViewport();
   // 冒頭の「島の高さの値と出典」から着くのは最初の指標の表
   await page.goto("/");
@@ -738,6 +916,8 @@ for (const [width, height] of [
         await settled(page);
         const at = await tagPoint(page, "sel");
         const area = await mapArea(page);
+        // 画面の縁やパネルの際の島でも、札は横にずれて出る
+        expect(at.on, `${region} の ${name} の札`).toBe(true);
         expect(at.x, `${region} の ${name} の x`).toBeGreaterThan(area.l + 4);
         expect(at.x, `${region} の ${name} の x`).toBeLessThan(area.r - 4);
         expect(at.y, `${region} の ${name} の y`).toBeGreaterThan(area.t + 4);
@@ -747,6 +927,130 @@ for (const [width, height] of [
     }
   });
 }
+
+test("文字の大きさを 24px にしても(パネルが広がる)、「全体」でどの市町村の島もパネルにかからず、選んだ札が出る", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.setTimeout(240_000);
+  // Chromium は設定そのものを CDP で変え、WebKit はルートの文字の大きさを変える(hero.spec.ts と同じ)
+  if (browserName === "chromium") {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Page.setFontSizes", {
+      fontSizes: { standard: 24, fixed: 13 },
+    });
+  } else
+    await page.addInitScript(() => {
+      const set = () => {
+        if (!document.documentElement) return false;
+        document.documentElement.style.fontSize = "24px";
+        return true;
+      };
+      if (!set())
+        new MutationObserver((_, o) => {
+          if (set()) o.disconnect();
+        }).observe(document, { childList: true });
+    });
+  await openMap(page, 1280, 800);
+  expect(
+    await page.evaluate(
+      () =>
+        document.querySelector("[data-map-panel]")!.getBoundingClientRect()
+          .width
+    ),
+    "文字の大きさの設定が効いていない"
+  ).toBeGreaterThan(500);
+  await page.click('[data-region="all"]');
+  await settled(page);
+  for (const name of municipalities) {
+    await page.selectOption("#map-select", name);
+    await expect(page.locator("[data-map-tag='sel']")).toContainText(name);
+    await settled(page);
+    const at = await tagPoint(page, "sel");
+    const area = await mapArea(page);
+    expect(at.on, `${name} の札`).toBe(true);
+    expect(at.x, `${name} の x`).toBeGreaterThan(area.l + 4);
+    expect(at.x, `${name} の x`).toBeLessThan(area.r - 4);
+  }
+});
+
+test("最大・最小が同点の市町村は、いまの範囲にあるものを札と読み取り欄の文で先に挙げ、札はその島を指して出る", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await openMap(page, 1280, 800);
+  const { regionOf } = await import("../src/lib/map-regions");
+  const readout = page.locator("[data-map-readout]");
+  let tied = 0;
+  for (const key of indicatorKeys) {
+    await page.click(`[data-ind="${key}"]`);
+    const isClass =
+      (await page.locator(`[data-map-ind="${key}"] .map-classes`).count()) > 0;
+    const classes = (
+      await page
+        .locator(`[data-map-ind="${key}"] .map-classes li`)
+        .allTextContents()
+    ).map((c) => c.trim());
+    const rows = (
+      await page
+        .locator(`#map-${key}-values tbody tr`)
+        .evaluateAll((trs) =>
+          trs.map((tr) => [
+            tr.children[0].textContent!.trim(),
+            tr.children[1].textContent!.trim(),
+          ])
+        )
+    ).filter(([, v]) => v !== "データなし");
+    const order = (v: string) =>
+      isClass ? classes.indexOf(v) : Number(v.replace(/,/g, ""));
+    const values = rows.map(([, v]) => order(v));
+    const ties = {
+      hi: rows
+        .filter(([, v]) => order(v) === Math.max(...values))
+        .map(([n]) => n),
+      lo: rows
+        .filter(([, v]) => order(v) === Math.min(...values))
+        .map(([n]) => n),
+    };
+    for (const region of ["main", "sakishima", "daito", "all"] as const) {
+      await page.click(`[data-region="${region}"]`);
+      // 押した直後はまだ動き出す前で、落ち着いた印が前の範囲のまま残っている
+      await page.waitForTimeout(400);
+      await settled(page);
+      const text = (await readout.textContent())!;
+      for (const [role, k] of [
+        ["最大", "hi"],
+        ["最小", "lo"],
+      ] as const) {
+        const names = ties[k];
+        if (names.length > 1) tied++;
+        const inRegion =
+          region === "all"
+            ? names
+            : names.filter((n) => regionOf(n) === region);
+        const first = new RegExp(`${role}が(\\S+?)(ほか\\d+市町村)?\\(`).exec(
+          text
+        )?.[1];
+        // 札は次に描くときに置き直すので、描き終わるまで待って見る(ソフトウェア描画は 1 回が遅いことがある)
+        const tagName = async () =>
+          / (\S+?)(ほか\d+市町村)? /.exec((await tagPoint(page, k)).text)?.[1];
+        await expect
+          .poll(tagName, { message: `${key} ${region} ${role} の札と文` })
+          .toBe(first);
+        if (inRegion.length === 0) continue;
+        expect(inRegion, `${key} ${region} ${role}: ${text}`).toContain(first);
+        await expect
+          .poll(async () => (await tagPoint(page, k)).on, {
+            message: `${key} ${region} ${role} の札`,
+          })
+          .toBe(true);
+      }
+    }
+  }
+  // 同点の指標が無くなると、この検査は何も確かめない
+  expect(tied).toBeGreaterThan(0);
+});
 
 test("地図の章で落ち着いたら、requestAnimationFrame の回数が 2 秒間増えない。大きさを変えた後も止まる", async ({
   page,

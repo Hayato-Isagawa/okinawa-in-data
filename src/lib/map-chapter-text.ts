@@ -1,6 +1,8 @@
 /**
  * トップの地図の章の読み取り欄の文。ビルド時(MapChapter.astro)とスクリプト(map-chapter-client.ts)で同じ文を作る
  */
+import { tiesFirstIn, type Region } from "./map-regions";
+
 export interface ReadoutIndicator {
   label: string;
   unit: string;
@@ -21,7 +23,15 @@ export function valueText(ind: ReadoutIndicator, name: string): string {
 const who = (names: string[]) =>
   names.length > 1 ? `${names[0]}ほか${names.length - 1}市町村` : names[0];
 
-/** 未選択のときの文: その指標の最大と最小の市町村と値 */
-export function readoutSummary(ind: ReadoutIndicator): string {
-  return `${ind.label}は、最大が${who(ind.hi)}(${valueText(ind, ind.hi[0])})、最小が${who(ind.lo)}(${valueText(ind, ind.lo[0])})です。市町村を選ぶと、その値を示します。`;
+/** 未選択のときの文の後に足す案内(JavaScript が無いときは選べないので、ビルド時は別の要素にして隠す) */
+export const READOUT_HINT = "市町村を選ぶと、その値を示します。";
+
+/**
+ * 未選択のときの文: その指標の最大と最小の市町村と値。同点のときは、いまの範囲にある市町村の名前を先に挙げる
+ * (地図の札と同じ市町村)
+ */
+export function readoutSummary(ind: ReadoutIndicator, region: Region): string {
+  const hi = tiesFirstIn(ind.hi, region);
+  const lo = tiesFirstIn(ind.lo, region);
+  return `${ind.label}は、最大が${who(hi)}(${valueText(ind, hi[0])})、最小が${who(lo)}(${valueText(ind, lo[0])})です。`;
 }

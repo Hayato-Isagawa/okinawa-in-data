@@ -1114,20 +1114,8 @@ tr[data-row-role="total"] > * {
   }
 }
 
-/* 強制カラーでは背景色と背景画像が消える。選ばれているタブと現在地が分かるように残す */
+/* 強制カラーでは背景色と背景画像が消える。現在地が分かるように残す */
 @media (forced-colors: active) {
-  /* forced-color-adjust: none を外すと、文字の後ろに地の色の板が敷かれて、HighlightText の
-     文字が読めなくなる。そのかわり輪郭は自動ではシステムの色にならないので、指定する。ほかの
-     要素の輪郭は Highlight になるが、ここは塗りが Highlight なので、塗りと見分けられる
-     CanvasText にする */
-  [data-tab][aria-pressed="true"] {
-    forced-color-adjust: none;
-    background: Highlight !important;
-    color: HighlightText !important;
-  }
-  [data-tab][aria-pressed="true"]:focus-visible {
-    outline-color: CanvasText;
-  }
   body > header [aria-current] {
     text-decoration: underline;
     text-underline-offset: 4px;
@@ -1447,7 +1435,8 @@ html:has([data-bleed]) {
   position: absolute;
   width: max-content;
   padding: 2px 8px;
-  transform: translate(-50%, calc(-100% - var(--lead, 32px)));
+  /* --shift: 画面の縁やパネルの際で、札だけを横にずらす量(引き出し線と点は指す点の真上に残す。hero-map.ts) */
+  transform: translate(calc(-50% + var(--shift, 0px)), calc(-100% - var(--lead, 32px)));
   border: 1px solid var(--on-abyss-edge);
   background: var(--ground-abyss);
   font-size: 0.8125rem;
@@ -1465,7 +1454,7 @@ html:has([data-bleed]) {
 .hero-tag::after {
   content: "";
   position: absolute;
-  left: 50%;
+  left: calc(50% - var(--shift, 0px));
   top: 100%;
   width: 1px;
   height: var(--lead, 32px);
@@ -1474,7 +1463,7 @@ html:has([data-bleed]) {
 .hero-tag::before {
   content: "";
   position: absolute;
-  left: 50%;
+  left: calc(50% - var(--shift, 0px));
   top: calc(100% + var(--lead, 32px));
   width: 7px;
   height: 7px;
@@ -1484,7 +1473,7 @@ html:has([data-bleed]) {
 }
 /* 点の上に置けないときは、点の下に置く */
 .hero-tag[data-below="true"] {
-  transform: translate(-50%, var(--lead, 32px));
+  transform: translate(calc(-50% + var(--shift, 0px)), var(--lead, 32px));
 }
 .hero-tag[data-below="true"]::after {
   top: auto;
@@ -1676,11 +1665,27 @@ html:has([data-bleed]) {
 .map-regions button[aria-pressed="true"]:hover {
   color: var(--ground-abyss);
 }
-/* 強制カラーでは塗りと枠の色がシステムの色に置き換わるので、押しているボタンは強調色の太い枠で示す */
+/* 押しているボタンの内側の枠の線は :focus-visible の輪郭より詳細度が高く、そのままではフォーカスしても見た目が
+   変わらない。フォーカスがあるときは、ほかのボタンと同じ外側の輪郭にする(塗りは残るので押していることは分かる) */
+:is(.map-regions, .map-inds) button[aria-pressed="true"]:focus-visible {
+  outline: 2px solid #a5f3fc;
+  outline-offset: 2px;
+}
+/* 強制カラーでは塗りと枠の色がシステムの色に置き換わるので、押しているボタンは強調色で塗る。
+   forced-color-adjust: none を外すと、文字の後ろに地の色の板が敷かれて、HighlightText の文字が読めなくなる。
+   そのかわり輪郭は自動ではシステムの色にならないので指定する。塗りが Highlight なので、塗りと見分けられる CanvasText */
 @media (forced-colors: active) {
   :is(.map-regions, .map-inds) button[aria-pressed="true"] {
-    outline: 3px solid Highlight;
-    outline-offset: -3px;
+    forced-color-adjust: none;
+    /* !important: 押しているボタンのホバーの色(詳細度が高い)に上書きさせない */
+    background: Highlight !important;
+    color: HighlightText !important;
+    box-shadow: none;
+    outline: 0;
+  }
+  :is(.map-regions, .map-inds) button[aria-pressed="true"]:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
   }
 }
 .map-select {

@@ -57,7 +57,6 @@ import {
   NARROW_QUERY,
   NONE_STRIPES,
   PANEL_TOP,
-  PANEL_W,
   SAND,
   applyView,
   finalPose,
@@ -70,7 +69,7 @@ import {
   type Kind,
   type Pose,
 } from "./hero-view";
-import { SIDE_QUERY, type Region } from "./map-regions";
+import { SIDE_QUERY, tiesFirstIn, type Region } from "./map-regions";
 
 /** 航跡が延びきるまで(ms) */
 const FLY = 5400;
@@ -443,6 +442,9 @@ export function createHero(
   let side = true;
   /** stage の上端(画面の上からの px。ヘッダーの高さ) */
   let stageTop = 0;
+  /** 広い画面の地図の章のパネルの幅(px)。CSS は rem で決めるので、文字の大きさの設定で変わる。測って使う */
+  let panelW = 0;
+  const panelEl = el.map.avoid.find((n) => n.matches("[data-map-panel]"));
   /** 冒頭の札を置いたか(落ち着いて進み具合が 0 のときに置き、大きさが変わったら置き直す) */
   let heroPlaced = false;
   const narrowMq = matchMedia(NARROW_QUERY);
@@ -454,6 +456,7 @@ export function createHero(
     kind = narrowMq.matches ? "narrow" : "wide";
     side = sideMq.matches;
     stageTop = parseFloat(getComputedStyle(el.stage).top) || 0;
+    panelW = panelEl?.offsetWidth ?? 0;
     mapPoses = {};
     heroPlaced = false;
   };
@@ -466,7 +469,7 @@ export function createHero(
     if (cached) return cached;
     const box = side
       ? {
-          x0: ((Math.min(PANEL_W, W) + 40) / W) * 2 - 1,
+          x0: ((Math.min(panelW, W) + 40) / W) * 2 - 1,
           x1: 1 - 80 / W,
           y0: -1 + 64 / H,
           y1: 1 - 160 / H,
@@ -625,8 +628,9 @@ export function createHero(
   /**
    * 札を、渡した順に置く。座標はどれも stage の中の位置(ページのスクロールに依らない)。
    * 札は指す点の真上に引き出し線でつなぎ、線の長さを LEADS の順に試して、stage の中に収まり、重ねた文字と先に置いた
-   * 札に重ならない最初の長さを使う。上に置けなければ点の真下で同じように試す。指す点が文字の下にあるときと、
-   * どこにも置けないときは出さない(値は表にある)
+   * 札に重ならない最初の長さを使う。上に置けなければ点の真下で同じように試す。どの長さでも、札を横にずらす量を
+   * 小さい順に試す(引き出し線は点の真上のまま。札の左右の端から 12px 以内には寄せない)。画面の縁やパネルの際の島でも
+   * 札を出すため。指す点が文字の下にあるときと、どこにも置けないときは出さない(値は表にある)
    */
   const placeTags = (tags: Tag[], blocks: Box[]) => {
     const placed: Box[] = [];
@@ -650,22 +654,48 @@ export function createHero(
         box.b <= H - 8 &&
         !blocks.some((b) => hits(box, b)) &&
         !placed.some((b) => hits(box, b));
+      // 横にずらす量の候補: 0、画面の縁に収まる量、避ける箱(パネルと先に置いた札)の際へ逃げる量。小さい順
+      const maxShift = Math.max(0, w / 2 - 12);
+      const l0 = x - w / 2;
+      const shifts = [
+        0,
+        8 - l0,
+        W - 8 - (l0 + w),
+        ...[...blocks, ...placed].flatMap((b) => [
+          b.r + 5 - l0,
+          b.l - 5 - (l0 + w),
+        ]),
+      ]
+        .filter((s) => Math.abs(s) <= maxShift)
+        .sort((p, q) => Math.abs(p) - Math.abs(q));
       // 点の上に置けなければ、点の下に置く
+      let found:
+        | { box: Box; lead: number; below: boolean; shift: number }
+        | undefined;
       for (const below of [false, true]) {
-        const boxAt = (d: number): Box =>
-          below
-            ? { l: x - w / 2, r: x + w / 2, t: y + d, b: y + d + h }
-            : { l: x - w / 2, r: x + w / 2, t: y - d - h, b: y - d };
-        const lead = LEADS.find((d) => fits(boxAt(d)));
-        if (lead === undefined) continue;
+        for (const shift of shifts) {
+          const boxAt = (d: number): Box => {
+            const l = l0 + shift;
+            return below
+              ? { l, r: l + w, t: y + d, b: y + d + h }
+              : { l, r: l + w, t: y - d - h, b: y - d };
+          };
+          const lead = LEADS.find((d) => fits(boxAt(d)));
+          if (lead === undefined) continue;
+          found = { box: boxAt(lead), lead, below, shift };
+          break;
+        }
+        if (found) break;
+      }
+      if (found) {
+        const { box, lead, below, shift } = found;
         t.node.style.setProperty("--lead", `${lead}px`);
+        t.node.style.setProperty("--shift", `${shift}px`);
         t.node.dataset.below = String(below);
         t.on = true;
-        const box = boxAt(lead);
         // 引き出し線と点も含めた箱(冒頭では、流れてくる文字に重ならないかをスクロールのたびに見直す)
         t.box = below ? { ...box, t: y - 4 } : { ...box, b: y + 4 };
         placed.push(box);
-        break;
       }
     }
   };
@@ -704,8 +734,9 @@ export function createHero(
       [el.map.lo, ind.lo, "最小"],
     ] as const) {
       if (picked && names.includes(picked)) continue;
-      fillTag(node, names, role, ind);
-      rest.push({ node, at: anchorOf(names[0]), on: false });
+      const ordered = tiesFirstIn(names, region);
+      fillTag(node, ordered, role, ind);
+      rest.push({ node, at: anchorOf(ordered[0]), on: false });
     }
     return [...first, ...lowerFirst(rest)];
   };
@@ -927,10 +958,12 @@ export function createHero(
   });
 
   fit();
-  new ResizeObserver(() => {
+  const resized = new ResizeObserver(() => {
     fit();
     kick();
-  }).observe(el.stage);
+  });
+  resized.observe(el.stage);
+  if (panelEl) resized.observe(panelEl);
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
     if (visible) kick();

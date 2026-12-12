@@ -7,6 +7,7 @@
 import type { Hero } from "./hero-map";
 import { SIDE_QUERY, regionOf, type Region } from "./map-regions";
 import {
+  READOUT_HINT,
   readoutSummary,
   valueText,
   type ReadoutIndicator,
@@ -72,7 +73,9 @@ function renderReadout() {
   const ind = entryOf(indKey);
   if (!ind) return;
   if (!picked) {
-    readout.textContent = readoutSummary(ind);
+    // 同点の名前は範囲で変わる。文が変わらなければ置き換えない(読み上げを繰り返さない)
+    const text = readoutSummary(ind, region) + READOUT_HINT;
+    if (readout.textContent !== text) readout.textContent = text;
     return;
   }
   const name = document.createElement("b");
@@ -117,12 +120,13 @@ function setRegion(r: Region) {
   region = r;
   for (const b of regionButtons)
     b.setAttribute("aria-pressed", String(b.dataset.region === r));
+  renderReadout();
   hero?.setRegion(r);
 }
 
 /**
  * 市町村を選ぶ(null で未選択に戻す)。その市町村の範囲へ移る(「全体」を見ているときはそのまま)。
- * 狭い画面では、選択欄から選んだときだけ、地図が見えるところまでスクロールを戻す
+ * 狭い画面では、選択欄から選んだときだけ、地図が見えるところまでスクロールを戻す(読み取り欄は画面に残す)
  */
 function select(name: string | null, from: "select" | "table" | "map") {
   picked = name;
@@ -133,8 +137,9 @@ function select(name: string | null, from: "select" | "table" | "map") {
   }
   renderReadout();
   hero?.select(name);
-  if (from === "select" && name && !sideMq.matches && panel && selectEl) {
-    // パネルの上端を stage の 56% の位置へ戻す量と、選択欄が画面の下端から 16px 内に残る量の、小さい方だけ戻す
+  if (from === "select" && name && !sideMq.matches && panel && readout) {
+    // パネルの上端を stage の 56% の位置へ戻す量と、選んだ値を示す読み取り欄(選択欄のすぐ下)が画面の下端から 16px 内に
+    // 残る量の、小さい方だけ戻す
     const top =
       parseFloat(
         getComputedStyle(document.documentElement).getPropertyValue(
@@ -143,17 +148,17 @@ function select(name: string | null, from: "select" | "table" | "map") {
       ) || 0;
     const stageH = stage?.clientHeight ?? innerHeight;
     const want = top + stageH * 0.56 - panel.getBoundingClientRect().top;
-    const room = innerHeight - 16 - selectEl.getBoundingClientRect().bottom;
+    const room = innerHeight - 16 - readout.getBoundingClientRect().bottom;
     const up = Math.min(want, room);
     if (up > 0)
       scrollBy({ top: -up, behavior: reduced() ? "instant" : "smooth" });
   }
 }
 
-// 「全体」は広い画面だけ。「全体」を選んだまま狭くなったら本島へ移す。「全体」にフォーカスがあったら本島へ移す
-// (Chromium では幅の変化を受けた時点でフォーカスがもう外れているので、隠れたことで外れたかを blur の時点で見て覚えておく)
+// 「全体」は広い画面だけ。「全体」を選んだまま狭くなったら本島へ移す。「全体」にフォーカスがあったら、(移った後の)押している
+// 範囲のボタンへ移す(Chromium では幅の変化を受けた時点でフォーカスがもう外れているので、隠れたことで外れたかを blur の時点で
+// 見て覚えておく)
 const allButton = regionButtons.find((b) => b.dataset.region === "all");
-const mainButton = regionButtons.find((b) => b.dataset.region === "main");
 let allFocused = false;
 allButton?.addEventListener("focus", () => {
   allFocused = true;
@@ -162,9 +167,12 @@ allButton?.addEventListener("blur", () => {
   if (allButton.checkVisibility()) allFocused = false;
 });
 sideMq.addEventListener("change", () => {
-  if (sideMq.matches || region !== "all") return;
-  setRegion("main");
-  if (allFocused) mainButton?.focus({ preventScroll: true });
+  if (sideMq.matches) return;
+  if (region === "all") setRegion("main");
+  if (allFocused)
+    regionButtons
+      .find((b) => b.dataset.region === region)
+      ?.focus({ preventScroll: true });
   allFocused = false;
 });
 
@@ -173,6 +181,7 @@ const flatCache = new Map<string, string>();
 let flatBox: HTMLElement | null = null;
 let chapterInView = false;
 let flatLatest = 0;
+const FLAT_NOTE = "平面の地図には尖閣諸島と沖大東島を描いていません。";
 async function updateFlat() {
   if (!stage) return;
   const on = chapterInView && stage.dataset.stage !== "canvas";
@@ -187,12 +196,14 @@ async function updateFlat() {
     figure.className = "map-figure";
     const note = document.createElement("p");
     note.className = "map-flat-note";
-    note.textContent = "平面の地図には尖閣諸島と沖大東島を描いていません。";
+    note.textContent = FLAT_NOTE;
     flatBox.append(figure, note);
     stage.append(flatBox);
   }
   const key = indKey;
   const id = ++flatLatest;
+  const figure = flatBox.firstElementChild as HTMLElement;
+  const note = flatBox.lastElementChild as HTMLElement;
   if (!flatCache.has(key)) {
     try {
       const res = await fetch(`/maps/${key}.svg`, {
@@ -201,16 +212,21 @@ async function updateFlat() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       flatCache.set(key, await res.text());
     } catch (e) {
-      // 取れなければ地図を出さない(表と出典はパネルにある)
+      // 取れなければ地図を出さない(前の指標の地図も残さない)。値と出典はパネルの表にある
       console.warn(e);
+      if (id !== flatLatest) return;
+      figure.replaceChildren();
+      delete figure.dataset.key;
+      note.textContent =
+        "平面の地図を読み込めませんでした。値はパネルの表で見られます。";
       return;
     }
   }
   if (id !== flatLatest) return;
   // 同じ配信元のビルド時の SVG(src/pages/maps/[key].svg.ts)。平面の地図の章(MapExplorer)と同じく innerHTML で入れる
-  const figure = flatBox.firstElementChild as HTMLElement;
   figure.innerHTML = flatCache.get(key)!;
   figure.dataset.key = key;
+  note.textContent = FLAT_NOTE;
 }
 
 /** `#map-<key>-values` で着いたら、その指標を選び、表を開いて見せる */
@@ -243,14 +259,27 @@ if (chapter && stage && panel && readout && selectEl && registry.length) {
   );
   // スクリプトが届く前に選択欄を変えていたら、その値を使う
   if (selectEl.value) select(selectEl.value, "map");
-  new IntersectionObserver(([e]) => {
-    chapterInView = e.isIntersecting;
-    void updateFlat();
-  }).observe(chapter);
+  // 地図の章が画面に入った(進み具合が 0 を超えた)ら。上端が画面の下端に接しただけでは交差に数えないよう、下を 1px 縮める
+  new IntersectionObserver(
+    ([e]) => {
+      chapterInView = e.isIntersecting;
+      void updateFlat();
+    },
+    { rootMargin: "0px 0px -1px 0px" }
+  ).observe(chapter);
   new MutationObserver(() => void updateFlat()).observe(stage, {
     attributes: true,
     attributeFilter: ["data-stage"],
   });
   addEventListener("hashchange", followHash);
+  // 着いた後に別の指標へ替えてから同じリンクを押しても、# が変わらず hashchange が来ないので、ここで追う
+  document.addEventListener("click", (e) => {
+    const a = (e.target as Element | null)?.closest<HTMLAnchorElement>(
+      'a[href^="#map-"]'
+    );
+    if (!a || a.hash !== location.hash) return;
+    e.preventDefault();
+    followHash();
+  });
   followHash();
 }

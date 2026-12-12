@@ -576,7 +576,7 @@ for (const theme of ["light"] as const) {
 
 test.describe("強制カラー", () => {
   for (const colorScheme of ["light", "dark"] as const) {
-    test(`地図の凡例の色が互いに違い、地図の章の押しているボタンがシステムの強調色の枠で分かる(${colorScheme})`, async ({
+    test(`地図の凡例の色が互いに違い、地図の章の押しているボタンがシステムの強調色の塗りで分かる(${colorScheme})`, async ({
       page,
       browserName,
     }) => {
@@ -613,33 +613,30 @@ test.describe("強制カラー", () => {
         );
       expect(chapterSwatches.length).toBeGreaterThan(2);
       expect(new Set(chapterSwatches).size).toBe(chapterSwatches.length);
-      // 押しているボタンは Highlight の 2px 以上の枠、押していないボタンには枠が無い(文字と地はシステムの色)
+      // 押しているボタンは Highlight の塗り、押していないボタンは塗らない(文字と地はシステムの色)
+      const system = (name: string) =>
+        page.evaluate((name) => {
+          const probe = document.createElement("span");
+          probe.style.color = name;
+          document.body.append(probe);
+          const value = getComputedStyle(probe).color;
+          probe.remove();
+          return value;
+        }, name);
+      const highlight = await system("Highlight");
       const looks = await page
         .locator(".map-regions button, .map-inds button")
-        .evaluateAll((els) => {
-          const system = (name: string) => {
-            const probe = document.createElement("span");
-            probe.style.color = name;
-            document.body.append(probe);
-            const value = getComputedStyle(probe).color;
-            probe.remove();
-            return value;
-          };
-          const highlight = system("Highlight");
-          return els.map((el) => {
-            const style = getComputedStyle(el);
-            return {
-              name: el.textContent!.trim(),
-              pressed: el.getAttribute("aria-pressed") === "true",
-              marked:
-                style.outlineStyle !== "none" &&
-                parseFloat(style.outlineWidth) >= 2 &&
-                style.outlineColor === highlight,
-            };
-          });
-        });
+        .evaluateAll((els) =>
+          els.map((el) => ({
+            name: el.textContent!.trim(),
+            pressed: el.getAttribute("aria-pressed") === "true",
+            fill: getComputedStyle(el).backgroundColor,
+          }))
+        );
       expect(looks.filter((l) => l.pressed)).toHaveLength(2);
-      for (const l of looks) expect(l.marked, l.name).toBe(l.pressed);
+      for (const l of looks)
+        expect(l.fill === highlight, l.name).toBe(l.pressed);
+      // フォーカスの輪郭は map-chapter.spec.ts が見る(範囲のボタンは、立体を描けないときは隠れていてフォーカスできない)
     });
   }
 
