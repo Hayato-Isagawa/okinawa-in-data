@@ -1,0 +1,59 @@
+---
+/**
+ * 冒頭の立体の地図の値の表と出典(ADR 0010)。冒頭の stage の外の、自分の地の区画に置く
+ */
+import { buildHero } from "../lib/explore-scene";
+
+const { indicator } = buildHero();
+const GEBCO_DOI = "https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa";
+---
+
+<section id="hero-values" class="hero-values" data-ground="page" aria-labelledby="hero-values-heading">
+  <h2 id="hero-values-heading" class="text-xl font-bold">島の高さの値と出典</h2>
+  <p class="mt-2 text-sm" style="color: var(--color-sub);">
+    冒頭の地図の島の高さは、市町村の{indicator.label}です。海面から測った高さが値に比例します(いちばん大きい値を基準にした比)。ごく小さい値も見えるよう、いちばん低い島も少しだけ高さを残しています。
+  </p>
+  <div
+    class="card table-scroll my-4 max-h-[32rem] overflow-auto"
+    tabindex="0"
+    role="region"
+    aria-label={`${indicator.label}の表`}
+    data-pagefind-ignore
+  >
+    <table class="w-full border-collapse text-sm" data-hero-table data-dataset={indicator.datasetId} data-column={indicator.column}>
+      <caption class="px-4 py-3 text-left font-bold">{indicator.label}</caption>
+      <thead>
+        <tr>
+          <th scope="col" class="sticky top-0 z-10 border-b px-4 py-2 text-left font-bold" style="border-color: var(--color-line); background: var(--color-accent-soft);">市町村</th>
+          <th scope="col" class="sticky top-0 z-10 whitespace-nowrap border-b px-4 py-2 text-right font-bold" style="border-color: var(--color-line); background: var(--color-accent-soft);">値{indicator.unit && `(${indicator.unit})`}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          indicator.rows.map((row) => (
+            <tr>
+              <th scope="row" class="h-12 whitespace-nowrap border-b px-4 py-2 text-left font-normal" style="border-color: var(--color-line);">
+                <a href={row.href} class="hit-area link-underline">{row.name}</a>
+              </th>
+              <td class="num whitespace-nowrap border-b px-4 py-2 text-right" style="border-color: var(--color-line);">
+                {row.display ?? "データなし"}
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+  <ul class="hero-sources text-sm">
+    <li>
+      {indicator.label}: {indicator.publisher}(一次資料)。<a href={`/datasets/${indicator.datasetId}/`} class="link-underline">出典・表・ダウンロード</a>
+    </li>
+    <li>
+      海底の段: GEBCO Bathymetric Compilation Group 2026 (2026). The GEBCO_2026 Grid - a continuous terrain model for oceans and land at 15 arc-second intervals. <a href={GEBCO_DOI} class="link-underline" target="_blank" rel="noopener noreferrer">doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa</a> を加工して作成(50・200・1000・2000・4000 m の等深線)
+    </li>
+    <li>
+      島の形: 「国土数値情報(行政区域データ)」(国土交通省)を加工して作成(加工: スマートニュース メディア研究所・当サイト)
+    </li>
+    <li>東シナ海の大陸棚(1000 m と 200 m の段)は、尖閣諸島(大正島を含む)のまわりの 50 m より浅い所から 30 km の内側だけを段にし、その外は 2000 m の段の色で塗っています。硫黄鳥島(久米島町)は地図に描いていません。大正島(石垣市)は境界データに無いので、島の柱を立てていません。</li>
+  </ul>
+</section>

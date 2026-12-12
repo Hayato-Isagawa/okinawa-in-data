@@ -1,0 +1,48 @@
+---
+/**
+ * トップの冒頭(立体の沖縄。ADR 0010)。JavaScript の前と WebGL が使えないときは、最後の姿勢と同じカメラで
+ * ビルド時に描いた絵(/hero/wide.svg・/hero/narrow.svg)を見せ、使えるときは hero-client.ts が canvas へ替える。
+ * 見出し・説明・数字は最初から見せ、動きの間も隠さない。値の表と出典は下の HeroValues.astro
+ */
+import { buildHero } from "../lib/explore-scene";
+import { NARROW_QUERY } from "../lib/hero-view";
+import { getAllDatasets } from "../lib/datasets";
+
+const { indicator } = buildHero();
+const datasets = getAllDatasets();
+---
+
+<section class="hero" data-ground="abyss" data-bleed aria-labelledby="hero-heading">
+  <div id="hero-stage" class="hero-stage" data-stage="poster" aria-hidden="true">
+    <picture class="hero-poster">
+      <source media={NARROW_QUERY} srcset="/hero/narrow.svg" />
+      <img src="/hero/wide.svg" alt="" decoding="async" />
+    </picture>
+    <canvas id="hero-canvas" class="hero-canvas"></canvas>
+    <span class="hero-dot" data-hero-dot></span>
+    <span class="hero-tag" data-hero-tag="hi"></span>
+    <span class="hero-tag" data-hero-tag="lo"></span>
+    <p class="hero-key page-gutter" data-hero-key><span>島の高さは{indicator.label}</span></p>
+  </div>
+  <div class="hero-copy page-gutter">
+    <h1 id="hero-heading" tabindex="-1">
+      <span><span>沖縄の</span><span>「いま」を、</span></span><span><span>データで</span><span>見わたす。</span></span>
+    </h1>
+    <div class="hero-later">
+      <p class="hero-lead">
+        機関ごとの PDF に散らばる沖縄の公的データを、地図・表・ダウンロードできる形に。まずは教育と子どもの貧困から。
+      </p>
+      <dl class="hero-stats">
+        <div><dt>収録<wbr />データセット</dt><dd class="display-en">{datasets.length}</dd></div>
+        <div><dt>県内市町村を<wbr />カバー</dt><dd class="display-en">41</dd></div>
+        <div><dt>一次資料に<wbr />出典明記</dt><dd class="display-en">100%</dd></div>
+      </dl>
+      <p class="hero-more target-row"><a href="#hero-values" class="hit-area link-underline">島の高さの値と出典</a></p>
+    </div>
+  </div>
+  <button id="hero-skip" class="hero-skip" type="button" hidden>最初の動きを飛ばす</button>
+</section>
+
+<script>
+  import "../lib/hero-client";
+</script>

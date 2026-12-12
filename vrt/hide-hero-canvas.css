@@ -1,0 +1,4 @@
+/* VRT の home-canvas で、WebGL で描いた canvas を隠す(描いた絵は環境で変わるため。下の同じ視点の絵が写る) */
+#hero-canvas {
+  visibility: hidden !important;
+}

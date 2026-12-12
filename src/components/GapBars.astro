@@ -178,7 +178,7 @@ const pctColumn = (name: string, description: string) => ({
 ---
 
 <!-- 沖縄県と全国の色は、折れ線の図(chart.ts)と同じ色にする -->
-<div class="fig-chapters" style={`--gap-okinawa: ${OKINAWA_COLOR}; --gap-national: ${NATIONAL_COLOR};`}>
+<div class="fig-chapters" data-ground="page" style={`--gap-okinawa: ${OKINAWA_COLOR}; --gap-national: ${NATIONAL_COLOR};`}>
   {
     gaps.map((g) => (
       <section class="fig-chapter" aria-labelledby={`fig-${g.key}-heading`}>

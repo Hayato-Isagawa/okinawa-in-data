@@ -753,14 +753,6 @@ test("計測の応答が返らなくても、地図の操作が出る", async ({
   });
 });
 
-test("トップの背景は動かない", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/");
-  const hero = page.locator(".hero-ocean").first();
-  await expect(hero).toHaveCSS("animation-name", "none");
-  await expect(hero).toHaveCSS("background-size", /^auto/);
-});
-
 test.describe("トップの代表数値の棒", () => {
   test("棒の幅の比が、CSV の値の比と一致する", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1640,7 +1632,25 @@ test("トップは、768〜1119px では地図を広げずにはみ出さず、1
   };
   // 8px 刻みの幅では、ページを 1 回だけ開き、幅だけを変えて測る。幅ごとに開き直しても、測る値は
   // 147 幅すべてで同じだった(2026-11-30 実測)。開き直すと 1 幅ごとに約 30ms かかり、負荷が高いと
-  // 時間切れになった
+  // 時間切れになった。
+  // 冒頭の立体の沖縄(WebGL)は止め、JavaScript の前の絵のままにする。幅を変えるたびに canvas を
+  // 作り直して 1 幅あたり約 180ms かかり、147 幅で時間切れになった(2026-12-11 実測)。冒頭の幅ごとの
+  // 収まりは hero.spec.ts が見る。冒頭は高さが決まっていて、絵でも canvas でも下の地図の位置は変わらない
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      ...rest: unknown[]
+    ) {
+      if (/webgl/i.test(type)) return null;
+      return (original as (...a: unknown[]) => unknown).call(
+        this,
+        type,
+        ...rest
+      );
+    } as typeof original;
+  });
   await page.setViewportSize({ width: widths[0], height: 900 });
   await page.goto("/");
   for (const width of widths) {

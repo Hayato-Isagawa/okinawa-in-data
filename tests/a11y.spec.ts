@@ -25,10 +25,9 @@ const pages = listPages(path.join(ROOT, "dist"));
 test.describe("axe a11y", () => {
   for (const pagePath of pages) {
     test(`axe: ${pagePath}`, async ({ page }) => {
-      // 登場アニメーション(.anim-rise は最大 0.45s 遅延 + 0.7s)の途中は opacity が
-      // 1 未満で、その瞬間に axe が走ると色コントラスト違反として検出される。
-      // prefers-reduced-motion: reduce では animation: none になるため、
-      // 静止状態のコントラストを安定して検査できる
+      // 動き(トップの冒頭の札や、図の現れ方)の途中は opacity が 1 未満で、その瞬間に axe が
+      // 走ると色コントラスト違反として検出される。prefers-reduced-motion: reduce では最初から
+      // 最後の状態になるため、静止状態のコントラストを安定して検査できる
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto(pagePath);
       const results = await new AxeBuilder({ page }).analyze();
