@@ -4,6 +4,7 @@
  * 見出し・説明・数字は最初から HTML にあり、ここでは触らない
  */
 import type { HeroScene } from "./explore-scene";
+import { connectHero } from "./map-chapter-client";
 
 const stage = document.getElementById("hero-stage");
 const canvas = document.getElementById(
@@ -13,6 +14,7 @@ const skipButton = document.getElementById(
   "hero-skip"
 ) as HTMLButtonElement | null;
 const heading = document.getElementById("hero-heading");
+const chapter = document.getElementById("map-chapter");
 
 /** webgl2 か webgl の文脈が作れるか(作った文脈はすぐ捨てる) */
 function hasWebGL() {
@@ -27,7 +29,8 @@ function hasWebGL() {
 }
 
 async function start() {
-  if (!stage || !canvas || !skipButton || !heading || !hasWebGL()) return;
+  if (!stage || !canvas || !skipButton || !heading || !chapter || !hasWebGL())
+    return;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const loaded =
     document.readyState === "complete"
@@ -64,10 +67,22 @@ async function start() {
         ),
         skipButton,
       ],
+      map: {
+        chapter,
+        avoid: [
+          ...chapter.querySelectorAll<HTMLElement>(
+            "[data-map-panel], [data-map-readout]"
+          ),
+        ],
+        hi: $("[data-map-tag='hi']"),
+        lo: $("[data-map-tag='lo']"),
+        sel: $("[data-map-tag='sel']"),
+      },
     },
     { animate: go }
   );
   if (!hero) return;
+  connectHero(hero);
   // 最初のコマを描いてから替える(動きを流すときは 0.4 秒で重ねて替える。CSS)
   requestAnimationFrame(() => {
     stage.dataset.stage = "canvas";

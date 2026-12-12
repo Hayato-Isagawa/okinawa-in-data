@@ -1,7 +1,7 @@
 /**
  * FV 地図エクスプローラーの指標レジストリ。
  * 静的 SVG エンドポイント(src/pages/maps/[key].svg.ts)と
- * MapExplorer コンポーネントの単一ソース。
+ * トップの地図の章(MapChapter)と「全国と比べる」(MapExplorer)の単一ソース。
  */
 import { getDataset, getDatasetRows } from "./datasets";
 import { areaHrefByName } from "./areas";

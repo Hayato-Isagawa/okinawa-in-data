@@ -1,0 +1,174 @@
+---
+/**
+ * トップの地図の章(ADR 0010)。冒頭と同じ貼り付く stage(Hero.astro)の上に重ねるパネル。島の高さと色は
+ * hero-map.ts が描き、パネルの操作は map-chapter-client.ts が受け持つ。
+ * 指標ごとの凡例・注記・表・出典は、全部の指標の分をビルド時に入れ、選んでいる指標のものだけをクラスで見せる
+ * (`/explore/` と同じく hidden ではなくクラス。noscript の :target の規則で上書きできるように)。
+ * JavaScript が無いときは、冒頭の指標の平面の地図(/maps/*.svg と同じ)をパネルに出す
+ */
+import { buildHero } from "../lib/explore-scene";
+import { INDICATORS, renderIndicatorSvg } from "../lib/indicators";
+import { NONE_STRIPES, rampColor } from "../lib/hero-view";
+import { REGIONS } from "../lib/map-regions";
+import { escapeLd } from "../lib/jsonld";
+import { readoutSummary } from "../lib/map-chapter-text";
+
+const { indicators } = buildHero();
+const first = indicators[0];
+const firstFlat = INDICATORS.find((i) => i.key === first.key);
+if (!firstFlat) throw new Error(`平面の地図の指標に ${first.key} がありません`);
+const flatSvg = renderIndicatorSvg(firstFlat);
+const names = first.rows.map((r) => r.name);
+const GEBCO_DOI = "https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa";
+const stripes = `repeating-linear-gradient(135deg, ${NONE_STRIPES[1]} 0 3px, ${NONE_STRIPES[0]} 3px 6px)`;
+
+// パネルのスクリプトが使う分(script 要素の中身なので、`<` は JSON のエスケープ形へ落とす)
+const registry = escapeLd(
+  indicators.map((i) => ({
+    key: i.key,
+    label: i.label,
+    unit: i.unit,
+    kind: i.kind,
+    display: i.display,
+    hi: i.hi,
+    lo: i.lo,
+  }))
+);
+const hrefs = escapeLd(Object.fromEntries(first.rows.map((r) => [r.name, r.href])));
+---
+
+<section id="map-chapter" class="map-chapter" aria-labelledby="map-heading">
+  <div class="map-panel" data-map-panel>
+    <h2 id="map-heading" class="map-heading">地図でみる沖縄のデータ</h2>
+    <div class="map-regions" role="group" aria-label="表示範囲" data-map-regions>
+      {
+        Object.entries(REGIONS).map(([key, r]) => (
+          <button type="button" data-region={key} aria-pressed={key === "main" ? "true" : "false"} disabled autocomplete="off">
+            {r.label}
+          </button>
+        ))
+      }
+    </div>
+    <div class="map-inds" role="group" aria-label="指標">
+      {
+        indicators.map((i, n) => (
+          <button type="button" data-ind={i.key} aria-pressed={n === 0 ? "true" : "false"} disabled autocomplete="off">
+            {i.label}
+          </button>
+        ))
+      }
+    </div>
+    <div class="map-select">
+      <label for="map-select">市町村</label>
+      <select id="map-select" autocomplete="off">
+        <option value="">市町村を選ぶ</option>
+        {names.map((n) => <option value={n}>{n}</option>)}
+      </select>
+    </div>
+    <p class="map-readout" aria-live="polite" data-map-readout>{readoutSummary(first)}</p>
+    <noscript>
+      <div class="map-flat map-flat-static" data-ground="page">
+        <div class="map-figure" set:html={flatSvg} />
+        <p class="map-flat-note">平面の地図には尖閣諸島と沖大東島を描いていません。</p>
+      </div>
+    </noscript>
+    {
+      indicators.map((i, n) => (
+        <div data-map-ind={i.key} class:list={["map-ind", { "map-off": n !== 0 }]}>
+          <div class="map-legend" data-map-legend>
+            {i.kind === "num" ? (
+              <>
+                <div class="map-ramp" aria-hidden="true" />
+                <p class="map-ramp-values">
+                  <span class="num">{i.legend[0]}{i.unit}</span>
+                  <span class="num">{i.legend[1]}{i.unit}</span>
+                </p>
+              </>
+            ) : (
+              <ul class="map-classes">
+                {i.legend.map((c, k) => (
+                  <li>
+                    <span class="map-swatch" style={`background: ${rampColor(i.legend.length > 1 ? k / (i.legend.length - 1) : 0)}`} />
+                    {c}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {i.rows.some((r) => r.display === null) && (
+              <p class="map-none">
+                <span class="map-swatch" style={`background: ${stripes}`} />
+                データなし
+              </p>
+            )}
+          </div>
+          <p class="map-note">
+            {i.kind === "num"
+              ? "島の高さは値に比例します(いちばん大きい値を基準にした比。海面から測った高さ)。柱は水深 50 m の段の上面から立つので、見える柱の長さの比は値の比と少し違います。斜めから見るので奥の島ほど低く見え、差の小さい指標では見た目の高さの順が入れ替わることがあります。ごく小さい値も見えるよう、いちばん低い島も少しだけ高さを残しています。"
+              : "この指標は高さを付けず、色だけで示しています。"}
+            {i.legendNote && ` ${i.legendNote}`}
+          </p>
+          <details class="map-values">
+            <summary>{i.label}の値を表で見る</summary>
+            <div class="map-table" tabindex="0" role="region" aria-label={`${i.label}の表`} data-pagefind-ignore>
+              <table id={`map-${i.key}-values`} data-map-table data-dataset={i.datasetId} data-column={i.column}>
+                <caption>{i.label}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">市町村</th>
+                    <th scope="col">値{i.unit && `(${i.unit})`}</th>
+                    <th scope="col"><span class="sr-only">地図</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {i.rows.map((row) => (
+                    <tr>
+                      <th scope="row">
+                        <a href={row.href} class="hit-area link-underline">{row.name}</a>
+                      </th>
+                      <td class="num">{row.display ?? "データなし"}</td>
+                      <td>
+                        <button type="button" data-pick={row.name} disabled autocomplete="off">
+                          地図で示す<span class="sr-only">({row.name})</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+          <p class="map-source">
+            出典: {i.publisher}(一次資料){i.draft && <span class="ml-1 border px-1.5 py-0.5 text-xs" style="border-color: var(--on-abyss-edge);">検証中</span>}。<a href={`/datasets/${i.datasetId}/`} class="link-underline">出典・表・ダウンロード</a>
+          </p>
+        </div>
+      ))
+    }
+    <ul class="map-sources">
+      <li>
+        海底の段: GEBCO Bathymetric Compilation Group 2026 (2026). The GEBCO_2026 Grid - a continuous terrain model for oceans and land at 15 arc-second intervals. <a href={GEBCO_DOI} class="link-underline" target="_blank" rel="noopener noreferrer">doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa</a> を加工して作成(50・200・1000・2000・4000 m の等深線)。描いたのは東経 122.5〜131.8 度・北緯 23.5〜27.5 度の範囲で、範囲の縁で切れた段は、切り口の側面と線を描いていません
+      </li>
+      <li>
+        島の形: 「国土数値情報(行政区域データ)」(国土交通省)を加工して作成(加工: スマートニュース メディア研究所・当サイト)
+      </li>
+      <li>東シナ海の大陸棚(1000 m と 200 m の段)は、尖閣諸島(大正島を含む)のまわりの 50 m より浅い所から 30 km の内側だけを段にし、その外は 2000 m の段の色で塗っています。硫黄鳥島(久米島町)は地図に描いていません。与論島・沖永良部島(鹿児島県)と、境界データに無い大正島(石垣市)は、柱を立てず灰色の陸で示しています。</li>
+    </ul>
+    <p class="map-more target-row"><a href="/explore/" class="hit-area link-underline">市町村の値を立体の地図で眺める</a></p>
+  </div>
+  <script is:inline type="application/json" id="map-registry" set:html={registry} />
+  <script is:inline type="application/json" id="map-hrefs" set:html={hrefs} />
+</section>
+<noscript>
+  <!-- is:inline: Astro に抜き取らせず、noscript の中に残す(JavaScript が有効なときに効かせない) -->
+  <style is:inline>
+    .map-ind.map-off:has(:target) {
+      display: block;
+    }
+    .map-panel:has(.map-off :target) .map-ind:not(.map-off) {
+      display: none;
+    }
+  </style>
+</noscript>
+
+<script>
+  import "../lib/map-chapter-client";
+</script>

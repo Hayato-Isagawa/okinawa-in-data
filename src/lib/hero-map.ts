@@ -1,15 +1,22 @@
 /**
- * トップの冒頭(立体の沖縄)を WebGL で描く(ADR 0010)。hero-client.ts が、WebGL が使えるときだけ読み込む。
+ * トップの冒頭(立体の沖縄)と地図の章を、1 枚の canvas に WebGL で描く(ADR 0010)。hero-client.ts が、
+ * WebGL が使えるときだけ読み込む。
  *
- * 動きは 1 回だけ: 光の線(航跡)が与那国から大東へ延び、光の点が航跡を西へ戻りながら、通った島を
+ * 冒頭の動きは 1 回だけ: 光の線(航跡)が与那国から大東へ延び、光の点が航跡を西へ戻りながら、通った島を
  * 冒頭の指標の高さへ伸ばす。カメラは最後の姿勢(hero-view.ts。JavaScript の前の絵と同じ)へ移り、
  * 島と海底に面が付く。最大と最小の札は、カメラが最後の姿勢に落ち着いてから出す(重ねた文字を避けて置き、置けなければ出さない)。
- * 落ち着いたら描画を止める(requestAnimationFrame を回さない)。回す・傾ける・寄る操作は置かない
+ *
+ * その後の姿勢はスクロールで決まる: 地図の章の上端が画面の下端から stage の上端へ動く間(進み具合 0〜1)に、
+ * 最後の姿勢から、地図の章で選んでいる範囲を収める姿勢へ移り、島の高さと色も冒頭の指標から選んだ指標へ移る。
+ * 冒頭の札は進み具合が 0 のときだけ、地図の章の札と押して選ぶ操作は 1 のときだけ。
+ * 動いていない間は描画を止める(requestAnimationFrame を回さない)。回す・傾ける・寄る操作は置かない
  */
 import {
   BufferGeometry,
+  CanvasTexture,
   CatmullRomCurve3,
   Color,
+  DoubleSide,
   EdgesGeometry,
   ExtrudeGeometry,
   Float32BufferAttribute,
@@ -24,8 +31,11 @@ import {
   Path,
   PerspectiveCamera,
   PlaneGeometry,
+  Raycaster,
+  RepeatWrapping,
   Scene,
   Shape,
+  ShapeGeometry,
   SRGBColorSpace,
   TubeGeometry,
   Vector2,
@@ -39,45 +49,69 @@ import {
   ABYSS,
   FLOOR,
   ISLAND_BASE,
+  LAND,
+  LAND_TOP,
   LEVEL_COLORS,
   LEVEL_TOPS,
   FRAMES,
   NARROW_QUERY,
+  NONE_STRIPES,
+  PANEL_TOP,
+  PANEL_W,
   SAND,
   applyView,
   finalPose,
   fitPoints,
+  fitPose,
   heightOf,
+  rampColor,
+  regionPoints,
   toWorld,
   type Kind,
   type Pose,
 } from "./hero-view";
+import { SIDE_QUERY, type Region } from "./map-regions";
 
 /** 航跡が延びきるまで(ms) */
 const FLY = 5400;
 /** 延びきってから落ち着くまで(ms) */
 const SETTLE = 3200;
-/** 飛ばしたときに最後の状態へ移る長さ(ms) */
+/** 飛ばしたときに最後の状態へ移る長さ(ms)。範囲を切り替えたときのカメラも同じ長さで移る */
 const SKIP = 900;
 /** 島が伸びきるまで(ms) */
 const RISE = 700;
+/** 指標を切り替えたときに、高さと色が移る長さ(ms) */
+const SWITCH = 600;
 /** 札の引き出し線の長さ(px)。重ねた文字やもう一方の札を避けるときは、残りの長さを順に試す */
 const LEAD = 32;
 const LEADS = [LEAD, 24, 16, 44, 56, 72, 96, 128];
 /** 動きが止まってから描画を止めるまでの時間(ミリ秒) */
 const IDLE = 300;
+/** 地図の章の視点(見下ろす角度。「全体」は範囲が広いので少し真上に寄せる) */
+const MAP_VIEW = { azimuth: 0, tilt: 48 };
+const MAP_VIEW_ALL = { azimuth: 0, tilt: 56 };
 
 export interface HeroElements {
   stage: HTMLElement;
   canvas: HTMLCanvasElement;
   dot: HTMLElement;
-  /** 最大・最小の札(中身は textContent で入れる) */
+  /** 冒頭の最大・最小の札(中身は textContent で入れる) */
   hi: HTMLElement;
   lo: HTMLElement;
   /** 札と一緒に出す、指標名の説明 */
   key: HTMLElement;
-  /** 札を重ねない、stage の上の文字(注記・見出し・説明・飛ばすボタン) */
+  /** 冒頭の札を重ねない、stage の上の文字(注記・見出し・説明・飛ばすボタン) */
   avoid: HTMLElement[];
+  map: {
+    /** 地図の章(上端の位置で進み具合を決める) */
+    chapter: HTMLElement;
+    /** 地図の章の札を重ねない要素(パネル) */
+    avoid: HTMLElement[];
+    /** 地図の章の最大・最小・選んだ市町村の札 */
+    hi: HTMLElement;
+    lo: HTMLElement;
+    sel: HTMLElement;
+  };
 }
 
 export interface Hero {
@@ -85,10 +119,26 @@ export interface Hero {
   skip(): void;
   /** 動きが終わった(または飛ばして最後の状態に着いた)ときに 1 回呼ぶ */
   onSettle(cb: () => void): void;
+  /** 地図の章の指標(key)・範囲・選んだ市町村を変える */
+  setIndicator(key: string): void;
+  setRegion(region: Region): void;
+  select(name: string | null): void;
+  /** 地図の章で島を押して離したとき(進み具合が 1 のときだけ) */
+  onPick(cb: (name: string) => void): void;
 }
 
 const sm = (x: number) => x * x * (3 - 2 * x);
 const cl = (x: number) => Math.min(1, Math.max(0, x));
+
+type CamPose = { pos: Vector3; look: Vector3; shift: [number, number] };
+const lerpPose = (a: CamPose, b: CamPose, t: number): CamPose => ({
+  pos: a.pos.clone().lerp(b.pos, t),
+  look: a.look.clone().lerp(b.look, t),
+  shift: [
+    a.shift[0] + (b.shift[0] - a.shift[0]) * t,
+    a.shift[1] + (b.shift[1] - a.shift[1]) * t,
+  ],
+});
 
 /** WebGL が使えなければ null */
 export function createHero(
@@ -105,6 +155,7 @@ export function createHero(
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.setClearColor(ABYSS);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
   const scene = new Scene();
   const fog = new Fog(ABYSS, 500, 1500);
@@ -160,20 +211,89 @@ export function createHero(
       new MeshBasicMaterial({ color: ABYSS })
     )
   );
+  // 海底の段: 上面と、側面と、上面の輪郭の線。格子の縁で切れた所(縁の線の上の辺)は、側面も線も描かない
+  // (直線の崖が光って写るため。描かない所からは、段の外の海の底の地の色が見える)
+  const [gx0, gy0, gx1, gy1] = data.grid;
+  const E = 0.15;
+  const onGridEdge = (p: number[], q: number[]) =>
+    (Math.abs(p[0] - gx0) < E && Math.abs(q[0] - gx0) < E) ||
+    (Math.abs(p[0] - gx1) < E && Math.abs(q[0] - gx1) < E) ||
+    (Math.abs(p[1] - gy0) < E && Math.abs(q[1] - gy0) < E) ||
+    (Math.abs(p[1] - gy1) < E && Math.abs(q[1] - gy1) < E);
+  const inRing = (x: number, y: number, ring: number[][]) => {
+    let c = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i];
+      const [xj, yj] = ring[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi)
+        c = !c;
+    }
+    return c;
+  };
   data.levels.forEach((level, i) => {
-    const g = new ExtrudeGeometry(level.polys.map(toShape), {
-      depth: LEVEL_TOPS[i] - FLOOR,
-      bevelEnabled: false,
-      curveSegments: 1,
+    const top = LEVEL_TOPS[i];
+    const mat = solid({
+      color: LEVEL_COLORS[i],
+      roughness: 0.9,
+      flatShading: true,
     });
-    const m = flat(
-      g,
-      FLOOR,
-      solid({ color: LEVEL_COLORS[i], roughness: 0.9, flatShading: true })
-    );
-    edges(m, 85);
-    scene.add(m);
+    scene.add(flat(new ShapeGeometry(level.polys.map(toShape), 1), top, mat));
+    const wall: number[] = [];
+    const line: number[] = [];
+    for (const poly of level.polys) {
+      for (const ring of poly) {
+        // この輪で、辺のどちら側が多角形の外かを、最初の辺の中点から少し動かした点で決める
+        const [p0, p1] = ring;
+        const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+        const mx = (p0[0] + p1[0]) / 2 + ((p1[1] - p0[1]) / len) * 0.05;
+        const my = (p0[1] + p1[1]) / 2 - ((p1[0] - p0[0]) / len) * 0.05;
+        const inside =
+          inRing(mx, my, poly[0]) &&
+          !poly.slice(1).some((h) => inRing(mx, my, h));
+        const out = inside ? -1 : 1;
+        for (let k = 0; k < ring.length; k++) {
+          const p = ring[k];
+          const q = ring[(k + 1) % ring.length];
+          if (onGridEdge(p, q)) continue;
+          const a = toWorld(p, FLOOR);
+          const b = toWorld(q, FLOOR);
+          const c = toWorld(q, top);
+          const d = toWorld(p, top);
+          // 外向きの法線(世界の x・z。枠の y は世界の z)に、三角形の表の向きを合わせる
+          const nx = (q[1] - p[1]) * out;
+          const nz = -(q[0] - p[0]) * out;
+          const face = b.clone().sub(a).cross(c.clone().sub(a));
+          const tri =
+            face.x * nx + face.z * nz >= 0
+              ? [a, b, c, a, c, d]
+              : [a, c, b, a, d, c];
+          for (const v of tri) wall.push(v.x, v.y, v.z);
+          line.push(d.x, d.y, d.z, c.x, c.y, c.z);
+        }
+      }
+    }
+    const wg = new BufferGeometry();
+    wg.setAttribute("position", new Float32BufferAttribute(wall, 3));
+    wg.computeVertexNormals();
+    scene.add(new Mesh(wg, mat));
+    const lg = new BufferGeometry();
+    lg.setAttribute("position", new Float32BufferAttribute(line, 3));
+    scene.add(new LineSegments(lg, LINE));
   });
+  // 境界の無い陸(与論島・沖永良部島・大正島): 柱を立てず、浅い段の上面より少し高い平らな灰色の陸
+  if (data.land.length) {
+    const land = flat(
+      new ExtrudeGeometry(data.land.map(toShape), {
+        depth: LAND_TOP - ISLAND_BASE,
+        bevelEnabled: false,
+        curveSegments: 1,
+      }),
+      ISLAND_BASE,
+      solid({ color: LAND, roughness: 0.85 })
+    );
+    edges(land, 50);
+    scene.add(land);
+  }
   const gp: number[] = [];
   for (const [x1, y1, x2, y2] of data.grat)
     gp.push(x1 - 500, 0.2, y1 - 310, x2 - 500, 0.2, y2 - 310);
@@ -186,8 +306,33 @@ export function createHero(
   });
   scene.add(new LineSegments(gg, grat));
 
+  // 値の無い市町村の縞(2 色の斜めの縞。島の上面の座標で繰り返す)
+  const stripes = (() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 16;
+    const g = c.getContext("2d")!;
+    g.fillStyle = NONE_STRIPES[1];
+    g.fillRect(0, 0, 16, 16);
+    g.strokeStyle = NONE_STRIPES[0];
+    g.lineWidth = 4;
+    for (const o of [-16, 0, 16]) {
+      g.beginPath();
+      g.moveTo(o, 16);
+      g.lineTo(o + 16, 0);
+      g.stroke();
+    }
+    const tex = new CanvasTexture(c);
+    tex.wrapS = tex.wrapT = RepeatWrapping;
+    tex.repeat.set(0.5, 0.5);
+    tex.colorSpace = SRGBColorSpace;
+    return tex;
+  })();
+
   // 島(市町村ごと)。底は浅い段の上面で、高さは z の拡大で変える
+  const sand = new Color(SAND);
+  const white = new Color(0xffffff);
   const islands = data.munis.map((m) => {
+    const mat = solid({ color: sand.clone(), roughness: 0.75 });
     const mesh = flat(
       new ExtrudeGeometry(m.s.map(toShape), {
         depth: 1,
@@ -195,22 +340,33 @@ export function createHero(
         curveSegments: 1,
       }),
       ISLAND_BASE,
-      solid({ color: new Color(SAND), roughness: 0.75 })
+      mat
     );
+    mesh.userData.name = m.name;
     edges(mesh, 50);
     const target = heightOf(data.indicator.ratio[m.name]);
     const h = heightOf(undefined);
     mesh.scale.z = h - ISLAND_BASE;
     scene.add(mesh);
-    /** upAt は伸び始めた時刻(まだなら null)。伸び方は時刻で決め、描く速さに依らない */
+    /**
+     * upAt は伸び始めた時刻(まだなら null)。伸び方は時刻で決め、描く速さに依らない。
+     * heroH は冒頭の指標の高さ(伸びる途中を含む)。selFrom・selTo は地図の章で選んでいる指標の
+     * 高さ・色・値の有無の、切り替えの前と後(その間を SWITCH の長さで移る。後で selTarget で埋める)
+     */
+    const sel = { h: target, c: sand.clone(), none: false };
     return {
       mesh,
+      mat,
       name: m.name,
       x: m.a[0] - 500,
       anchor: m.a,
+      s: m.s,
       h,
+      heroH: h,
       target,
       upAt: null as number | null,
+      selFrom: sel,
+      selTo: sel,
     };
   });
 
@@ -227,28 +383,129 @@ export function createHero(
   const idxN = tube.index!.count;
   tube.setDrawRange(0, 0);
 
+  // 選んだ島の輪郭(太い線)。島の上面の高さに付いて動くよう、島の子にする
+  // (島の座標は寝かせる前の平面で、上面は z = 1。島の拡大で z = 1 が上面に来る)
+  const outlineMat = new MeshBasicMaterial({
+    color: ABYSS,
+    transparent: true,
+    opacity: 0,
+    side: DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+  });
+  const outlineOf = (s: number[][][][]) => {
+    const w = 0.35;
+    const pos: number[] = [];
+    const at = (x: number, y: number) => pos.push(x, y, 1);
+    for (const poly of s) {
+      for (const ring of poly) {
+        const pts = ring.map(([x, y]) => [x - 500, 310 - y]);
+        for (let k = 0; k < pts.length; k++) {
+          const [ax, ay] = pts[k];
+          const [bx, by] = pts[(k + 1) % pts.length];
+          const len = Math.hypot(bx - ax, by - ay) || 1;
+          const nx = (-(by - ay) / len) * w;
+          const ny = ((bx - ax) / len) * w;
+          const q = [
+            [ax - nx, ay - ny],
+            [bx - nx, by - ny],
+            [bx + nx, by + ny],
+            [ax + nx, ay + ny],
+          ];
+          for (const i of [0, 1, 2, 0, 2, 3]) at(q[i][0], q[i][1]);
+          // 角の継ぎ目を埋める小さな四角
+          at(ax - w, ay - w);
+          at(ax + w, ay - w);
+          at(ax + w, ay + w);
+          at(ax - w, ay - w);
+          at(ax + w, ay + w);
+          at(ax - w, ay + w);
+        }
+      }
+    }
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+    return new Mesh(g, outlineMat);
+  };
+  let outline: Mesh | null = null;
+
   const points = fitPoints(data);
   const poses: Partial<Record<Kind, Pose>> = {};
   const finalOf = (kind: Kind) => (poses[kind] ??= finalPose(kind, points));
+  const regionPts: Partial<Record<Region, ReturnType<typeof regionPoints>>> =
+    {};
+  let mapPoses: Partial<Record<Region, Pose>> = {};
 
   let W = 1;
   let H = 1;
   let kind: Kind = "wide";
+  let side = true;
+  /** stage の上端(画面の上からの px。ヘッダーの高さ) */
+  let stageTop = 0;
+  /** 冒頭の札を置いたか(落ち着いて進み具合が 0 のときに置き、大きさが変わったら置き直す) */
+  let heroPlaced = false;
   const narrowMq = matchMedia(NARROW_QUERY);
+  const sideMq = matchMedia(SIDE_QUERY);
   const fit = () => {
     W = Math.max(1, el.stage.clientWidth);
     H = Math.max(1, el.stage.clientHeight);
     renderer.setSize(W, H, false);
     kind = narrowMq.matches ? "narrow" : "wide";
+    side = sideMq.matches;
+    stageTop = parseFloat(getComputedStyle(el.stage).top) || 0;
+    mapPoses = {};
+    heroPlaced = false;
+  };
+  /**
+   * 地図の章の姿勢: 広い画面は左のパネルの右、狭い画面はパネルの上の範囲に、範囲の島を収める
+   * (上は札の分を空ける。box は NDC で、y は上が正)
+   */
+  const mapPoseOf = (r: Region): Pose => {
+    const cached = mapPoses[r];
+    if (cached) return cached;
+    const box = side
+      ? {
+          x0: ((Math.min(PANEL_W, W) + 40) / W) * 2 - 1,
+          x1: 1 - 80 / W,
+          y0: -1 + 64 / H,
+          y1: 1 - 160 / H,
+        }
+      : {
+          x0: -1 + 32 / W,
+          x1: 1 - 32 / W,
+          y0: 1 - (2 * (PANEL_TOP * H - 16)) / H,
+          y1: 1 - 128 / H,
+        };
+    const pose = fitPose(
+      kind,
+      W / H,
+      (regionPts[r] ??= regionPoints(data, r)),
+      r === "all" ? MAP_VIEW_ALL : MAP_VIEW,
+      box
+    );
+    mapPoses[r] = pose;
+    return pose;
+  };
+  /** 進み具合(0〜1): 地図の章の上端が、画面の下端から stage の上端へ動いた割合。stage の上端(ヘッダーの高さ)は
+   * 小数になりうるが、WebKit はスクロールの位置を整数に丸めるので、章の上端へちょうどスクロールしても 1px 未満
+   * 届かない。1px 以内なら進みきったとみなす */
+  const progress = () => {
+    const top = el.map.chapter.getBoundingClientRect().top;
+    const span = innerHeight - stageTop;
+    if (span <= 0 || top - stageTop < 1) return 1;
+    return cl((innerHeight - top) / span);
   };
 
-  const flyPose = (u: number): { pos: Vector3; look: Vector3 } => {
+  const flyPose = (u: number): CamPose => {
     const p = curve.getPointAt(u);
     const q = curve.getPointAt(Math.min(1, u + 0.05));
+    const shift: [number, number] = [0, FRAMES[kind].flyShift * FRAMES[kind].h];
     if (kind === "wide")
       return {
         pos: p.clone().add(new Vector3(-26, 46, 70)),
         look: q.clone().setY(0),
+        shift,
       };
     // 狭い画面は進む向きの真後ろから追う(横にずれると島が画面の外に出る)
     const tg = curve
@@ -261,28 +518,46 @@ export function createHero(
         .addScaledVector(tg, -110)
         .add(new Vector3(0, 95, 0)),
       look: p.clone().addScaledVector(tg, 25).setY(0),
+      shift,
     };
   };
-  const lerpPose = (
-    a: { pos: Vector3; look: Vector3 },
-    b: { pos: Vector3; look: Vector3 },
-    t: number
-  ) => ({
-    pos: a.pos.clone().lerp(b.pos, t),
-    look: a.look.clone().lerp(b.look, t),
-  });
 
   const t0 = performance.now();
   let skipAt: number | null = opts.animate ? null : -Infinity;
-  const camPos = new Vector3();
-  const camLook = new Vector3();
   const prevPos = new Vector3();
-  let camInit = false;
-  let skipFrom: { pos: Vector3; look: Vector3 } | null = null;
+  let cur: CamPose | null = null;
+  let skipFrom: CamPose | null = null;
   let shownSolid = 0;
   let settledOnce = false;
   const settleCbs: Array<() => void> = [];
+  const pickCbs: Array<(name: string) => void> = [];
   const tv = new Vector3();
+
+  // 地図の章の状態
+  let indKey = data.indicators[0]?.key ?? data.indicator.key;
+  let region: Region = "main";
+  let picked: string | null = null;
+  /** 指標を切り替えた時刻(高さと色が移る) */
+  let switchAt = -Infinity;
+  /** 範囲を切り替えた時刻と、そのときのカメラ(そこから新しい範囲の姿勢へ移る) */
+  let regionAt = -Infinity;
+  let regionFrom: CamPose | null = null;
+
+  const indicatorOf = (key: string) =>
+    data.indicators.find((i) => i.key === key) ?? data.indicators[0];
+  /** 選んでいる指標での、島の高さ・色・値の有無(区分の指標は柱を伸ばさず、色だけで示す) */
+  const selTarget = (name: string) => {
+    const ind = indicatorOf(indKey);
+    const t = ind.t[name];
+    if (t === undefined)
+      return { h: heightOf(undefined), c: white.clone(), none: true };
+    return {
+      h: ind.kind === "num" ? heightOf(ind.ratio[name]) : heightOf(undefined),
+      c: new Color(rampColor(t)),
+      none: false,
+    };
+  };
+  for (const isl of islands) isl.selFrom = isl.selTo = selTarget(isl.name);
 
   /** 光の点を、指す点に置く。画面の外(上下左右と、カメラの後ろ)なら false */
   const place = (node: HTMLElement, at: Vector3) => {
@@ -304,17 +579,22 @@ export function createHero(
     node.dataset.on = String(on);
   };
 
-  /** 札の中身(役割・市町村名・値)。文字は textContent で入れる */
+  /** 札の中身(役割・市町村名・値)。文字は textContent で入れる。区分の指標の値には単位を付けない */
   const fillTag = (
     node: HTMLElement,
     names: readonly string[],
-    role: string
+    role: string,
+    ind: { display: Record<string, string>; unit: string; kind?: string }
   ) => {
     const n = names[0];
+    const v = ind.display[n];
     const parts: Array<[string, string]> = [
-      ["", `${role} `],
+      ["", role ? `${role} ` : ""],
       ["b", `${n}${names.length > 1 ? `ほか${names.length - 1}市町村` : ""}`],
-      ["", ` ${data.indicator.display[n]}${data.indicator.unit}`],
+      [
+        "",
+        ` ${v === undefined ? "データなし" : `${v}${ind.kind === "class" ? "" : ind.unit}`}`,
+      ],
     ];
     node.replaceChildren(
       ...parts.map(([tag, text]) => {
@@ -328,17 +608,10 @@ export function createHero(
   type Box = { l: number; r: number; t: number; b: number };
   const hits = (p: Box, q: Box, m = 4) =>
     p.l < q.r + m && q.l < p.r + m && p.t < q.b + m && q.t < p.b + m;
-  /**
-   * 最大と最小の札を置く。座標はどれも stage の中の位置(ページのスクロールに依らない)。
-   * 札は指す点の真上に引き出し線でつなぎ、線の長さを LEADS の順に試して、stage の中に収まり、重ねた文字ともう一方の
-   * 札に重ならない最初の長さを使う。上に置けなければ点の真下で同じように試す。指す点が文字の下にあるときと、
-   * どこにも置けないときは出さない(値は下の表にある)
-   */
-  const placeTags = (
-    tags: { node: HTMLElement; at: Vector3; on: boolean }[]
-  ) => {
+  /** 要素の箱(stage の中の位置)。大きさの無いものは除く */
+  const boxesOf = (nodes: HTMLElement[]): Box[] => {
     const sb = el.stage.getBoundingClientRect();
-    const blocks: Box[] = el.avoid
+    return nodes
       .map((n) => n.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.height > 0)
       .map((r) => ({
@@ -347,20 +620,26 @@ export function createHero(
         t: r.top - sb.top,
         b: r.bottom - sb.top,
       }));
-    const at = tags.map((t) => {
-      tv.copy(t.at).project(cam);
-      return { x: ((tv.x + 1) / 2) * W, y: ((1 - tv.y) / 2) * H, z: tv.z };
-    });
+  };
+  type Tag = { node: HTMLElement; at: Vector3; on: boolean; box?: Box };
+  /**
+   * 札を、渡した順に置く。座標はどれも stage の中の位置(ページのスクロールに依らない)。
+   * 札は指す点の真上に引き出し線でつなぎ、線の長さを LEADS の順に試して、stage の中に収まり、重ねた文字と先に置いた
+   * 札に重ならない最初の長さを使う。上に置けなければ点の真下で同じように試す。指す点が文字の下にあるときと、
+   * どこにも置けないときは出さない(値は表にある)
+   */
+  const placeTags = (tags: Tag[], blocks: Box[]) => {
     const placed: Box[] = [];
-    // 指す点が下にある札から置く(上の札が、下の札の上へ逃げる)
-    for (const k of [0, 1].sort((p, q) => at[q].y - at[p].y)) {
-      const t = tags[k];
-      const { x, y, z } = at[k];
+    for (const t of tags) {
+      tv.copy(t.at).project(cam);
+      const x = ((tv.x + 1) / 2) * W;
+      const y = ((1 - tv.y) / 2) * H;
       t.node.style.left = `${x}px`;
       t.node.style.top = `${y}px`;
       t.on = false;
+      t.box = undefined;
       const point = { l: x - 4, r: x + 4, t: y - 4, b: y + 4 };
-      if (z >= 1 || y > H - 8 || blocks.some((b) => hits(point, b, 0)))
+      if (tv.z >= 1 || y > H - 8 || blocks.some((b) => hits(point, b, 0)))
         continue;
       const w = t.node.offsetWidth;
       const h = t.node.offsetHeight;
@@ -373,29 +652,63 @@ export function createHero(
         !placed.some((b) => hits(box, b));
       // 点の上に置けなければ、点の下に置く
       for (const below of [false, true]) {
-        const lead = LEADS.find((d) =>
-          fits(
-            below
-              ? { l: x - w / 2, r: x + w / 2, t: y + d, b: y + d + h }
-              : { l: x - w / 2, r: x + w / 2, t: y - d - h, b: y - d }
-          )
-        );
+        const boxAt = (d: number): Box =>
+          below
+            ? { l: x - w / 2, r: x + w / 2, t: y + d, b: y + d + h }
+            : { l: x - w / 2, r: x + w / 2, t: y - d - h, b: y - d };
+        const lead = LEADS.find((d) => fits(boxAt(d)));
         if (lead === undefined) continue;
         t.node.style.setProperty("--lead", `${lead}px`);
         t.node.dataset.below = String(below);
         t.on = true;
-        placed.push(
-          below
-            ? { l: x - w / 2, r: x + w / 2, t: y + lead, b: y + lead + h }
-            : { l: x - w / 2, r: x + w / 2, t: y - lead - h, b: y - lead }
-        );
+        const box = boxAt(lead);
+        // 引き出し線と点も含めた箱(冒頭では、流れてくる文字に重ならないかをスクロールのたびに見直す)
+        t.box = below ? { ...box, t: y - 4 } : { ...box, b: y + 4 };
+        placed.push(box);
         break;
       }
     }
   };
+  const anchorOf = (name: string) => {
+    const isl = islands.find((o) => o.name === name)!;
+    return toWorld(isl.anchor, isl.h);
+  };
+  /** 指す点が下にある札から並べる(上の札が、下の札の上へ逃げる) */
+  const lowerFirst = (tags: Tag[]) => {
+    const y = new Map(tags.map((t) => [t, tv.copy(t.at).project(cam).y]));
+    return [...tags].sort((p, q) => y.get(p)! - y.get(q)!);
+  };
 
-  fillTag(el.hi, data.indicator.hi, "最大");
-  fillTag(el.lo, data.indicator.lo, "最小");
+  fillTag(el.hi, data.indicator.hi, "最大", data.indicator);
+  fillTag(el.lo, data.indicator.lo, "最小", data.indicator);
+  const heroTags: Tag[] = [
+    { node: el.hi, at: new Vector3(), on: false },
+    { node: el.lo, at: new Vector3(), on: false },
+  ];
+  /** 地図の章の札: 選んだ市町村を先に置き、最大と最小を続ける(選んだ市町村と同じ市町村を指す札は出さない) */
+  const mapTagsFor = (): Tag[] => {
+    const ind = indicatorOf(indKey);
+    const first: Tag[] = [];
+    if (picked) {
+      const role = ind.hi.includes(picked)
+        ? "最大"
+        : ind.lo.includes(picked)
+          ? "最小"
+          : "";
+      fillTag(el.map.sel, [picked], role, ind);
+      first.push({ node: el.map.sel, at: anchorOf(picked), on: false });
+    }
+    const rest: Tag[] = [];
+    for (const [node, names, role] of [
+      [el.map.hi, ind.hi, "最大"],
+      [el.map.lo, ind.lo, "最小"],
+    ] as const) {
+      if (picked && names.includes(picked)) continue;
+      fillTag(node, names, role, ind);
+      rest.push({ node, at: anchorOf(names[0]), on: false });
+    }
+    return [...first, ...lowerFirst(rest)];
+  };
 
   let rafId = 0;
   /** 動きが止まった時刻。止まってから IDLE ミリ秒たったら描画を止める(コマの数ではなく時間で決める) */
@@ -404,7 +717,7 @@ export function createHero(
   /** 描画の文脈が失われている間は描かない */
   let lost = false;
   const kick = () => {
-    // 落ち着いた後(大きさが変わった・画面に戻った)は、1 コマだけ描いて止める
+    // 落ち着いた後(大きさが変わった・画面に戻った・スクロールした)は、1 コマだけ描いて止める(動いていればその間)
     idleSince = settledOnce ? -Infinity : null;
     if (!rafId && visible && !lost) {
       rafId = requestAnimationFrame(loop);
@@ -427,43 +740,42 @@ export function createHero(
     const settled = skipped ? sk >= 1 : a >= SETTLE;
     const live = !skipped && a > 0 && a < SETTLE;
     const fin = finalOf(kind);
+    // 動きの途中(飛ばしていないとき)は、進み具合を 0 とみなす(スクロールすると飛ばしたのと同じになる)
+    const p = settled || skipped ? progress() : 0;
+    const sp = sm(p);
+    // スクロールで決まる姿勢(範囲を切り替えた直後は、切り替えたときのカメラから移る)
+    let scrollPose = lerpPose(fin, mapPoseOf(region), sp);
+    const rk = reduced.matches ? 1 : cl((now - regionAt) / SKIP);
+    if (regionFrom && rk < 1)
+      scrollPose = lerpPose(regionFrom, scrollPose, sm(rk));
+    else regionFrom = null;
 
-    let pose: { pos: Vector3; look: Vector3 };
+    let pose: CamPose;
     let surf = 0;
-    let camT = 0;
     if (a <= 0 && !skipped) pose = flyPose(sm(u) * 0.999);
     else if (live) {
-      camT = sm(cl((a - 200) / 1400));
-      pose = lerpPose(flyPose(0.999), fin, camT);
+      pose = lerpPose(flyPose(0.999), fin, sm(cl((a - 200) / 1400)));
       surf = sm(cl((a - 2400) / 800));
     } else {
-      camT = 1;
-      pose = fin;
+      pose = scrollPose;
       surf = 1;
     }
     if (skipped && !settled) surf = Math.max(shownSolid, sk);
     shownSolid = surf;
 
-    // 飛ばしたときは、飛ばした時点の位置から最後の姿勢へ SKIP の間に移す(時間で決め、コマの速さによらない)。
-    // それ以外は動きのとおりに置く
-    if (skipped && camInit && skipAt !== -Infinity) {
-      if (!skipFrom) skipFrom = { pos: camPos.clone(), look: camLook.clone() };
+    // 飛ばしたとき(スクロールで飛ばしたときも)は、飛ばした時点の位置から、スクロールで決まる姿勢へ SKIP の間に移す
+    // (時間で決め、コマの速さによらない)。それ以外は動きのとおりに置く
+    if (skipped && cur && skipAt !== -Infinity && !settled) {
+      skipFrom ??= cur;
       pose = lerpPose(skipFrom, pose, sm(sk));
     }
-    camPos.copy(pose.pos);
-    camLook.copy(pose.look);
-    camInit = true;
-    let motion = camPos.distanceTo(prevPos);
-    prevPos.copy(camPos);
-    cam.position.copy(camPos);
-    cam.lookAt(camLook);
-    const t = skipped ? Math.max(camT, sk) : camT;
-    const fly = FRAMES[kind].flyShift * FRAMES[kind].h;
-    applyView(cam, kind, W / H, [
-      fin.shift[0] * t,
-      fly + (fin.shift[1] - fly) * t,
-    ]);
-    const dist = camPos.distanceTo(camLook);
+    cur = pose;
+    let motion = pose.pos.distanceTo(prevPos);
+    prevPos.copy(pose.pos);
+    cam.position.copy(pose.pos);
+    cam.lookAt(pose.look);
+    applyView(cam, kind, W / H, pose.shift);
+    const dist = pose.pos.distanceTo(pose.look);
     fog.near = dist * 1.1;
     fog.far = dist * 3.2;
 
@@ -481,9 +793,11 @@ export function createHero(
     );
     wakeMat.opacity = 0.95 * (1 - surf);
 
-    // 光の点が航跡を西へ戻り、通った島を指標の高さへ伸ばす
+    // 光の点が航跡を西へ戻り、通った島を冒頭の指標の高さへ伸ばす。地図の章へ進むほど、選んでいる指標の高さと色へ移る
     const dotU = live ? 1 - cl((a - 200) / 1400) : skipped || a > 0 ? 0 : 1;
     const dotP = curve.getPointAt(dotU);
+    const swk = reduced.matches ? 1 : sm(cl((now - switchAt) / SWITCH));
+    if (swk < 1) motion += 1;
     for (const isl of islands) {
       if (
         isl.upAt === null &&
@@ -492,28 +806,54 @@ export function createHero(
         isl.upAt = skipAt === -Infinity ? -Infinity : now;
       }
       const r = isl.upAt === null ? 0 : sm(cl((now - isl.upAt) / RISE));
-      const h = heightOf(undefined) + (isl.target - heightOf(undefined)) * r;
+      isl.heroH = heightOf(undefined) + (isl.target - heightOf(undefined)) * r;
+      const selH = isl.selFrom.h + (isl.selTo.h - isl.selFrom.h) * swk;
+      const h = isl.heroH + (selH - isl.heroH) * sp;
       motion += Math.abs(h - isl.h);
       isl.h = h;
       isl.mesh.scale.z = h - ISLAND_BASE;
+      isl.mat.color
+        .copy(sand)
+        .lerp(isl.selFrom.c.clone().lerp(isl.selTo.c, swk), sp);
+      // 値の無い市町村は、地図の章へ半分以上進んだら縞にする
+      const none = sp >= 0.5 && (swk < 0.5 ? isl.selFrom.none : isl.selTo.none);
+      if ((isl.mat.map !== null) !== none) {
+        isl.mat.map = none ? stripes : null;
+        isl.mat.needsUpdate = true;
+      }
     }
+    outlineMat.opacity = sp;
     renderer.render(scene, cam);
 
-    // 札: 光の点は戻る間だけ。最大と最小は、落ち着いてから
+    // 札: 光の点は戻る間だけ。冒頭の最大と最小は、落ち着いて進み具合が 0 の間だけ(流れてきた文字に重なる札は隠す)。
+    // 地図の章の札は、進み具合が 1 で動いていないときだけ(パネルに重なる札は出さない)
     show(el.dot, live && a < 1700 && place(el.dot, dotP.clone().setY(6)));
     const still = settled && motion < 0.01;
-    const tags = (
-      [
-        [el.hi, data.indicator.hi],
-        [el.lo, data.indicator.lo],
-      ] as const
-    ).map(([node, names]) => {
-      const isl = islands.find((o) => o.name === names[0])!;
-      return { node, at: toWorld(isl.anchor, isl.h), on: false };
-    });
-    if (still) placeTags(tags);
-    for (const t of tags) show(t.node, t.on);
-    show(el.key, still);
+    const atHero = still && p === 0;
+    const atMap = still && p >= 1;
+    if (atHero) {
+      const blocks = boxesOf(el.avoid);
+      if (!heroPlaced) {
+        heroTags[0].at = anchorOf(data.indicator.hi[0]);
+        heroTags[1].at = anchorOf(data.indicator.lo[0]);
+        placeTags(lowerFirst(heroTags), blocks);
+        heroPlaced = true;
+      } else {
+        for (const t of heroTags)
+          t.on = !!t.box && !blocks.some((b) => hits(t.box!, b));
+      }
+    }
+    for (const t of heroTags) show(t.node, t.on && atHero);
+    show(el.key, atHero);
+    el.stage.dataset.chapter = p > 0 ? "map" : "hero";
+
+    const mapTags = atMap ? mapTagsFor() : [];
+    if (mapTags.length) placeTags(mapTags, boxesOf(el.map.avoid));
+    for (const node of [el.map.hi, el.map.lo, el.map.sel])
+      show(
+        node,
+        mapTags.some((t) => t.node === node && t.on)
+      );
 
     if (settled && !settledOnce && still) {
       settledOnce = true;
@@ -535,7 +875,8 @@ export function createHero(
     el.stage.dataset.stage = "poster";
     // 札と光の点は canvas の位置で置いたもので、絵の間に大きさや向きが変わると別の場所を指すので隠す
     // (戻って描き直すと、落ち着いた状態の札がまた出る)
-    for (const node of [el.hi, el.lo, el.dot]) show(node, false);
+    for (const node of [el.hi, el.lo, el.dot, el.map.hi, el.map.lo, el.map.sel])
+      show(node, false);
   });
   el.canvas.addEventListener("webglcontextrestored", () => {
     lost = false;
@@ -545,6 +886,44 @@ export function createHero(
         if (!lost) el.stage.dataset.stage = "canvas";
       })
     );
+  });
+
+  // 地図の章で島を押して離したら選ぶ(進み具合が 1 のときだけ)。なぞるだけ・ドラッグでは選ばない(/explore/ と同じ判定)
+  const ray = new Raycaster();
+  const ptr = new Vector2();
+  const hitAt = (e: PointerEvent) => {
+    const r = el.canvas.getBoundingClientRect();
+    ptr.set(
+      ((e.clientX - r.left) / r.width) * 2 - 1,
+      -((e.clientY - r.top) / r.height) * 2 + 1
+    );
+    ray.setFromCamera(ptr, cam);
+    const hit = ray.intersectObjects(
+      islands.map((i) => i.mesh),
+      false
+    )[0]?.object;
+    return hit ? (hit.userData.name as string) : null;
+  };
+  const canPick = () =>
+    settledOnce &&
+    !lost &&
+    el.stage.dataset.stage === "canvas" &&
+    progress() >= 1;
+  let down: { x: number; y: number } | null = null;
+  el.canvas.addEventListener("pointerdown", (e) => {
+    down = { x: e.clientX, y: e.clientY };
+  });
+  el.canvas.addEventListener("pointerup", (e) => {
+    const d = down;
+    down = null;
+    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 6 || !canPick())
+      return;
+    const name = hitAt(e);
+    if (name) for (const cb of pickCbs) cb(name);
+  });
+  el.canvas.addEventListener("pointermove", (e) => {
+    el.canvas.style.cursor =
+      e.pointerType === "mouse" && canPick() && hitAt(e) ? "pointer" : "";
   });
 
   fit();
@@ -561,8 +940,8 @@ export function createHero(
     () => {
       if (scrollY > 40 && skipAt === null && !settledOnce) {
         skipAt = performance.now();
-        kick();
       }
+      kick();
     },
     { passive: true }
   );
@@ -576,6 +955,47 @@ export function createHero(
     onSettle(cb) {
       if (settledOnce) cb();
       else settleCbs.push(cb);
+    },
+    setIndicator(key) {
+      if (key === indKey) return;
+      const now = performance.now();
+      const swk = reduced.matches ? 1 : sm(cl((now - switchAt) / SWITCH));
+      indKey = key;
+      for (const isl of islands) {
+        // 移る途中で切り替えたら、いまの高さと色から移る
+        isl.selFrom = {
+          h: isl.selFrom.h + (isl.selTo.h - isl.selFrom.h) * swk,
+          c: isl.selFrom.c.clone().lerp(isl.selTo.c, swk),
+          none: swk < 0.5 ? isl.selFrom.none : isl.selTo.none,
+        };
+        isl.selTo = selTarget(isl.name);
+      }
+      switchAt = now;
+      kick();
+    },
+    setRegion(r) {
+      if (r === region) return;
+      regionFrom = cur;
+      regionAt = performance.now();
+      region = r;
+      kick();
+    },
+    select(name) {
+      picked = name;
+      if (outline) {
+        outline.removeFromParent();
+        outline.geometry.dispose();
+        outline = null;
+      }
+      const isl = name ? islands.find((i) => i.name === name) : undefined;
+      if (isl) {
+        outline = outlineOf(isl.s);
+        isl.mesh.add(outline);
+      }
+      kick();
+    },
+    onPick(cb) {
+      pickCbs.push(cb);
     },
   };
 }

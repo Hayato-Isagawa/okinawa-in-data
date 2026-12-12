@@ -1,17 +1,21 @@
 ---
+/**
+ * トップの「全国と比べる」の章。全国の指標(都道府県の地図)を、選択欄で選んで平面の地図(/maps/<key>.svg)で見せる。
+ * 県内の指標は、上の地図の章(MapChapter.astro)が立体で見せる
+ */
 import { INDICATORS, renderIndicatorSvg } from "../lib/indicators";
 import { getDataset } from "../lib/datasets";
 import { escapeLd } from "../lib/jsonld";
 
-const initial = INDICATORS[0];
+const national = INDICATORS.filter((i) => i.tab === "national");
+const initial = national[0];
 const initialSvg = renderIndicatorSvg(initial);
 
-const registry = INDICATORS.map((ind) => {
+const registry = national.map((ind) => {
   const meta = getDataset(ind.datasetId);
   return {
     key: ind.key,
     label: ind.label,
-    tab: ind.tab,
     datasetId: ind.datasetId,
     publisher: meta.sources[0].publisher,
     draft: meta.status === "draft",
@@ -27,27 +31,9 @@ const registryJson = escapeLd(registry);
 <section aria-labelledby="explorer-heading" class="card p-5 sm:p-7">
   <div class="flex flex-wrap items-center justify-between gap-4">
     <h2 id="explorer-heading" class="text-xl font-bold">
-      地図でみる沖縄のデータ
+      全国と比べる
     </h2>
     <div data-explorer-controls hidden class="flex flex-wrap items-center gap-3">
-      <div role="group" aria-label="表示範囲" class="flex border p-1" style="border-color: var(--color-line);">
-        <button
-          type="button"
-          data-tab="okinawa"
-          aria-pressed="true"
-          class="min-h-11 px-4 py-1.5 text-sm font-bold"
-        >
-          県内で見る
-        </button>
-        <button
-          type="button"
-          data-tab="national"
-          aria-pressed="false"
-          class="min-h-11 px-4 py-1.5 text-sm font-bold"
-        >
-          全国と比べる
-        </button>
-      </div>
       <label class="text-sm font-medium" for="indicator-select">指標</label>
       <select
         id="indicator-select"
@@ -86,13 +72,10 @@ const registryJson = escapeLd(registry);
         class="hit-area link-underline"
         style="color: var(--color-accent);"
       >
-        出典・表・ダウンロード →
+        出典・表・ダウンロード
       </a>
     </p>
   </div>
-  <p class="target-row mt-2 text-sm">
-    <a href="/explore/" class="hit-area link-underline">市町村の値を立体の地図で眺める →</a>
-  </p>
 
   <script is:inline type="application/json" id="indicator-registry" set:html={registryJson} />
 </section>
@@ -103,7 +86,6 @@ const registryJson = escapeLd(registry);
   ) as Array<{
     key: string;
     label: string;
-    tab: string;
     datasetId: string;
     publisher: string;
     draft: boolean;
@@ -115,32 +97,19 @@ const registryJson = escapeLd(registry);
   const sourceLine = document.getElementById("map-source");
   const detailLink = document.getElementById("map-detail-link") as HTMLAnchorElement | null;
   const errorLine = document.getElementById("map-error");
-  const tabs = [...document.querySelectorAll<HTMLButtonElement>("[data-tab]")];
   if (controls && select && stage && sourceLine && detailLink && errorLine && registry.length) {
     controls.hidden = false;
     const cache = new Map<string, string>();
     cache.set(registry[0].key, stage.innerHTML);
-    let currentTab = registry[0].tab;
     // 表示中の指標。fetch 失敗時にここへ巻き戻し、select と地図の不一致を残さない
     let current = registry[0];
 
-    const styleTabs = () => {
-      for (const tab of tabs) {
-        const active = tab.dataset.tab === currentTab;
-        tab.setAttribute("aria-pressed", String(active));
-        tab.style.background = active ? "var(--color-ocean-deep)" : "transparent";
-        tab.style.color = active ? "#ffffff" : "var(--color-ink-accent)";
-      }
-    };
-    const fillSelect = () => {
-      select.innerHTML = "";
-      for (const entry of registry.filter((r) => r.tab === currentTab)) {
-        const option = document.createElement("option");
-        option.value = entry.key;
-        option.textContent = entry.label;
-        select.appendChild(option);
-      }
-    };
+    for (const entry of registry) {
+      const option = document.createElement("option");
+      option.value = entry.key;
+      option.textContent = entry.label;
+      select.appendChild(option);
+    }
     // 何番目の要求か。遅れて届いた応答が、後から選んだ指標の地図を上書きしないように見る
     let latest = 0;
     const show = async (key: string) => {
@@ -159,9 +128,6 @@ const registryJson = escapeLd(registry);
           if (id !== latest) return;
           stage.removeAttribute("aria-busy");
           errorLine.hidden = false;
-          currentTab = current.tab;
-          styleTabs();
-          fillSelect();
           select.value = current.key;
           return;
         }
@@ -186,22 +152,10 @@ const registryJson = escapeLd(registry);
       history.replaceState({ ...history.state, indicator: entry.key }, "");
     };
 
-    for (const tab of tabs) {
-      tab.addEventListener("click", () => {
-        if (tab.dataset.tab === currentTab) return;
-        currentTab = tab.dataset.tab!;
-        styleTabs();
-        fillSelect();
-        void show(select.value);
-      });
-    }
     select.addEventListener("change", () => void show(select.value));
     // 「戻る」と再読み込みでは、選んでいた指標に戻す。ブラウザ任せの復元は、選択欄の値だけが
     // 変わって地図が追いつかないので止めてある(autocomplete="off")
     const restored = registry.find((r) => r.key === history.state?.indicator);
-    if (restored) currentTab = restored.tab;
-    styleTabs();
-    fillSelect();
     if (restored && restored.key !== current.key) {
       select.value = restored.key;
       void show(restored.key);

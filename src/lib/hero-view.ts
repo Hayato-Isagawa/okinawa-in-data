@@ -6,6 +6,7 @@
  * 高さ(three の y)は 0 が海面。
  */
 import { PerspectiveCamera, Vector3 } from "three";
+import { regionOf, type Region } from "./map-regions";
 
 /**
  * 狭い画面の絵と視点を使う画面。幅が 860px 以下で、縦長(横向きのスマートフォンは広い画面の絵の方が島が大きく出る)。
@@ -200,4 +201,121 @@ export function fitPoints(scene: {
       poly[0].flatMap((p) => [toWorld(p, top), toWorld(p, ISLAND_BASE)])
     );
   });
+}
+
+/**
+ * 地図の章の島の色: 値の小さい方から大きい方への暖色の帯(試作と同じ 5 色を線形につなぐ)。
+ * 値の無い市町村は、帯の色とも海の段の色とも取り違えないよう、2 色の斜めの縞で塗る
+ */
+export const RAMP = ["#f4efe2", "#efd3a1", "#eba77a", "#e0735a", "#b94a48"];
+export const NONE_STRIPES = ["#eef6f5", "#24323c"] as const;
+/** 境界の無い陸(与論島・沖永良部島・大正島)。柱を立てず、浅い段の上面より少し高い平らな灰色の陸 */
+export const LAND = "#b8c0c4";
+export const LAND_TOP = ISLAND_BASE + 0.6;
+
+/** 帯の上の位置 t(0〜1)の色を、#rrggbb で */
+export function rampColor(t: number): string {
+  const s = Math.min(
+    RAMP.length - 1 - 1e-9,
+    Math.max(0, t) * (RAMP.length - 1)
+  );
+  const i = Math.floor(s);
+  const hex = (c: string) =>
+    [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16));
+  const a = hex(RAMP[i]);
+  const b = hex(RAMP[i + 1]);
+  return `#${a
+    .map((x, k) =>
+      Math.round(x + (b[k] - x) * (s - i))
+        .toString(16)
+        .padStart(2, "0")
+    )
+    .join("")}`;
+}
+
+/** 狭い画面で、地図の章のパネルが始まる位置(stage の高さに対する割合) */
+export const PANEL_TOP = 0.56;
+/** 広い画面のパネルの幅(px) */
+export const PANEL_W = 384;
+
+/**
+ * 地図の章の姿勢: 範囲の島(points)を、画面(縦横比 aspect)の中の box(NDC。x・y とも -1〜1、y は上が正)に
+ * ちょうど収める距離とずらし。投影は冒頭と同じ(枠の縦横比と、画面に合わせた視野。applyView)なので、
+ * 冒頭の最後の姿勢との間を、位置・注視点・ずらしの補間でつなげる
+ */
+export function fitPose(
+  kind: Kind,
+  aspect: number,
+  points: FitPoints,
+  view: { azimuth: number; tilt: number },
+  box: { x0: number; x1: number; y0: number; y1: number }
+): Pose {
+  const xs = points.map((p) => p.x);
+  const zs = points.map((p) => p.z);
+  const look = new Vector3(
+    (Math.min(...xs) + Math.max(...xs)) / 2,
+    0,
+    (Math.min(...zs) + Math.max(...zs)) / 2
+  );
+  const az = (view.azimuth * Math.PI) / 180;
+  const el = (view.tilt * Math.PI) / 180;
+  const dir = new Vector3(
+    Math.sin(az) * Math.cos(el),
+    Math.sin(el),
+    Math.cos(az) * Math.cos(el)
+  );
+  const cam = new PerspectiveCamera();
+  cam.near = 1;
+  cam.far = 12000;
+  applyView(cam, kind, aspect, [0, 0]);
+  const v = new Vector3();
+  const bbox = (d: number) => {
+    cam.position.copy(look).addScaledVector(dir, d);
+    cam.lookAt(look);
+    cam.updateMatrixWorld();
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    for (const p of points) {
+      v.copy(p).project(cam);
+      x0 = Math.min(x0, v.x);
+      x1 = Math.max(x1, v.x);
+      y0 = Math.min(y0, v.y);
+      y1 = Math.max(y1, v.y);
+    }
+    return { x0, x1, y0, y1 };
+  };
+  let lo = 20;
+  let hi = 8000;
+  for (let k = 0; k < 40; k++) {
+    const mid = (lo + hi) / 2;
+    const b = bbox(mid);
+    if (b.x1 - b.x0 <= box.x1 - box.x0 && b.y1 - b.y0 <= box.y1 - box.y0)
+      hi = mid;
+    else lo = mid;
+  }
+  const b = bbox(hi);
+  const r = viewRect(kind, aspect, [0, 0]);
+  const dx = (box.x0 + box.x1) / 2 - (b.x0 + b.x1) / 2;
+  const dy = (box.y0 + box.y1) / 2 - (b.y0 + b.y1) / 2;
+  return {
+    pos: look.clone().addScaledVector(dir, hi),
+    look,
+    shift: [(-dx * r.w) / 2, (dy * r.h) / 2],
+  };
+}
+
+/** 範囲の島の点(外周の頂点を、浅い段の上面と、柱がいちばん高いときの上面の高さで) */
+export function regionPoints(
+  scene: { munis: Array<{ name: string; s: number[][][][] }> },
+  region: Region
+): FitPoints {
+  return scene.munis
+    .filter((m) => region === "all" || regionOf(m.name) === region)
+    .flatMap((m) =>
+      m.s.flatMap((poly) =>
+        poly[0].flatMap((p) => [toWorld(p, RELIEF_K), toWorld(p, ISLAND_BASE)])
+      )
+    );
 }
