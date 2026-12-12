@@ -1471,21 +1471,23 @@ test.describe("axe(地図の章)", () => {
     await run(page, "WebGL なし");
   });
   // axe はページの中で動くので、JavaScript を止めた状態の代わりに、ページのスクリプトを止めて noscript の中身を展開して見る
+  // (配る HTML から noscript の札だけを外す。中身は JavaScript が無効のときと同じく、ふつうの要素として組まれる)
   test("JavaScript が無い状態(スクリプトを止めて noscript を展開)で違反が 0 件", async ({
     page,
   }) => {
     await page.route(/\/_astro\/[^?]*\.js$/, (r) => r.abort());
-    await page.goto("/");
-    const expanded = await page.evaluate(() => {
-      const all = [...document.querySelectorAll("noscript")];
-      for (const ns of all) {
-        const t = document.createElement("template");
-        t.innerHTML = ns.textContent ?? "";
-        ns.replaceWith(t.content);
-      }
-      return all.length;
+    let expanded = 0;
+    await page.route("/", async (r) => {
+      const res = await r.fetch();
+      const body = (await res.text()).replace(/<\/?noscript>/g, () => {
+        expanded++;
+        return "";
+      });
+      await r.fulfill({ response: res, body });
     });
+    await page.goto("/");
     expect(expanded).toBeGreaterThan(0);
+    await expect(page.locator("noscript")).toHaveCount(0);
     await expect(page.locator(".map-flat-static svg").first()).toBeVisible();
     await run(page, "JavaScript なし");
   });

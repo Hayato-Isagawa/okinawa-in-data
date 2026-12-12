@@ -88,10 +88,11 @@ function renderReadout() {
     document.createTextNode(` ${ind.label} `),
     value,
   ];
-  const href = hrefs[picked];
-  if (href) {
+  // 市町村のページ(/area/<slug>/)だけをリンクにする。ページの中の JSON から読む値なので、形を確かめて組み直す
+  const slug = /^\/area\/([a-z0-9-]+)\/$/.exec(hrefs[picked] ?? "")?.[1];
+  if (slug) {
     const link = document.createElement("a");
-    link.href = href;
+    link.href = `/area/${encodeURIComponent(slug)}/`;
     link.className = "hit-area link-underline";
     link.textContent = `${picked}のページへ`;
     const p = document.createElement("span");
@@ -268,6 +269,16 @@ if (chapter && stage && panel && readout && selectEl && registry.length) {
   selectEl.addEventListener("change", () =>
     select(selectEl.value || null, "select")
   );
+  // 広い画面のパネルは貼り付いたまま中でスクロールする。Linux の WebKit は、Tab で移ったフォーカスを
+  // パネルの中で見える位置へ送らない(CI で、パネルの下端の外の要素にフォーカスが残った)ので、外にあれば送る
+  // (パネルだけを動かす。scrollIntoView はページも動かし、地図の章の進み具合が変わりうる)
+  panel.addEventListener("focusin", (e) => {
+    const r = (e.target as Element).getBoundingClientRect();
+    const p = panel.getBoundingClientRect();
+    if (r.top < p.top) panel.scrollTop -= Math.ceil(p.top - r.top);
+    else if (r.bottom > p.bottom)
+      panel.scrollTop += Math.ceil(r.bottom - p.bottom);
+  });
   // スクリプトが届く前に選択欄を変えていたら、その値を使う
   if (selectEl.value) select(selectEl.value, "map");
   // 地図の章が画面に入った(進み具合が 0 を超えた)ら。上端が画面の下端に接しただけでは交差に数えないよう、下を 1px 縮める

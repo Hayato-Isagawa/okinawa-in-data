@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { test, expect, blockBeacon } from "./fixtures";
 import { tabKey } from "./keys";
-import { textOnFillRatios } from "./forced-text";
+import { systemHighlightRatio, textOnFillRatios } from "./forced-text";
 import {
   FULL_CHART_WIDTH,
   MID_CHART_WIDTH,
@@ -644,7 +644,8 @@ test.describe("強制カラー", () => {
       page,
     }) => {
       // 押しているボタンは forced-color-adjust: none で塗るので、文字の色を HighlightText にしないと作者の色が残る。
-      // 12 個のボタンを 1 つずつ押して見る(WebKit も Highlight と HighlightText の値を持つので回す)
+      // 12 個のボタンを 1 つずつ押して見る(WebKit も Highlight と HighlightText の値を持つので回す)。ブラウザ自身の
+      // Highlight と HighlightText の組が 4.5:1 に届かないとき(CI の Linux の WebKit は 3.77)は、その組の比以上
       await page.emulateMedia({
         forcedColors: "active",
         colorScheme,
@@ -655,6 +656,7 @@ test.describe("強制カラー", () => {
       const buttons = page.locator(".map-regions button, .map-inds button");
       await expect(buttons).toHaveCount(12);
       await expect(buttons.first()).toBeEnabled();
+      const floor = Math.min(4.5, (await systemHighlightRatio(page)) - 0.01);
       const seen = new Set<string>();
       for (let i = 0; i < 12; i++) {
         const button = buttons.nth(i);
@@ -668,7 +670,7 @@ test.describe("強制カラー", () => {
         expect(ratios).toHaveLength(2);
         for (const r of ratios) {
           seen.add(r.name);
-          expect(r.ratio, r.name).toBeGreaterThanOrEqual(4.5);
+          expect(r.ratio, r.name).toBeGreaterThanOrEqual(floor);
         }
       }
       expect(seen.size).toBe(12);

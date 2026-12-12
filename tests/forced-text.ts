@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 /**
  * 要素の文字の色と、塗り(半透明ならシステムの Canvas の上に重ねた色)との比を返す。`locator.evaluateAll` に渡す。
  * 強制カラーで forced-color-adjust: none を付けた要素は、文字の色が作者の色のまま残るので、文字の色を
@@ -37,4 +39,23 @@ export function textOnFillRatios(els: Element[]) {
       ratio: (hi + 0.05) / (lo + 0.05),
     };
   });
+}
+
+/**
+ * ブラウザ自身の Highlight と HighlightText の組の比。強制カラーの色はシステム(利用者)が決めるので、
+ * この組が 4.5:1 に届かない環境(CI の Linux の WebKit は 3.77)では、組そのものより上は求められない
+ */
+export async function systemHighlightRatio(page: Page) {
+  await page.evaluate(() => {
+    const s = document.createElement("span");
+    s.id = "forced-text-probe";
+    s.textContent = "x";
+    s.style.cssText =
+      "forced-color-adjust: none; background: Highlight; color: HighlightText";
+    document.body.append(s);
+  });
+  const probe = page.locator("#forced-text-probe");
+  const [{ ratio }] = await probe.evaluateAll(textOnFillRatios);
+  await probe.evaluate((s) => s.remove());
+  return ratio;
 }

@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { test, expect, blockBeacon, useRealBeacon } from "./fixtures";
 import { tabKey } from "./keys";
-import { textOnFillRatios } from "./forced-text";
+import { systemHighlightRatio, textOnFillRatios } from "./forced-text";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const csp = fs
@@ -725,7 +725,8 @@ test.describe("地図の上の操作", () => {
     expect(forced).not.toBe("rgb(255, 255, 255)");
     expect(forced).not.toBe("rgb(3, 105, 161)");
     // 強制カラーで塗る選ばれているボタン(範囲・角度と、表の「地図で示す」)の文字は、塗りに対して 4.5:1 以上
-    // (forced-color-adjust: none なので、文字の色を HighlightText にしないと作者の色が残る)
+    // (forced-color-adjust: none なので、文字の色を HighlightText にしないと作者の色が残る)。ブラウザ自身の
+    // Highlight と HighlightText の組が 4.5:1 に届かないときは、その組の比以上
     await page
       .locator(".explore-pick")
       .first()
@@ -738,8 +739,11 @@ test.describe("地図の上の操作", () => {
         )
         .evaluateAll(textOnFillRatios);
       expect(ratios.length).toBeGreaterThanOrEqual(3);
+      const floor = Math.min(4.5, (await systemHighlightRatio(page)) - 0.01);
       for (const r of ratios)
-        expect(r.ratio, `${colorScheme} ${r.name}`).toBeGreaterThanOrEqual(4.5);
+        expect(r.ratio, `${colorScheme} ${r.name}`).toBeGreaterThanOrEqual(
+          floor
+        );
     }
   });
 });
