@@ -5,7 +5,7 @@ import MapExplorer from "../components/MapExplorer.astro";
 import GapBars from "../components/GapBars.astro";
 import MakingSteps from "../components/MakingSteps.astro";
 import Hero from "../components/Hero.astro";
-import HeroValues from "../components/HeroValues.astro";
+import MapChapter from "../components/MapChapter.astro";
 import { getAllDatasets, getDataset } from "../lib/datasets";
 import { POPULAR_DATASET_IDS, POPULAR_PERIOD } from "../data/popular";
 
@@ -24,8 +24,10 @@ const popularPeriod = `${dateJa(POPULAR_PERIOD.from)}〜${sameYear ? dateJa(POPU
   title="データでみる沖縄 — 公的データを読める形で"
   description="沖縄の公的データを、地図と表とダウンロードできる形で公開しているサイトです。どの数字からも元の資料(一次出典)にたどれます。"
 >
-  <Hero />
-  <HeroValues />
+  <div class="okinawa-3d" data-ground="abyss" data-bleed>
+    <Hero />
+    <MapChapter />
+  </div>
 
   <div class="sm:px-2 min-[70rem]:-mx-12" data-ground="page">
     <MapExplorer />

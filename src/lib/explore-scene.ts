@@ -9,7 +9,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { getDataset, getDatasetRows } from "./datasets";
 import { areaHrefByName } from "./areas";
-import { INDICATORS } from "./indicators";
+import { INDICATORS, type Indicator } from "./indicators";
+import { sortRateClasses } from "./map";
 import { POPULAR_INDICATOR_KEYS } from "../data/popular";
 
 type Pt = [number, number];
@@ -141,6 +142,9 @@ function buildAreas(): Pick<ExploreScene, "areas" | "frames"> {
   return { areas, frames };
 }
 
+/** 列の型が文字(階級など)の指標は、高さにできない(/explore/ には入れず、トップの地図の章では色だけで示す) */
+const heightless = (column: { type: string }) => column.type === "string";
+
 /** 県内タブの指標のうち、数値の列を持つもの(階級など文字列の列は高さにできない) */
 export function buildExplore(): {
   scene: ExploreScene;
@@ -154,7 +158,7 @@ export function buildExplore(): {
       const column = meta.files
         .find((f) => f.format === "csv")!
         .columns.find((c) => c.name === i.column)!;
-      if (column.type === "string") return [];
+      if (heightless(column)) return [];
       const { header, rows } = getDatasetRows(i.datasetId);
       const colIdx = header.indexOf(i.column);
       const cells = new Map(rows.map((row) => [row[0], row[colIdx]]));
@@ -280,6 +284,17 @@ export interface HeroScene {
   levels: Array<{ depth: number; polys: Pt[][][] }>;
   /** 経緯線(x1, y1, x2, y2) */
   grat: Array<[number, number, number, number]>;
+  /** 海底の格子の範囲(x0, y0, x1, y1)。段の多角形のこの線の上の辺は、格子の縁で切れた所 */
+  grid: [number, number, number, number];
+  /** 境界の無い陸(与論島・沖永良部島・大正島)。柱を立てず、灰色の平らな陸で描く */
+  land: Pt[][][];
+  /** 県内の指標(閲覧の多い順)。トップの地図の章で、選んだ指標の高さと色にする */
+  indicators: Array<
+    Pick<
+      MapIndicator,
+      "key" | "kind" | "unit" | "display" | "t" | "ratio" | "hi" | "lo"
+    >
+  >;
   indicator: {
     key: string;
     label: string;
@@ -359,8 +374,115 @@ function withoutIotorishima(name: string, polys: Polys): Polys {
   return kept;
 }
 
-/** トップの冒頭のデータ。表の行と出典はページが HTML に描く(indicator を返す) */
-export function buildHero(): { scene: HeroScene; indicator: ExploreIndicator } {
+/** トップの地図の章の指標(県内の指標の全部。閲覧の多い順) */
+export interface MapIndicator {
+  key: string;
+  label: string;
+  unit: string;
+  datasetId: string;
+  column: string;
+  publisher: string;
+  draft: boolean;
+  legendNote?: string;
+  /** num は数値の列(高さと色)、class は文字の階級の列(色だけで示し、高さは付けない) */
+  kind: "num" | "class";
+  /** 値の表記(数値は CSV のセルの表記、階級は階級名)。値の無い市町村は含まない */
+  display: Record<string, string>;
+  /** 色の位置(0〜1)。数値は県内の最小〜最大、階級は小さい順の並びの位置 */
+  t: Record<string, number>;
+  /** 高さの比(値 ÷ 最大値)。数値の指標だけ */
+  ratio: Record<string, number>;
+  /** 凡例: 数値は最小と最大の表記の 2 つ、階級は小さい順の階級名 */
+  legend: string[];
+  /** 最大(いちばん大きい階級)と最小の市町村 */
+  hi: string[];
+  lo: string[];
+  /** 表の行(描く市町村の全部。値の無い市町村は display が null) */
+  rows: Array<{ name: string; href: string; display: string | null }>;
+}
+
+function buildMapIndicator(
+  i: Indicator,
+  names: string[],
+  hrefs: Map<string, string>
+): MapIndicator {
+  const meta = getDataset(i.datasetId);
+  const column = meta.files
+    .find((f) => f.format === "csv")!
+    .columns.find((c) => c.name === i.column)!;
+  const { header, rows } = getDatasetRows(i.datasetId);
+  const colIdx = header.indexOf(i.column);
+  const cells = new Map(
+    rows
+      .filter((row) => names.includes(row[0]) && row[colIdx] !== "")
+      .map((row) => [row[0], row[colIdx]])
+  );
+  const display: Record<string, string> = {};
+  const t: Record<string, number> = {};
+  const ratio: Record<string, number> = {};
+  let legend: string[];
+  let rank: (name: string) => number;
+  const kind = heightless(column) ? "class" : "num";
+  if (kind === "class") {
+    const classes = sortRateClasses(cells.values());
+    for (const [name, cell] of cells) {
+      display[name] = cell;
+      t[name] = classes.indexOf(cell) / Math.max(1, classes.length - 1);
+    }
+    legend = classes;
+    rank = (name) => classes.indexOf(cells.get(name)!);
+  } else {
+    const values = new Map([...cells].map(([n, c]) => [n, Number(c)]));
+    const nums = [...values.values()];
+    const min = Math.min(...nums);
+    const max = Math.max(...nums);
+    for (const [name, cell] of cells) {
+      const v = values.get(name)!;
+      // 小数は CSV の表記のまま(末尾の 0 を落とさない)。整数だけ桁区切りを付ける(buildExplore と同じ)
+      display[name] = cell.includes(".") ? cell : v.toLocaleString("ja-JP");
+      t[name] = max > min ? (v - min) / (max - min) : 0.5;
+      ratio[name] = Math.round((v / max) * 10000) / 10000;
+    }
+    const nameOf = (v: number) => [...values].find(([, x]) => x === v)![0];
+    legend = [display[nameOf(min)], display[nameOf(max)]];
+    rank = (name) => values.get(name)!;
+  }
+  const ranks = [...cells.keys()].map(rank);
+  const at = (r: number) => names.filter((n) => cells.has(n) && rank(n) === r);
+  return {
+    key: i.key,
+    label: i.label,
+    unit: column.unit ?? "",
+    datasetId: i.datasetId,
+    column: i.column,
+    publisher: meta.sources[0].publisher,
+    draft: meta.status === "draft",
+    legendNote: i.legendNote,
+    kind,
+    display,
+    t,
+    ratio,
+    legend,
+    hi: at(Math.max(...ranks)),
+    lo: at(Math.min(...ranks)),
+    // 行は CSV の並びで、CSV に値の無い市町村は末尾に「データなし」で足す
+    rows: [
+      ...rows.map((row) => row[0]).filter((n) => cells.has(n)),
+      ...names.filter((n) => !cells.has(n)),
+    ].map((name) => ({
+      name,
+      href: hrefs.get(name)!,
+      display: display[name] ?? null,
+    })),
+  };
+}
+
+/** トップの冒頭のデータ。表の行と出典はページが HTML に描く(indicator と indicators を返す) */
+export function buildHero(): {
+  scene: HeroScene;
+  indicator: ExploreIndicator;
+  indicators: MapIndicator[];
+} {
   const project = heroProjection();
   const fc = JSON.parse(
     fs.readFileSync(
@@ -424,7 +546,15 @@ export function buildHero(): { scene: HeroScene; indicator: ExploreIndicator } {
       path.resolve(process.cwd(), "src/data/geo/okinawa-bathymetry.json"),
       "utf-8"
     )
-  ) as { levels: Array<{ depth: number; polygons: Polys }> };
+  ) as {
+    grid: {
+      lon: [number, number];
+      lat: [number, number];
+      stepArcMinutes: number;
+    };
+    levels: Array<{ depth: number; polygons: Polys }>;
+    land: { polygons: Polys };
+  };
   const levels = bathy.levels.map(({ depth, polygons }) => ({
     depth,
     polys: polygons
@@ -437,6 +567,43 @@ export function buildHero(): { scene: HeroScene; indicator: ExploreIndicator } {
   }));
   if (levels.some((l, k) => k > 0 && l.depth >= levels[k - 1].depth)) {
     throw new Error("海底の段は深い順に並べてください");
+  }
+  // 格子の縁: 等深線はセルの角で閉じるので、格子の端のセルの中心から半セル外(scripts/geo/build-bathymetry.mjs の toLonLat)。
+  // 段の多角形の点を丸めた後の座標で比べるので、点の最小と最大から取る(縁に触れない段は無い)
+  const all = levels.flatMap((l) => l.polys.flat(2));
+  const grid: HeroScene["grid"] = [
+    Math.min(...all.map((p) => p[0])),
+    Math.min(...all.map((p) => p[1])),
+    Math.max(...all.map((p) => p[0])),
+    Math.max(...all.map((p) => p[1])),
+  ];
+  const half = bathy.grid.stepArcMinutes / 120;
+  const [gx0, gy1] = project([
+    bathy.grid.lon[0] - half,
+    bathy.grid.lat[0] - half,
+  ]);
+  const [gx1, gy0] = project([
+    bathy.grid.lon[1] + half,
+    bathy.grid.lat[1] + half,
+  ]);
+  if (
+    [gx0 - grid[0], gy0 - grid[1], gx1 - grid[2], gy1 - grid[3]].some(
+      (d) => Math.abs(d) > 0.2
+    )
+  ) {
+    throw new Error(
+      `段の多角形の範囲 ${grid.join(",")} が、格子の範囲 ${[gx0, gy0, gx1, gy1].join(",")} と合いません`
+    );
+  }
+  const land = bathy.land.polygons
+    .map((poly) =>
+      poly
+        .map((ring) => thinRing(ring.map(project), 0.3))
+        .filter((r): r is Pt[] => r !== null)
+    )
+    .filter((poly) => poly.length > 0);
+  if (land.length !== bathy.land.polygons.length) {
+    throw new Error("境界の無い陸の多角形が、点が少なすぎて描けません");
   }
 
   const [w, s, e, n] = HERO_BOX;
@@ -464,14 +631,35 @@ export function buildHero(): { scene: HeroScene; indicator: ExploreIndicator } {
   const namesOf = (v: number) =>
     munis.map((m) => m.name).filter((name) => indicator.values[name] === v);
 
+  const names = munis.map((m) => m.name);
+  const hrefs = areaHrefByName();
+  const indicators = indicatorsByViews(
+    INDICATORS.filter((i) => i.tab === "okinawa")
+  ).map((i) => buildMapIndicator(i, names, hrefs));
+
   return {
     indicator,
+    indicators,
     scene: {
       frame: { w: HERO_FRAME.w, h: HERO_FRAME.h },
       munis,
       way,
       levels,
       grat,
+      grid,
+      land,
+      indicators: indicators.map(
+        ({ key, kind, unit, display, t, ratio, hi, lo }) => ({
+          key,
+          kind,
+          unit,
+          display,
+          t,
+          ratio,
+          hi,
+          lo,
+        })
+      ),
       indicator: {
         key: indicator.key,
         label: indicator.label,

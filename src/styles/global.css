@@ -398,7 +398,7 @@ main li:not(nav li) > .link-underline:is(:hover, :focus-visible) {
   background-attachment: local, local, scroll, scroll;
 }
 
-/* 枠の中で縦にスクロールし、列見出しを枠の上に固定した表(冒頭の値の表・立体地図のページの表)。
+/* 枠の中で縦にスクロールし、列見出しを枠の上に固定した表(立体地図のページの表)。
    Shift+Tab で上へ戻ったとき、フォーカスしたリンクとボタンが列見出しの下に隠れないよう、列見出しの分を空けて見せる */
 .table-scroll:has(> table > thead th.sticky) {
   scroll-padding-top: 3.5rem;
@@ -1114,20 +1114,8 @@ tr[data-row-role="total"] > * {
   }
 }
 
-/* 強制カラーでは背景色と背景画像が消える。選ばれているタブと現在地が分かるように残す */
+/* 強制カラーでは背景色と背景画像が消える。現在地が分かるように残す */
 @media (forced-colors: active) {
-  /* forced-color-adjust: none を外すと、文字の後ろに地の色の板が敷かれて、HighlightText の
-     文字が読めなくなる。そのかわり輪郭は自動ではシステムの色にならないので、指定する。ほかの
-     要素の輪郭は Highlight になるが、ここは塗りが Highlight なので、塗りと見分けられる
-     CanvasText にする */
-  [data-tab][aria-pressed="true"] {
-    forced-color-adjust: none;
-    background: Highlight !important;
-    color: HighlightText !important;
-  }
-  [data-tab][aria-pressed="true"]:focus-visible {
-    outline-color: CanvasText;
-  }
   body > header [aria-current] {
     text-decoration: underline;
     text-underline-offset: 4px;
@@ -1231,35 +1219,50 @@ tr[data-row-role="total"] > * {
   }
 }
 
-/* トップの冒頭(立体の沖縄。ADR 0010)。main の左右の余白を越えて画面の幅いっぱいに出す。
-   main の上の余白(py-8)も打ち消す */
+/* トップの冒頭(立体の沖縄)と地図の章(ADR 0010)。2 つを包む区画(.okinawa-3d)を、main の左右の余白を越えて
+   画面の幅いっぱいに出す。main の上の余白(py-8)も打ち消す */
 html:has([data-bleed]) {
   overflow-x: clip;
 }
-/* 地図(stage)はヘッダーの下の画面の高さに固定し、説明と数字はその上に重ねる。文字は島を収める範囲(視点の
-   fit。src/lib/hero-view.ts の FRAMES)の下端より下にだけ置く: 画面が高ければ冒頭の下端に寄せ、低ければ島のすぐ
-   下から並べて、入りきらない分は冒頭を下へ伸ばす(地図は伸ばさない)。
+/* ヘッダーの高さ(stage とパネルが貼り付く位置)。既定の文字の大きさでの実測の値で、スクリプトが動けば
+   map-chapter-client.ts が測り直して置き直す(文字の大きさの設定で変わるため) */
+:root {
+  --header-h: 66px;
+}
+@media (min-width: 1024px) {
+  :root {
+    --header-h: 57.59375px;
+  }
+}
+/* 地図(stage)はヘッダーの下の画面の高さで、区画の終わりまで貼り付く。冒頭の文字と地図の章はその上を流れる。
+   stage の流れの中の高さは、すぐ後ろの冒頭の負の上の余白で打ち消す(後ろの要素は stage の上端から始まる)。
+   sticky を壊さないよう、区画と冒頭に overflow の hidden・auto・scroll を置かない(はみ出しは上の clip で切る) */
+.okinawa-3d {
+  --color-accent: var(--on-abyss-ink);
+  --color-sub: var(--on-abyss-sub);
+  --hero-h: max(16rem, calc(100svh - var(--header-h)));
+  position: relative;
+  margin-top: calc(var(--space-8) * -1);
+  margin-inline: calc(50% - 50vw);
+  background: var(--ground-abyss);
+  color: var(--on-abyss-ink);
+}
+/* 説明と数字は、島を収める範囲(視点の fit。src/lib/hero-view.ts の FRAMES)の下端より下にだけ置く: 画面が高ければ
+   冒頭の下端に寄せ、低ければ島のすぐ下から並べて、入りきらない分は冒頭を下へ伸ばす(地図は伸ばさない)。
    枠は stage に縦横比を保って収める(meet)ので、枠の高さは stage の高さと「幅 ÷ 枠の縦横比」の小さい方。
    島の下端は、広い画面の枠(fit.y0 = -0.3)で枠の上から 65%、狭い画面の枠(0.1)で 45% */
 .hero {
-  --color-accent: var(--on-abyss-ink);
-  --color-sub: var(--on-abyss-sub);
-  --hero-h: max(16rem, calc(100svh - 4rem));
   --isle-b: calc(
     var(--hero-h) / 2 + 0.15 * min(var(--hero-h), 100vw * 10 / 16)
   );
   position: relative;
+  z-index: 1;
   display: grid;
   align-content: end;
   min-height: var(--hero-h);
+  margin-top: calc(var(--hero-h) * -1);
   padding-top: calc(var(--isle-b) + var(--space-2));
-  margin-top: calc(var(--space-8) * -1);
-  margin-inline: calc(50% - 50vw);
-  overflow: hidden;
-  background: var(--ground-abyss);
-  color: var(--on-abyss-ink);
 }
-.hero-stage,
 .hero-poster,
 .hero-poster img,
 .hero-canvas {
@@ -1269,8 +1272,11 @@ html:has([data-bleed]) {
   height: 100%;
 }
 .hero-stage {
-  bottom: auto;
+  position: sticky;
+  top: var(--header-h);
+  z-index: 0;
   height: var(--hero-h);
+  overflow: hidden;
 }
 @media (max-width: 860px) and (max-aspect-ratio: 1/1) {
   .hero {
@@ -1429,7 +1435,8 @@ html:has([data-bleed]) {
   position: absolute;
   width: max-content;
   padding: 2px 8px;
-  transform: translate(-50%, calc(-100% - var(--lead, 32px)));
+  /* --shift: 画面の縁やパネルの際で、札だけを横にずらす量(引き出し線と点は指す点の真上に残す。hero-map.ts) */
+  transform: translate(calc(-50% + var(--shift, 0px)), calc(-100% - var(--lead, 32px)));
   border: 1px solid var(--on-abyss-edge);
   background: var(--ground-abyss);
   font-size: 0.8125rem;
@@ -1438,6 +1445,8 @@ html:has([data-bleed]) {
   visibility: hidden;
   opacity: 0;
   transition: opacity 0.4s ease;
+  /* 札の点は島の上にあるので、地図の章で島を押す操作を遮らない */
+  pointer-events: none;
 }
 .hero-tag b {
   font-weight: 700;
@@ -1445,7 +1454,7 @@ html:has([data-bleed]) {
 .hero-tag::after {
   content: "";
   position: absolute;
-  left: 50%;
+  left: calc(50% - var(--shift, 0px));
   top: 100%;
   width: 1px;
   height: var(--lead, 32px);
@@ -1454,7 +1463,7 @@ html:has([data-bleed]) {
 .hero-tag::before {
   content: "";
   position: absolute;
-  left: 50%;
+  left: calc(50% - var(--shift, 0px));
   top: calc(100% + var(--lead, 32px));
   width: 7px;
   height: 7px;
@@ -1464,7 +1473,7 @@ html:has([data-bleed]) {
 }
 /* 点の上に置けないときは、点の下に置く */
 .hero-tag[data-below="true"] {
-  transform: translate(-50%, var(--lead, 32px));
+  transform: translate(calc(-50% + var(--shift, 0px)), var(--lead, 32px));
 }
 .hero-tag[data-below="true"]::after {
   top: auto;
@@ -1549,11 +1558,343 @@ html:has([data-bleed]) {
     transition: none;
   }
 }
-.hero-values {
-  margin-top: var(--space-12);
+
+/* 地図の章(MapChapter.astro)。冒頭の後ろの同じ stage の上に重ねる。空いた所の押す操作は stage(島を押して選ぶ)へ通す。
+   広い画面(861px 以上)はパネルを左に貼り付け、章を stage の 2 倍の高さにして、地図の章の姿勢のまま stage 1 枚分読める。
+   狭い画面はパネルを stage の 56% の位置から流す(上の 56% に地図が見える。src/lib/hero-view.ts の PANEL_TOP) */
+/* 狭い画面の上の 56% は、章の内側の余白で空ける(パネルの margin にすると章の外へ抜け、章の上端で決める進み具合がずれる) */
+.map-chapter {
+  --map-rule: rgb(169 201 203 / 0.2);
+  position: relative;
+  z-index: 1;
+  padding-top: calc(var(--hero-h) * 0.56);
+  pointer-events: none;
 }
-.hero-sources {
+.map-panel {
+  pointer-events: auto;
+  position: relative;
+  padding: var(--space-6) var(--gutter) var(--space-8);
+  border-top: 1px solid var(--on-abyss-edge);
+  background: var(--ground-abyss);
+  color: var(--on-abyss-ink);
+}
+@media (min-width: 861px) {
+  .map-chapter {
+    min-height: calc(var(--hero-h) * 2);
+    padding-top: 0;
+  }
+  /* 中身がパネルの高さを超えたら、パネルの中でスクロールする(フォーカスした要素は上下の余白を残して見える位置へ) */
+  .map-panel {
+    position: sticky;
+    top: var(--header-h);
+    width: min(24rem, 100%);
+    height: var(--hero-h);
+    padding-top: var(--space-8);
+    overflow-y: auto;
+    scroll-padding-block: var(--space-6);
+    border-top: 0;
+    border-right: 1px solid var(--map-rule);
+  }
+}
+.map-heading {
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  font-weight: 700;
+  font-feature-settings: "palt";
+}
+.map-regions {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 1fr 1fr;
+  margin-top: var(--space-4);
+  border: 1px solid var(--on-abyss-edge);
+}
+.map-regions button {
+  min-height: var(--target-min);
+  border-left: 1px solid var(--on-abyss-edge);
+  color: var(--on-abyss-sub);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+.map-regions button:first-child {
+  border-left: 0;
+}
+@media (max-width: 860px) {
+  .map-regions {
+    grid-template-columns: 1fr 1.6fr 1fr;
+  }
+  .map-regions [data-region="all"] {
+    display: none;
+  }
+}
+/* 押している範囲と指標は、塗りと枠の線の両方で示す(強制カラーでは枠がシステムの強調色になる) */
+.map-regions button[aria-pressed="true"] {
+  background: var(--on-abyss-ink);
+  color: var(--ground-abyss);
+  outline: 2px solid var(--on-abyss-ink);
+  outline-offset: -2px;
+}
+.map-inds {
+  display: grid;
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--map-rule);
+}
+.map-inds button {
+  min-height: 3rem;
+  padding: var(--space-3) var(--space-3);
+  border-bottom: 1px solid var(--map-rule);
+  color: var(--on-abyss-sub);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  text-align: left;
+}
+.map-inds button[aria-pressed="true"] {
+  color: var(--on-abyss-ink);
+  background: #0d2a45;
+  box-shadow: inset 3px 0 0 #e9dcc3;
+  outline: 1px solid var(--on-abyss-edge);
+  outline-offset: -1px;
+}
+:is(.map-regions, .map-inds) button:not(:disabled):hover {
+  color: var(--on-abyss-ink);
+}
+:is(.map-regions, .map-inds) button[aria-pressed="true"]:hover {
+  color: inherit;
+}
+.map-regions button[aria-pressed="true"]:hover {
+  color: var(--ground-abyss);
+}
+/* 押しているボタンの内側の枠の線は :focus-visible の輪郭より詳細度が高く、そのままではフォーカスしても見た目が
+   変わらない。フォーカスがあるときは、ほかのボタンと同じ外側の輪郭にする(塗りは残るので押していることは分かる) */
+:is(.map-regions, .map-inds) button[aria-pressed="true"]:focus-visible {
+  outline: 2px solid #a5f3fc;
+  outline-offset: 2px;
+}
+/* 強制カラーでは塗りと枠の色がシステムの色に置き換わるので、押しているボタンは強調色で塗る。
+   forced-color-adjust: none を外すと、文字の後ろに地の色の板が敷かれて、HighlightText の文字が読めなくなる。
+   そのかわり輪郭は自動ではシステムの色にならないので指定する。塗りが Highlight なので、塗りと見分けられる CanvasText */
+@media (forced-colors: active) {
+  :is(.map-regions, .map-inds) button[aria-pressed="true"] {
+    forced-color-adjust: none;
+    /* !important: 押しているボタンのホバーの色(詳細度が高い)に上書きさせない */
+    background: Highlight !important;
+    color: HighlightText !important;
+    box-shadow: none;
+    outline: 0;
+  }
+  :is(.map-regions, .map-inds) button[aria-pressed="true"]:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}
+.map-select {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  color: var(--on-abyss-sub);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.map-select select {
+  min-height: var(--target-min);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--on-abyss-edge);
+  background: var(--ground-abyss);
+  color: var(--on-abyss-ink);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.map-readout {
+  margin-top: var(--space-4);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  color: var(--on-abyss-sub);
+}
+.map-readout b {
+  color: var(--on-abyss-ink);
+  font-size: 1rem;
+}
+.map-readout-value {
+  display: block;
+  color: #e9dcc3;
+  font-size: 2.5rem;
+  line-height: 3rem;
+}
+.map-readout-link {
+  display: block;
+  margin-top: var(--space-1);
+  font-weight: 700;
+}
+.map-ind {
+  margin-top: var(--space-6);
+}
+.map-off {
+  display: none;
+}
+.map-ramp {
+  height: 8px;
+  background: linear-gradient(90deg, #f4efe2, #efd3a1, #eba77a, #e0735a, #b94a48);
+  forced-color-adjust: none;
+}
+.map-ramp-values {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+  font-size: 0.8125rem;
+  color: var(--on-abyss-sub);
+}
+.map-classes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  font-size: 0.8125rem;
+  color: var(--on-abyss-sub);
+}
+.map-classes li,
+.map-none {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.map-none {
+  margin-top: var(--space-2);
+  font-size: 0.8125rem;
+  color: var(--on-abyss-sub);
+}
+.map-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--on-abyss-edge);
+  forced-color-adjust: none;
+}
+.map-note,
+.map-source,
+.map-sources {
+  margin-top: var(--space-3);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--on-abyss-sub);
+}
+.map-sources {
   display: grid;
   gap: var(--space-2);
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--map-rule);
+}
+.map-values {
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--map-rule);
+}
+.map-values summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-min);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+/* 列見出しを枠の上に固定するので、Shift+Tab で上へ戻ったときに列見出しの下に隠れないよう、その分を空けて見せる */
+.map-table {
+  max-height: 24rem;
+  overflow: auto;
+  scroll-padding-top: 3rem;
+}
+.map-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.map-table caption {
+  padding: var(--space-2) 0;
+  text-align: left;
+  font-weight: 700;
+}
+.map-table :is(th, td) {
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  border-bottom: 1px solid var(--map-rule);
+  text-align: left;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.map-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ground-abyss);
+  color: var(--on-abyss-sub);
+  font-weight: 500;
+}
+.map-table td.num {
+  text-align: right;
+}
+.map-table button {
+  min-height: var(--target-min);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--on-abyss-edge);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.map-more {
+  margin-top: var(--space-4);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+/* 立体を描けていない間(stage が canvas でない間)は、範囲のボタンと凡例を場所を残して隠す(平面の地図の凡例が代わる) */
+.okinawa-3d:has(#hero-stage:not([data-stage="canvas"])) :is(.map-regions, .map-legend) {
+  visibility: hidden;
+}
+/* 立体を描けていない間に地図の章が画面に入ったら、stage の中に平面の地図を明るい地のカードで出す(map-chapter-client.ts) */
+.map-flat {
+  --color-accent: #0369a1;
+  --color-sub: #4a6572;
+  display: none;
+  position: absolute;
+  inset: var(--space-4) var(--gutter) calc(var(--hero-h) * 0.44 + var(--space-4));
+  overflow: auto;
+  padding: var(--space-4);
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+.hero-stage[data-flat="true"] .map-flat {
+  display: block;
+}
+.hero-stage[data-flat="true"] .hero-key {
+  visibility: hidden;
+}
+.map-flat-static {
+  display: block;
+  position: static;
+  margin-top: var(--space-4);
+}
+.map-flat-note {
+  margin-top: var(--space-2);
+  font-size: 0.8125rem;
   color: var(--color-sub);
+}
+@media (min-width: 861px) {
+  .map-flat {
+    inset: var(--space-6) var(--space-6) var(--space-6) calc(min(24rem, 100%) + var(--space-6));
+  }
+}
+:is([data-ground="abyss"], [data-ground="dusk"]) [data-ground="page"] :focus-visible {
+  outline-color: var(--color-accent);
+}
+/* 地図の章の札(最大・最小・選んだ市町村)。冒頭の札と同じ形で、選んだ市町村の札は珊瑚の枠で大きく */
+.map-tag-sel {
+  z-index: 2;
+  padding: var(--space-1) var(--space-3);
+  border-color: #e8765c;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.map-tag-sel::after,
+.map-tag-sel::before {
+  background: #e8765c;
 }

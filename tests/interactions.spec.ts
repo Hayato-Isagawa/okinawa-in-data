@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { test, expect, blockBeacon } from "./fixtures";
 import { tabKey } from "./keys";
+import { systemHighlightRatio, textOnFillRatios } from "./forced-text";
 import {
   FULL_CHART_WIDTH,
   MID_CHART_WIDTH,
@@ -12,13 +13,12 @@ import { POPULAR_DATASET_IDS, POPULAR_PERIOD } from "../src/data/popular";
 
 const DATASET = "/datasets/gakuryoku-chosa-r7-todofuken/";
 
-// トップの地図を、ページの中で指標を選んで切り替える(Playwright の操作だと 1 枚に約 100ms かかる)。
+// トップの「全国と比べる」の地図を、ページの中で指標を選んで切り替える(Playwright の操作だと 1 枚に約 100ms かかる)。
 // 差し替えが終わると、表示中の指標が history.state に入り、aria-busy が外れる。止まったときに
 // どの指標かが分かるよう、選べない・切り替わらない・読み込みに失敗した、のどれでも key を添えて
 // 失敗させる
-async function showIndicator(page: Page, entry: { key: string; tab: string }) {
-  await page.evaluate(async ({ key, tab }) => {
-    document.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)!.click();
+async function showIndicator(page: Page, entry: { key: string }) {
+  await page.evaluate(async ({ key }) => {
     const select = document.getElementById(
       "indicator-select"
     ) as HTMLSelectElement;
@@ -47,12 +47,52 @@ async function showIndicator(page: Page, entry: { key: string; tab: string }) {
   ).toBeHidden();
 }
 
+/** トップでだけ WebGL の文脈(webgl・webgl2)を作れなくする(地図の章の平面の地図を出すため)。ほかのページは変えない */
+const blockTopWebGL = (page: Page) =>
+  page.addInitScript(() => {
+    if (location.pathname !== "/") return;
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      ...rest: unknown[]
+    ) {
+      if (/webgl/i.test(type)) return null;
+      return (original as (...a: unknown[]) => unknown).call(
+        this,
+        type,
+        ...rest
+      );
+    } as typeof original;
+  });
+
+/**
+ * トップの地図の章で、立体を描けないときに stage の中に出す平面の地図へ、指標の地図を出す(県内の指標の地図は
+ * ここにだけ出る)。ページは blockTopWebGL を通して開いておく
+ */
+async function showFlat(page: Page, key: string) {
+  await page.evaluate((k) => {
+    const chapter = document.getElementById("map-chapter")!;
+    const top = parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--header-h")
+    );
+    scrollTo({
+      top: chapter.getBoundingClientRect().top + scrollY - top,
+      behavior: "instant",
+    });
+    document.querySelector<HTMLButtonElement>(`[data-ind="${k}"]`)!.click();
+  }, key);
+  await expect(
+    page.locator("#hero-stage .map-flat .map-figure")
+  ).toHaveAttribute("data-key", key, { timeout: 20_000 });
+}
+
 test.describe("地図の切替", () => {
   test("先に選んだ指標の応答が遅れても、最後に選んだ指標の地図になる", async ({
     page,
   }) => {
     await page.goto("/");
-    const select = page.locator("#map-explorer select, select").first();
+    const select = page.locator("#indicator-select");
     await expect(select).toBeVisible();
     const registry = JSON.parse(
       (await page.locator("#indicator-registry").textContent()) ?? "[]"
@@ -96,49 +136,38 @@ test.describe("地図の切替", () => {
 });
 
 for (const beacon of ["返る", "返らない"] as const) {
-  for (const tab of ["県内", "全国"] as const) {
-    test(`「戻る」と再読み込みで、選んだ指標と地図に戻る(${tab}、計測の応答が${beacon})`, async ({
-      page,
-    }) => {
-      await page.goto("/");
-      const select = page.locator("#indicator-select");
-      // ブラウザ任せの復元は、値だけが変わって地図が追いつかない
-      await expect(select).toHaveAttribute("autocomplete", "off");
-      const detail = page.locator("#map-detail-link");
-      const registry = JSON.parse(
-        (await page.locator("#indicator-registry").textContent()) ?? "[]"
-      ) as { key: string; tab: string; datasetId: string }[];
-      const national = registry.find((r) => r.tab !== registry[0].tab)!.tab;
-      if (tab === "全国") {
-        await page.locator(`[data-tab="${national}"]`).click();
-      }
-      const picked = registry.filter(
-        (r) => r.tab === (tab === "全国" ? national : registry[0].tab)
-      )[2];
-      expect(picked.datasetId).not.toBe(registry[0].datasetId);
-      await select.selectOption(picked.key);
-      const href = `/datasets/${picked.datasetId}/`;
-      await expect(detail).toHaveAttribute("href", href);
-      await detail.click();
-      await page.waitForURL(`**${href}`);
+  test(`「戻る」と再読み込みで、全国と比べる地図で選んだ指標と地図に戻る(計測の応答が${beacon})`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const select = page.locator("#indicator-select");
+    // ブラウザ任せの復元は、値だけが変わって地図が追いつかない
+    await expect(select).toHaveAttribute("autocomplete", "off");
+    const detail = page.locator("#map-detail-link");
+    const registry = JSON.parse(
+      (await page.locator("#indicator-registry").textContent()) ?? "[]"
+    ) as { key: string; datasetId: string }[];
+    const picked = registry[2];
+    expect(picked.datasetId).not.toBe(registry[0].datasetId);
+    await select.selectOption(picked.key);
+    const href = `/datasets/${picked.datasetId}/`;
+    await expect(detail).toHaveAttribute("href", href);
+    await detail.click();
+    await page.waitForURL(`**${href}`);
 
-      // load は計測の応答を待つ。返らない間も、選択欄と地図がそろうこと
-      if (beacon === "返らない") {
-        await page.route("https://static.cloudflareinsights.com/**", () => {});
-      }
-      for (const move of ["goBack", "reload"] as const) {
-        await page[move]({ waitUntil: "commit" });
-        await expect(select).toHaveValue(picked.key);
-        await expect(detail).toHaveAttribute("href", href);
-        await page.waitForTimeout(500);
-        await expect(select).toHaveValue(picked.key);
-        await expect(detail).toHaveAttribute("href", href);
-        await expect(
-          page.locator(`[data-tab="${picked.tab}"]`)
-        ).toHaveAttribute("aria-pressed", "true");
-      }
-    });
-  }
+    // load は計測の応答を待つ。返らない間も、選択欄と地図がそろうこと
+    if (beacon === "返らない") {
+      await page.route("https://static.cloudflareinsights.com/**", () => {});
+    }
+    for (const move of ["goBack", "reload"] as const) {
+      await page[move]({ waitUntil: "commit" });
+      await expect(select).toHaveValue(picked.key);
+      await expect(detail).toHaveAttribute("href", href);
+      await page.waitForTimeout(500);
+      await expect(select).toHaveValue(picked.key);
+      await expect(detail).toHaveAttribute("href", href);
+    }
+  });
 }
 
 test("地図の応答が 15 秒返らなければ、失敗と言って元の指標に戻す", async ({
@@ -158,7 +187,7 @@ test("地図の応答が 15 秒返らなければ、失敗と言って元の指�
     };
   });
   await page.goto("/");
-  const select = page.locator("#map-explorer select, select").first();
+  const select = page.locator("#indicator-select");
   const [, before, other] = await select
     .locator("option")
     .evaluateAll((els) => els.map((el) => (el as HTMLOptionElement).value));
@@ -548,12 +577,12 @@ for (const theme of ["light"] as const) {
 
 test.describe("強制カラー", () => {
   for (const colorScheme of ["light", "dark"] as const) {
-    test(`地図の凡例の色と、選ばれているタブが区別できる(${colorScheme})`, async ({
+    test(`地図の凡例の色が互いに違い、地図の章の押しているボタンがシステムの強調色の塗りで分かる(${colorScheme})`, async ({
       page,
       browserName,
     }) => {
-      // WebKit は forced-colors: active のメディアクエリには当たるが、色そのものは置き換えない
-      // (タブの塗りが元の色のまま残り、下の比が 1.99 になる)。Safari に強制カラーの機能は無い。
+      // WebKit は forced-colors: active のメディアクエリには当たるが、色そのものは置き換えない。
+      // Safari に強制カラーの機能は無い。
       test.skip(
         browserName === "webkit",
         "WebKit は強制カラーで色を置き換えない"
@@ -564,147 +593,87 @@ test.describe("強制カラー", () => {
         colorScheme,
         reducedMotion: "reduce",
       });
+      // 階級の凡例を持つのは県内の指標の地図で、地図の章の平面の地図(立体を描けないときに出す)に出る
+      await blockTopWebGL(page);
       await page.goto("/");
+      const classes = page.locator(".map-ind:has(.map-classes)").first();
+      const key = (await classes.getAttribute("data-map-ind"))!;
+      await showFlat(page, key);
       const swatches = await page
-        .locator("#map-stage div > span > span")
+        .locator("#hero-stage .map-figure div > span > span")
         .evaluateAll((els) =>
           els.map((el) => getComputedStyle(el).backgroundColor)
         );
       expect(swatches.length).toBeGreaterThan(2);
       expect(new Set(swatches).size).toBe(swatches.length);
-      // 透けている背景は、地の色として比べる
-      const tabs = await page.locator("[data-tab]").evaluateAll((els) =>
-        els.map((el) => {
-          const color = getComputedStyle(el).backgroundColor;
-          const probe = document.createElement("span");
-          probe.style.backgroundColor = "Canvas";
-          document.body.append(probe);
-          const canvas = getComputedStyle(probe).backgroundColor;
-          probe.remove();
-          return color.endsWith(", 0)") ? canvas : color;
-        })
-      );
-      expect(tabs).toHaveLength(2);
-      const luminance = (color: string) => {
-        const [r, g, b] = color
-          .match(/[\d.]+/g)!
-          .slice(0, 3)
-          .map((v) => {
-            const c = Number(v) / 255;
-            return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-          });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      };
-      const [high, low] = tabs.map(luminance).sort((a, b) => b - a);
-      expect((high + 0.05) / (low + 0.05)).toBeGreaterThanOrEqual(3);
-
-      // 選ばれているタブの文字は読めて(forced-color-adjust: none を外すと、文字の後ろに
-      // 地の色の板が敷かれて HighlightText の文字が消える)、フォーカスの輪郭はシステムの色
-      const selected = page.locator('[data-tab][aria-pressed="true"]');
-      await selected.focus();
-      await page.keyboard.press(tabKey(true));
-      await page.keyboard.press(tabKey());
-      const look = await selected.evaluate((el) => {
-        const system = (name: string) => {
+      // 地図の章のパネルの凡例の見本も互いに違う
+      const chapterSwatches = await classes
+        .locator(".map-classes .map-swatch")
+        .evaluateAll((els) =>
+          els.map((el) => getComputedStyle(el).backgroundColor)
+        );
+      expect(chapterSwatches.length).toBeGreaterThan(2);
+      expect(new Set(chapterSwatches).size).toBe(chapterSwatches.length);
+      // 押しているボタンは Highlight の塗り、押していないボタンは塗らない(文字と地はシステムの色)
+      const system = (name: string) =>
+        page.evaluate((name) => {
           const probe = document.createElement("span");
           probe.style.color = name;
           document.body.append(probe);
           const value = getComputedStyle(probe).color;
           probe.remove();
           return value;
-        };
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const text = range.getBoundingClientRect();
-        const box = el.getBoundingClientRect();
-        return {
-          focused: el.matches(":focus-visible"),
-          outline: getComputedStyle(el).outlineColor,
-          outlineStyle: getComputedStyle(el).outlineStyle,
-          outlineWidth: parseFloat(getComputedStyle(el).outlineWidth),
-          canvasText: system("CanvasText"),
-          highlight: system("Highlight"),
-          canvas: system("Canvas"),
-          text: {
-            x: text.left - box.left,
-            y: text.top - box.top,
-            width: text.width,
-            height: text.height,
-          },
-        };
+        }, name);
+      const highlight = await system("Highlight");
+      const looks = await page
+        .locator(".map-regions button, .map-inds button")
+        .evaluateAll((els) =>
+          els.map((el) => ({
+            name: el.textContent!.trim(),
+            pressed: el.getAttribute("aria-pressed") === "true",
+            fill: getComputedStyle(el).backgroundColor,
+          }))
+        );
+      expect(looks.filter((l) => l.pressed)).toHaveLength(2);
+      for (const l of looks)
+        expect(l.fill === highlight, l.name).toBe(l.pressed);
+      // フォーカスの輪郭は map-chapter.spec.ts が見る(範囲のボタンは、立体を描けないときは隠れていてフォーカスできない)
+    });
+
+    test(`地図の章の押しているボタンの文字が、強調色の塗りに対して 4.5:1 以上(${colorScheme})`, async ({
+      page,
+    }) => {
+      // 押しているボタンは forced-color-adjust: none で塗るので、文字の色を HighlightText にしないと作者の色が残る。
+      // 12 個のボタンを 1 つずつ押して見る(WebKit も Highlight と HighlightText の値を持つので回す)。ブラウザ自身の
+      // Highlight と HighlightText の組が 4.5:1 に届かないとき(CI の Linux の WebKit は 3.77)は、その組の比以上
+      await page.emulateMedia({
+        forcedColors: "active",
+        colorScheme,
+        reducedMotion: "reduce",
       });
-      expect(look.focused).toBe(true);
-      expect(look.outline).toBe(look.canvasText);
-      expect(look.outlineStyle).not.toBe("none");
-      expect(look.outlineWidth).toBeGreaterThanOrEqual(2);
-      // 文字の矩形の中に、地の色(Highlight)の画素と文字の画素が両方あり、
-      // 地の色と最もかけ離れた画素が 4.5:1 以上(文字の色を Highlight にすると 1.5:1 前後)
-      const shot = (await selected.screenshot()).toString("base64");
-      const share = await page.evaluate(
-        async ({ shot, text, highlight, canvasColor }) => {
-          const image = new Image();
-          image.src = `data:image/png;base64,${shot}`;
-          await image.decode();
-          const canvas = document.createElement("canvas");
-          canvas.width = image.width;
-          canvas.height = image.height;
-          const context = canvas.getContext("2d")!;
-          context.drawImage(image, 0, 0);
-          const at = (x: number, y: number) =>
-            context.getImageData(Math.round(x), Math.round(y), 1, 1).data;
-          const ground = at(4, image.height / 2);
-          // 撮った地の色が、Canvas の上に重ねた Highlight であること(撮る場所の取り違えを防ぐ)
-          const [h, c] = [highlight, canvasColor].map((v) =>
-            (v.match(/[\d.]+/g) ?? []).map(Number)
-          );
-          const alpha = h[3] ?? 1;
-          const groundGap = [0, 1, 2].reduce(
-            (sum, i) =>
-              sum + Math.abs(ground[i] - (h[i] * alpha + c[i] * (1 - alpha))),
-            0
-          );
-          const area = context.getImageData(
-            Math.round(text.x),
-            Math.round(text.y),
-            Math.round(text.width),
-            Math.round(text.height)
-          ).data;
-          const luminance = (p: ArrayLike<number>, i: number) =>
-            [0.2126, 0.7152, 0.0722].reduce((sum, weight, c) => {
-              const v = p[i + c] / 255;
-              return (
-                sum +
-                weight *
-                  (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-              );
-            }, 0);
-          const groundLuminance = luminance(ground, 0);
-          let near = 0;
-          let contrast = 1;
-          for (let i = 0; i < area.length; i += 4) {
-            const d = [0, 1, 2].reduce(
-              (sum, c) => sum + Math.abs(area[i + c] - ground[c]),
-              0
-            );
-            if (d < 40) near++;
-            const [a, b] = [luminance(area, i), groundLuminance].sort(
-              (x, y) => y - x
-            );
-            contrast = Math.max(contrast, (a + 0.05) / (b + 0.05));
-          }
-          return { groundGap, share: near / (area.length / 4), contrast };
-        },
-        {
-          shot,
-          text: look.text,
-          highlight: look.highlight,
-          canvasColor: look.canvas,
+      await blockTopWebGL(page);
+      await page.goto("/");
+      const buttons = page.locator(".map-regions button, .map-inds button");
+      await expect(buttons).toHaveCount(12);
+      await expect(buttons.first()).toBeEnabled();
+      const floor = Math.min(4.5, (await systemHighlightRatio(page)) - 0.01);
+      const seen = new Set<string>();
+      for (let i = 0; i < 12; i++) {
+        const button = buttons.nth(i);
+        await button.evaluate((b: HTMLButtonElement) => b.click());
+        await expect(button).toHaveAttribute("aria-pressed", "true");
+        const ratios = await page
+          .locator(
+            '.map-regions button[aria-pressed="true"], .map-inds button[aria-pressed="true"]'
+          )
+          .evaluateAll(textOnFillRatios);
+        expect(ratios).toHaveLength(2);
+        for (const r of ratios) {
+          seen.add(r.name);
+          expect(r.ratio, r.name).toBeGreaterThanOrEqual(floor);
         }
-      );
-      expect(share.groundGap).toBeLessThan(12);
-      expect(share.share).toBeGreaterThan(0.2);
-      expect(share.share).toBeLessThan(0.95);
-      expect(share.contrast).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(seen.size).toBe(12);
     });
   }
 
@@ -877,6 +846,9 @@ test.describe("トップの代表数値の棒", () => {
   test("スクロールのどの位置で止めても、2 本の棒の比は値の比のまま", async ({
     page,
   }) => {
+    // 冒頭と地図の章の立体(WebGL)は止める。40px ごとに描き直しが走り、地図の章で伸びたページでは
+    // この検査が時間に収まらなかった(2026-12-12 手元。見るのは棒と点だけ)
+    await blockTopWebGL(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/");
     const result = await page.evaluate(async () => {
@@ -2083,7 +2055,7 @@ test.describe("図の文字", () => {
     // トップの地図の経年の図は、置き場所の幅がデータセットのページと違い、幅 950 の版が無い
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
-    await showIndicator(page, { key: "national-suimin", tab: "national" });
+    await showIndicator(page, { key: "national-suimin" });
     await check("トップの national-suimin", [
       "chart-narrow",
       "chart-mid",
@@ -2366,18 +2338,27 @@ test.describe("図の文字", () => {
     // 落ちる壊れ方は捕まえない(図の数はデータセットの取り下げで変わるので、下限を置かない)
     expect(pages.length).toBeGreaterThan(1);
     expect(trendMaps.length).toBeGreaterThan(0);
+    // 全国の指標は「全国と比べる」の地図で、県内の指標は地図の章の平面の地図(立体を描けないときに出す)で見る
+    await blockTopWebGL(page);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
     const entries = await page.evaluate(
       () =>
         JSON.parse(
           document.getElementById("indicator-registry")!.textContent!
-        ) as Array<{ key: string; tab: string }>
+        ) as Array<{ key: string }>
     );
+    const chapterKeys = await page
+      .locator("[data-ind]")
+      .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.ind!));
     for (const key of trendMaps) {
       const entry = entries.find((e) => e.key === key);
-      expect(entry, `${key} が指標の一覧にある`).toBeDefined();
-      await showIndicator(page, entry!);
+      expect(
+        entry || chapterKeys.includes(key),
+        `${key} がトップのどちらかの地図にある`
+      ).toBeTruthy();
+      if (entry) await showIndicator(page, entry);
+      else await showFlat(page, key);
       await check(`トップの ${key}`);
     }
   });
@@ -2406,6 +2387,7 @@ test.describe("図の文字", () => {
     page,
   }) => {
     test.setTimeout(120_000);
+    await blockTopWebGL(page);
     // 凡例の帯(都道府県の地図)と位置の地図(沖縄の市町村の地図)を持つページと、トップで
     // 切り替えて出す地図を dist から集める
     const dist = "dist";
@@ -2496,17 +2478,27 @@ test.describe("図の文字", () => {
         await page.goto(path);
         await check(`${path} の ${width}px`);
       }
+      // 全国の指標は「全国と比べる」の地図で、県内の指標は地図の章の平面の地図(立体を描けないときに出す)で見る
       await page.goto("/");
       const entries = await page.evaluate(
         () =>
           JSON.parse(
             document.getElementById("indicator-registry")!.textContent!
-          ) as Array<{ key: string; tab: string }>
+          ) as Array<{ key: string }>
       );
+      const chapterKeys = await page
+        .locator("[data-ind]")
+        .evaluateAll((els) =>
+          els.map((el) => (el as HTMLElement).dataset.ind!)
+        );
       for (const key of maps) {
         const entry = entries.find((e) => e.key === key);
-        expect(entry, `${key} が指標の一覧にある`).toBeDefined();
-        await showIndicator(page, entry!);
+        expect(
+          entry || chapterKeys.includes(key),
+          `${key} がトップのどちらかの地図にある`
+        ).toBeTruthy();
+        if (entry) await showIndicator(page, entry);
+        else await showFlat(page, key);
         await check(`トップの ${key} の ${width}px`);
       }
     }
