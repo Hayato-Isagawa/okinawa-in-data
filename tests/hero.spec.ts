@@ -158,10 +158,28 @@ test("飛ばすボタンを押すと最後の状態になり、フォーカス�
   await page.goto("/");
   const skip = page.locator("#hero-skip");
   await expect(skip).toBeVisible();
+  await stage(page).evaluate((el) => {
+    const w = window as unknown as { __settledAt?: number };
+    new MutationObserver(() => {
+      if (el.dataset.settled === "true") w.__settledAt ??= performance.now();
+    }).observe(el, { attributes: true, attributeFilter: ["data-settled"] });
+  });
   await skip.focus();
   await page.keyboard.press("Enter");
-  // 飛ばした後の動き(0.9 秒)で落ち着く。飛ばさなければ 8 秒以上かかる
-  await settled(page, 6_000);
+  // 飛ばした後の動き(0.9 秒)で落ち着く。飛ばさなければ、load の後に始まる動き(hero-map.ts の FLY 5.4 秒)と
+  // 落ち着くまで(SETTLE 3.2 秒)が過ぎるまで落ち着かない。どちらも時間で決まるので、ページの時計で比べる
+  // (待つ時間の長さで比べると、CI のソフトウェア描画でコマが遅いと、飛ばしていても間に合わない)
+  await settled(page);
+  const { settledAt, loadEnd } = await page.evaluate(() => ({
+    settledAt: (window as unknown as { __settledAt?: number }).__settledAt,
+    loadEnd: (
+      performance.getEntriesByType(
+        "navigation"
+      )[0] as PerformanceNavigationTiming
+    ).loadEventEnd,
+  }));
+  expect(loadEnd).toBeGreaterThan(0);
+  expect(settledAt).toBeLessThan(loadEnd + 5400 + 3200);
   await expect(skip).toBeHidden();
   await expect(page.locator("#hero-heading")).toBeFocused();
 });

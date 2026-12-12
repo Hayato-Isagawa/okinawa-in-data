@@ -275,9 +275,10 @@ if (chapter && stage && panel && readout && selectEl && registry.length) {
   panel.addEventListener("focusin", (e) => {
     const r = (e.target as Element).getBoundingClientRect();
     const p = panel.getBoundingClientRect();
+    // パネルの下端は、端数で画面の下端を 1px 未満越えることがある(CI の Linux の WebKit)ので、見える下端は低い方
+    const bottom = Math.min(p.bottom, innerHeight);
     if (r.top < p.top) panel.scrollTop -= Math.ceil(p.top - r.top);
-    else if (r.bottom > p.bottom)
-      panel.scrollTop += Math.ceil(r.bottom - p.bottom);
+    else if (r.bottom > bottom) panel.scrollTop += Math.ceil(r.bottom - bottom);
   });
   // スクリプトが届く前に選択欄を変えていたら、その値を使う
   if (selectEl.value) select(selectEl.value, "map");
