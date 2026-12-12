@@ -1,0 +1,5 @@
+/* VRT の home-map で、stage の中身(WebGL の canvas・JavaScript の前の絵・札)を全部隠して地の色にする。
+   canvas だけを隠すと、下の絵は冒頭の姿勢のままで、地図の章の姿勢の札と食い違うため。札の位置は E2E で見る */
+#hero-stage > * {
+  visibility: hidden !important;
+}

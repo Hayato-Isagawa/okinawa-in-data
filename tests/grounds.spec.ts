@@ -129,6 +129,98 @@ test("main の中の文字はどれも、ちょうど 1 つの地の区画に入
   expect(m.footer).toBe("dusk");
 });
 
+/** 区画ごとの文字・下線・SVG の文字の色の比を、いまの位置と状態で測る(install の後に呼ぶ) */
+const measure = (page: Page) =>
+  page.evaluate((names) => {
+    type C = { r: number; g: number; b: number; a: number };
+    const g = (
+      window as unknown as {
+        __g: {
+          parse: (s: string) => C;
+          over: (t: C, u: { r: number; g: number; b: number }) => C;
+          ratio: (x: C, y: C) => number;
+          ground: (el: Element) => { color: C; opaqueAt: Element | null };
+        };
+      }
+    ).__g;
+    const stage = document
+      .getElementById("hero-stage")!
+      .getBoundingClientRect();
+    const overStage = (r: DOMRect) =>
+      r.right > stage.left &&
+      r.left < stage.right &&
+      r.bottom + scrollY > stage.top + scrollY &&
+      r.top < stage.bottom;
+    const shown = (el: Element) =>
+      el.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true,
+      }) &&
+      el.getBoundingClientRect().width > 1 &&
+      el.getBoundingClientRect().height > 1;
+    const bad: string[] = [];
+    let text = 0;
+    let lines = 0;
+    let svgText = 0;
+    const regions = [
+      ...document.querySelectorAll<HTMLElement>("[data-ground]"),
+    ].filter((r) => names.includes(r.dataset.ground!));
+    for (const region of regions) {
+      const seen = new Set<Element>();
+      const walker = document.createTreeWalker(region, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (!node.textContent!.trim()) continue;
+        const el = node.parentElement!;
+        if (seen.has(el) || el.closest("script, style, noscript, template"))
+          continue;
+        seen.add(el);
+        if (!shown(el)) continue;
+        const label = `${region.dataset.ground}: 「${node.textContent!.trim().slice(0, 20)}」`;
+        const svg = el.closest("svg");
+        const { color: bg, opaqueAt } = g.ground(svg ?? el);
+        const style = getComputedStyle(el);
+        const fg = g.over(g.parse(svg ? style.fill : style.color), bg);
+        const size = parseFloat(style.fontSize);
+        const large =
+          size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700);
+        const need = svg ? 4.5 : large ? 3 : 4.5;
+        const r = g.ratio(fg, bg);
+        if (svg) svgText++;
+        else text++;
+        if (r < need) bad.push(`${label} 文字 ${r.toFixed(2)} < ${need}`);
+        // 冒頭の地図の上の文字は、区画より内側の要素に地を敷く
+        if (
+          region.dataset.ground === "abyss" &&
+          overStage(el.getBoundingClientRect()) &&
+          (!opaqueAt || opaqueAt === region || !region.contains(opaqueAt))
+        )
+          bad.push(`${label} 地図の上に地を敷いていない`);
+      }
+      // 本文・出典のリンクの平常時の下線(ADR 0008)
+      for (const a of region.querySelectorAll<HTMLElement>("a")) {
+        if (!shown(a)) continue;
+        const style = getComputedStyle(a);
+        // 下の辺だけの線が下線。四辺に線のあるもの(ボタンの形のリンク)は枠なので見ない
+        if (
+          style.borderBottomStyle === "none" ||
+          parseFloat(style.borderBottomWidth) === 0 ||
+          (style.borderTopStyle !== "none" &&
+            parseFloat(style.borderTopWidth) > 0)
+        )
+          continue;
+        const { color: bg } = g.ground(a);
+        const r = g.ratio(g.over(g.parse(style.borderBottomColor), bg), bg);
+        lines++;
+        if (r < 3)
+          bad.push(
+            `${region.dataset.ground}: 「${a.textContent!.trim().slice(0, 20)}」の下線 ${r.toFixed(2)} < 3`
+          );
+      }
+    }
+    return { bad, text, lines, svgText };
+  }, GROUNDS);
+
 for (const width of [390, 1280]) {
   test(`${width}px で、区画ごとの文字・下線・SVG の文字の色が、その場の地に対して比を満たす`, async ({
     page,
@@ -142,98 +234,85 @@ for (const width of [390, 1280]) {
       { timeout: 30_000 }
     );
     await install(page);
-    const result = await page.evaluate((names) => {
-      type C = { r: number; g: number; b: number; a: number };
-      const g = (
-        window as unknown as {
-          __g: {
-            parse: (s: string) => C;
-            over: (t: C, u: { r: number; g: number; b: number }) => C;
-            ratio: (x: C, y: C) => number;
-            ground: (el: Element) => { color: C; opaqueAt: Element | null };
-          };
-        }
-      ).__g;
-      const stage = document
-        .getElementById("hero-stage")!
-        .getBoundingClientRect();
-      const overStage = (r: DOMRect) =>
-        r.right > stage.left &&
-        r.left < stage.right &&
-        r.bottom + scrollY > stage.top + scrollY &&
-        r.top < stage.bottom;
-      const shown = (el: Element) =>
-        el.checkVisibility({
-          opacityProperty: true,
-          visibilityProperty: true,
-        }) &&
-        el.getBoundingClientRect().width > 1 &&
-        el.getBoundingClientRect().height > 1;
-      const bad: string[] = [];
-      let text = 0;
-      let lines = 0;
-      let svgText = 0;
-      const regions = [
-        ...document.querySelectorAll<HTMLElement>("[data-ground]"),
-      ].filter((r) => names.includes(r.dataset.ground!));
-      for (const region of regions) {
-        const seen = new Set<Element>();
-        const walker = document.createTreeWalker(region, NodeFilter.SHOW_TEXT);
-        while (walker.nextNode()) {
-          const node = walker.currentNode;
-          if (!node.textContent!.trim()) continue;
-          const el = node.parentElement!;
-          if (seen.has(el) || el.closest("script, style, noscript, template"))
-            continue;
-          seen.add(el);
-          if (!shown(el)) continue;
-          const label = `${region.dataset.ground}: 「${node.textContent!.trim().slice(0, 20)}」`;
-          const svg = el.closest("svg");
-          const { color: bg, opaqueAt } = g.ground(svg ?? el);
-          const style = getComputedStyle(el);
-          const fg = g.over(g.parse(svg ? style.fill : style.color), bg);
-          const size = parseFloat(style.fontSize);
-          const large =
-            size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700);
-          const need = svg ? 4.5 : large ? 3 : 4.5;
-          const r = g.ratio(fg, bg);
-          if (svg) svgText++;
-          else text++;
-          if (r < need) bad.push(`${label} 文字 ${r.toFixed(2)} < ${need}`);
-          // 冒頭の地図の上の文字は、区画より内側の要素に地を敷く
-          if (
-            region.dataset.ground === "abyss" &&
-            overStage(el.getBoundingClientRect()) &&
-            (!opaqueAt || opaqueAt === region || !region.contains(opaqueAt))
-          )
-            bad.push(`${label} 地図の上に地を敷いていない`);
-        }
-        // 本文・出典のリンクの平常時の下線(ADR 0008)
-        for (const a of region.querySelectorAll<HTMLElement>("a")) {
-          if (!shown(a)) continue;
-          const style = getComputedStyle(a);
-          // 下の辺だけの線が下線。四辺に線のあるもの(ボタンの形のリンク)は枠なので見ない
-          if (
-            style.borderBottomStyle === "none" ||
-            parseFloat(style.borderBottomWidth) === 0 ||
-            (style.borderTopStyle !== "none" &&
-              parseFloat(style.borderTopWidth) > 0)
-          )
-            continue;
-          const { color: bg } = g.ground(a);
-          const r = g.ratio(g.over(g.parse(style.borderBottomColor), bg), bg);
-          lines++;
-          if (r < 3)
-            bad.push(
-              `${region.dataset.ground}: 「${a.textContent!.trim().slice(0, 20)}」の下線 ${r.toFixed(2)} < 3`
-            );
-        }
-      }
-      return { bad, text, lines, svgText };
-    }, GROUNDS);
+    const results = [await measure(page)];
+    // 地図の章へ進んだ位置でも、指標ごとにパネルを出して測る(パネルは stage に重なるので、地を敷いていることも見る)
+    await page.evaluate(() => {
+      const chapter = document.getElementById("map-chapter")!;
+      const top = parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "--header-h"
+        )
+      );
+      scrollTo({
+        top: chapter.getBoundingClientRect().top + scrollY - top,
+        behavior: "instant",
+      });
+    });
+    for (const key of await page
+      .locator("[data-ind]")
+      .evaluateAll((els) =>
+        els.map((el) => (el as HTMLElement).dataset.ind!)
+      )) {
+      await page.click(`[data-ind="${key}"]`);
+      await page.locator(`[data-map-ind="${key}"] summary`).click();
+      await page.selectOption("#map-select", "那覇市");
+      await expect(page.locator("#hero-stage")).toHaveAttribute(
+        "data-settled",
+        "true",
+        { timeout: 30_000 }
+      );
+      results.push(await measure(page));
+    }
+    const result = {
+      bad: results.flatMap((r) => r.bad),
+      text: results.reduce((n, r) => n + r.text, 0),
+      lines: results.reduce((n, r) => n + r.lines, 0),
+      svgText: results.reduce((n, r) => n + r.svgText, 0),
+    };
     // 0 件で緑にならないよう、測った数の下限を置く
-    expect(result.text).toBeGreaterThan(100);
-    expect(result.lines).toBeGreaterThan(3);
+    expect(result.text).toBeGreaterThan(1000);
+    expect(result.lines).toBeGreaterThan(30);
+    expect(result.svgText).toBeGreaterThan(10);
+    expect(result.bad).toEqual([]);
+  });
+
+  test(`${width}px で、WebGL が使えないときに地図の章の stage に出す平面の地図の文字も、その場の地に対して比を満たす`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        type: string,
+        ...rest: unknown[]
+      ) {
+        if (/webgl/i.test(type)) return null;
+        return (original as (...a: unknown[]) => unknown).call(
+          this,
+          type,
+          ...rest
+        );
+      } as typeof original;
+    });
+    await page.goto("/");
+    await page.evaluate(() => {
+      const chapter = document.getElementById("map-chapter")!;
+      const top = parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "--header-h"
+        )
+      );
+      scrollTo({
+        top: chapter.getBoundingClientRect().top + scrollY - top,
+        behavior: "instant",
+      });
+    });
+    await expect(
+      page.locator("#hero-stage .map-flat .map-figure")
+    ).toHaveAttribute("data-key", /.+/);
+    await install(page);
+    const result = await measure(page);
     expect(result.svgText).toBeGreaterThan(10);
     expect(result.bad).toEqual([]);
   });
@@ -386,6 +465,11 @@ test("条件つきで出る「検証中」の印と注記を出した状態で�
     /badge\.className = "([^"]+)";\s*badge\.style\.borderColor = "([^"]+)";\s*badge\.textContent = "検証中";/,
     "地図の出典(切り替え後)"
   );
+  const chapterBadge = pick(
+    read("src/components/MapChapter.astro"),
+    /i\.draft && (<span[^>]*>)検証中/,
+    "地図の章の出典"
+  )[1];
   const trendBadge = pick(
     ind,
     /(<span[^>]*>)検証中<\/span>'/,
@@ -400,7 +484,15 @@ test("条件つきで出る「検証中」の印と注記を出した状態で�
   );
   await install(page);
   const result = await page.evaluate(
-    ({ gapBadge, gapNote, cardBadge, mapBadge, mapScript, trendBadge }) => {
+    ({
+      gapBadge,
+      gapNote,
+      cardBadge,
+      mapBadge,
+      mapScript,
+      trendBadge,
+      chapterBadge,
+    }) => {
       type C = { r: number; g: number; b: number; a: number };
       const g = (
         window as unknown as {
@@ -458,6 +550,11 @@ test("条件つきで出る「検証中」の印と注記を出した状態で�
         document.getElementById("map-source")?.parentElement,
         make(trendBadge)
       );
+      put(
+        "地図の章の出典",
+        document.querySelector(".map-ind:not(.map-off) .map-source"),
+        make(chapterBadge)
+      );
       const bad: string[] = [];
       let measured = 0;
       for (const [what, el] of placed) {
@@ -501,10 +598,11 @@ test("条件つきで出る「検証中」の印と注記を出した状態で�
       mapBadge,
       mapScript: [...mapScript],
       trendBadge,
+      chapterBadge,
     }
   );
   expect(result.missing).toEqual([]);
-  expect(result.kinds).toBe(6);
+  expect(result.kinds).toBe(7);
   expect(result.measured).toBeGreaterThan(8);
   expect(result.bad).toEqual([]);
 

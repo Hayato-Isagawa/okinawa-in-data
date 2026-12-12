@@ -19,6 +19,10 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const csp = fs
   .readFileSync(path.join(ROOT, "public/_headers"), "utf8")
   .match(/^\s*Content-Security-Policy:\s*(.+)$/m)?.[1];
+/** 冒頭の「島の高さの値と出典」が指す、地図の章の最初の指標の表(# の行き先) */
+const heroTable = fs
+  .readFileSync(path.join(ROOT, "dist/index.html"), "utf8")
+  .match(/href="(#map-[a-z0-9-]+-values)"/)![1];
 const municipalities = (
   JSON.parse(
     fs.readFileSync(
@@ -154,10 +158,28 @@ test("飛ばすボタンを押すと最後の状態になり、フォーカス�
   await page.goto("/");
   const skip = page.locator("#hero-skip");
   await expect(skip).toBeVisible();
+  await stage(page).evaluate((el) => {
+    const w = window as unknown as { __settledAt?: number };
+    new MutationObserver(() => {
+      if (el.dataset.settled === "true") w.__settledAt ??= performance.now();
+    }).observe(el, { attributes: true, attributeFilter: ["data-settled"] });
+  });
   await skip.focus();
   await page.keyboard.press("Enter");
-  // 飛ばした後の動き(0.9 秒)で落ち着く。飛ばさなければ 8 秒以上かかる
-  await settled(page, 6_000);
+  // 飛ばした後の動き(0.9 秒)で落ち着く。飛ばさなければ、load の後に始まる動き(hero-map.ts の FLY 5.4 秒)と
+  // 落ち着くまで(SETTLE 3.2 秒)が過ぎるまで落ち着かない。どちらも時間で決まるので、ページの時計で比べる
+  // (待つ時間の長さで比べると、CI のソフトウェア描画でコマが遅いと、飛ばしていても間に合わない)
+  await settled(page);
+  const { settledAt, loadEnd } = await page.evaluate(() => ({
+    settledAt: (window as unknown as { __settledAt?: number }).__settledAt,
+    loadEnd: (
+      performance.getEntriesByType(
+        "navigation"
+      )[0] as PerformanceNavigationTiming
+    ).loadEventEnd,
+  }));
+  expect(loadEnd).toBeGreaterThan(0);
+  expect(settledAt).toBeLessThan(loadEnd + 5400 + 3200);
   await expect(skip).toBeHidden();
   await expect(page.locator("#hero-heading")).toBeFocused();
 });
@@ -193,7 +215,7 @@ test("ページの途中の位置で読み込んだときは、動きを流さ�
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/#hero-values");
+  await page.goto(`/${heroTable}`);
   await onCanvas(page);
   // 画面の外にある間は描かない(落ち着きもしない)ので、冒頭を画面に入れてから待つ。# の行き先へ移るかと、
   // 移った後の最初の数コマで落ち着ききるかは、ブラウザと負荷しだいだった
@@ -248,7 +270,7 @@ test("値の表は、行が県内の全市町村で、値が CSV のセルと一
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  const table = page.locator("[data-hero-table]");
+  const table = page.locator(heroTable);
   const { dataset, column, caption, headers, rows } = await table.evaluate(
     (el) => ({
       dataset: (el as HTMLElement).dataset.dataset!,
@@ -271,7 +293,7 @@ test("値の表は、行が県内の全市町村で、値が CSV のセルと一
   await expect(page.locator("[data-hero-key]")).toHaveText(
     `島の高さは${caption}`
   );
-  expect(headers.map((h) => h.scope)).toEqual(["col", "col"]);
+  expect(headers.map((h) => h.scope)).toEqual(["col", "col", "col"]);
   expect(headers[0].text).toBe("市町村");
   expect(headers[1].text).toMatch(/^値/);
   expect(rows.map((r) => r.name).sort()).toEqual([...municipalities].sort());
@@ -341,7 +363,11 @@ test("WebGL が使えないときは、JavaScript の前の絵が残り、表が
   await expect(page.locator("#hero-canvas")).toHaveCSS("opacity", "0");
   await expect(page.locator("#hero-skip")).toBeHidden();
   await expect(page.locator("[data-hero-key]")).toBeVisible();
-  await expect(page.locator("[data-hero-table]")).toBeVisible();
+  // 値の表は地図の章の折りたたみの中にある
+  await expect(page.locator(heroTable)).toBeAttached();
+  await expect(
+    page.locator(`details:has(${heroTable}) > summary`)
+  ).toBeVisible();
   // 絵に島(市町村の数より多い path)が描かれている
   for (const kind of ["wide", "narrow"]) {
     const svg = await (await request.get(`/hero/${kind}.svg`)).text();
@@ -367,7 +393,10 @@ test("JavaScript が無効でも、絵と見出し・数字・表が出る", asy
   await expect(page.locator("#hero-heading")).toBeVisible();
   await expect(page.locator(".hero-stats")).toBeVisible();
   await expect(page.locator("#hero-skip")).toBeHidden();
-  await expect(page.locator("[data-hero-table]")).toBeVisible();
+  await expect(page.locator(heroTable)).toBeAttached();
+  await expect(
+    page.locator(`details:has(${heroTable}) > summary`)
+  ).toBeVisible();
   await context.close();
 });
 
@@ -417,11 +446,11 @@ for (const [width, webgl] of [
         [
           "#hero-heading",
           ".hero-stats",
-          "#hero-values-heading",
-          "[data-hero-table]",
-          // 下の平面の地図は、操作の列をスクリプトの後に出すので、カードの中は動く(main でも同じ。3b で替える)。
-          // カードの上端までを見る
-          "#hero-values + *",
+          "#map-heading",
+          "#map-select",
+          "[data-map-readout]",
+          // 下の全国の地図は、操作の列をスクリプトの後に出すので、カードの中は動く。カードの上端までを見る
+          ".okinawa-3d + *",
         ].map((selector) =>
           Math.round(
             document.querySelector(selector)!.getBoundingClientRect().top +
@@ -563,7 +592,7 @@ for (const how of [
       });
     if (how.startsWith("#")) {
       await watch();
-      await page.goto("/#hero-values");
+      await page.goto(`/${heroTable}`);
     } else {
       await page.goto("/");
       await page.evaluate(() => scrollTo({ top: 1500, behavior: "instant" }));
@@ -946,19 +975,19 @@ test("値の表を Shift+Tab で上へ戻っても、フォーカスしたリン
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto(`/${heroTable}`);
   await settled(page);
-  await page.locator("[data-hero-table] tbody tr:last-child a").focus();
+  await page.locator(`${heroTable} tbody tr:last-child a`).focus();
   const hidden: string[] = [];
   let seen = 0;
   for (let i = 0; i < 60; i++) {
     await page.keyboard.press(tabKey(true));
     const r = await page.evaluate(() => {
       const el = document.activeElement!;
-      if (!el.closest("[data-hero-table] tbody")) return null;
+      if (!el.closest("[data-map-table] tbody")) return null;
       const q = el.getBoundingClientRect();
       const th = el
-        .closest(".table-scroll")!
+        .closest(".map-table")!
         .querySelector("thead th")!
         .getBoundingClientRect();
       return { name: el.textContent!.trim(), covered: q.top < th.bottom - 0.5 };

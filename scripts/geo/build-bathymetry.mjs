@@ -14,6 +14,10 @@
  * 塊の中の水深 50 m より浅いセル(大正島を含む尖閣諸島のまわり)から R km 以内のセルだけを残し、
  * ほかはその段より深い側として扱ってから等値線を作る。陸地に見えた北西の端の段を外し、
  * 尖閣諸島が立つ大陸棚の面はそのまわりだけ残すため(2026-12 の PR 3 の決めごと 5)。
+ *
+ * 境界の無い陸: 標高が 0 m を超えるセルのうち、市町村の島(okinawa-municipalities.geojson)のどの辺からも
+ * LAND_AWAY_KM より離れたものを、10 km でまとめる。与論島・沖永良部島(鹿児島県)と大正島のちょうど 3 群のはず。
+ * 島の近くの陸のセルは、粗い格子が海岸からはみ出した分か、境界データに無い小島なので外す。
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -34,6 +38,8 @@ const DEPTHS = [4000, 2000, 1000, 200, 50];
 const SHELF_DEPTHS = [1000, 200];
 /** 大陸棚の中で残すまわりの目印にする浅さ(m)。DEPTHS の最も浅い段と同じ */
 const KEEP_NEAR = 50;
+/** 境界の無い陸として残すのは、市町村の島からこれより離れた陸のセル(km) */
+const LAND_AWAY_KM = 10;
 
 // ---- 格子を読む ----
 const rows = [];
@@ -203,6 +209,76 @@ for (const t of SHELF_DEPTHS) {
   trimmed.push({ depth: t, cells: comp.length, cut });
 }
 
+// ---- 境界の無い陸 ----
+const munis = JSON.parse(
+  fs.readFileSync(
+    path.resolve(process.cwd(), "src/data/geo/okinawa-municipalities.geojson"),
+    "utf8"
+  )
+);
+const muniPolys = munis.features.flatMap((f) =>
+  f.geometry.type === "Polygon"
+    ? [f.geometry.coordinates]
+    : f.geometry.coordinates
+);
+const muniRings = muniPolys.map((p) => p[0]);
+/** 点が輪の中にあるか(経度・緯度の平面で数える) */
+const inRing = (p, ring) => {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (
+      yi > p[1] !== yj > p[1] &&
+      p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi
+    )
+      c = !c;
+  }
+  return c;
+};
+const inMuni = (p) =>
+  muniPolys.some(
+    ([outer, ...holes]) => inRing(p, outer) && !holes.some((h) => inRing(p, h))
+  );
+/** 点から線分までの距離(km。点の緯度で平面に近似する) */
+const segKm = (p, a, b) => {
+  const kx = Math.cos((p[1] * Math.PI) / 180) * 111.32;
+  const ky = 110.57;
+  const [px, py, ax, ay, bx, by] = [
+    p[0] * kx,
+    p[1] * ky,
+    a[0] * kx,
+    a[1] * ky,
+    b[0] * kx,
+    b[1] * ky,
+  ];
+  const dx = bx - ax;
+  const dy = by - ay;
+  const t = Math.max(
+    0,
+    Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1))
+  );
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+};
+const landCells = [];
+for (let s = 0; s < nx * ny; s++) {
+  if (!(base[s] > 0)) continue;
+  const p = cellLonLat(s);
+  if (inMuni(p)) continue;
+  const away = muniRings.every((ring) =>
+    ring.every((a, k) => k === 0 || segKm(p, ring[k - 1], a) > LAND_AWAY_KM)
+  );
+  if (away) landCells.push(s);
+}
+const landGroups = clusters(landCells);
+if (landGroups.length !== 3) {
+  throw new Error(
+    `市町村の島から ${LAND_AWAY_KM} km より離れた陸の群が ${landGroups.length} 個あります(与論島・沖永良部島・大正島の 3 個のはず)`
+  );
+}
+const landMask = new Float64Array(nx * ny);
+for (const s of landCells) landMask[s] = 1;
+
 const round = (v) => Math.round(v * 1000) / 1000;
 /** 前の点から 0.005 度(約 500 m)未満の点を落とす。輪は 4 点以上(閉じた点を含む)を残す */
 const thin = (ring) => {
@@ -247,6 +323,14 @@ for (const level of levels.filter((l) => SHELF_DEPTHS.includes(l.depth))) {
     );
 }
 
+const land = contours()
+  .size([nx, ny])
+  .thresholds([0.5])(landMask)[0]
+  .coordinates.map((poly) =>
+    poly.map((ring) => thin(ring.map(toLonLat))).filter(Boolean)
+  )
+  .filter((poly) => poly.length > 0 && poly[0] !== null);
+
 const out = {
   source:
     "GEBCO Compilation Group (2026) GEBCO 2026 Grid (doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa)",
@@ -263,6 +347,11 @@ const out = {
     trimmed,
   },
   levels,
+  land: {
+    awayFromMunicipalitiesKm: LAND_AWAY_KM,
+    cells: landGroups.map((g) => g.length).sort((a, b) => b - a),
+    polygons: land,
+  },
 };
 const dest = path.resolve(
   process.cwd(),
@@ -278,5 +367,6 @@ console.log(
       polygons: l.polygons.length,
       points: l.polygons.flat(2).length,
     })),
+    land: out.land.cells,
   })
 );
