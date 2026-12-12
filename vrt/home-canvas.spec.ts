@@ -36,10 +36,15 @@ test("home-canvas", async ({ page }) => {
     await document.fonts.ready;
   });
   const stage = page.locator("#hero-stage");
-  await expect(stage).toHaveAttribute("data-stage", "canvas");
-  await expect(stage).toHaveAttribute("data-settled", "true");
-  for (const which of ["hi", "lo"])
-    await expect(page.locator(`[data-hero-tag='${which}']`)).toBeVisible();
+  // CI は main のビルドでベースラインを撮る(vrt.yml)。冒頭の立体の沖縄より前の main には冒頭が無いので、
+  // そのときは落ち着くのを待たずにそのまま撮る(比べると、トップが変わった差分として出る)。冒頭がある
+  // ビルドでは必ず待つ。冒頭が消えたことは hero.spec.ts が落とす
+  if ((await stage.count()) > 0) {
+    await expect(stage).toHaveAttribute("data-stage", "canvas");
+    await expect(stage).toHaveAttribute("data-settled", "true");
+    for (const which of ["hi", "lo"])
+      await expect(page.locator(`[data-hero-tag='${which}']`)).toBeVisible();
+  }
   await expect(page).toHaveScreenshot("home-canvas.png", {
     fullPage: true,
     stylePath: fileURLToPath(

@@ -114,8 +114,9 @@ for (const p of pages) {
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
-    // WebGL を止めたトップは、スクリプトが動いた後も絵のまま
-    if (p.noWebGL)
+    // WebGL を止めたトップは、スクリプトが動いた後も絵のまま。冒頭の立体の沖縄より前の main(CI がベースラインを
+    // 撮るビルド)には冒頭が無いので見ない(home-canvas.spec.ts と同じ)
+    if (p.noWebGL && (await page.locator("#hero-stage").count()) > 0)
       await expect(page.locator("#hero-stage")).toHaveAttribute(
         "data-stage",
         "poster"

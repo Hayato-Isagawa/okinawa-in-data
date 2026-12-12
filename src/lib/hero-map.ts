@@ -533,6 +533,9 @@ export function createHero(
     if (rafId) cancelAnimationFrame(rafId);
     rafId = 0;
     el.stage.dataset.stage = "poster";
+    // 札と光の点は canvas の位置で置いたもので、絵の間に大きさや向きが変わると別の場所を指すので隠す
+    // (戻って描き直すと、落ち着いた状態の札がまた出る)
+    for (const node of [el.hi, el.lo, el.dot]) show(node, false);
   });
   el.canvas.addEventListener("webglcontextrestored", () => {
     lost = false;

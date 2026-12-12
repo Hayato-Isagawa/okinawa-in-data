@@ -430,6 +430,8 @@ test("条件つきで出る「検証中」の印と注記を出した状態で�
         if (after) at.after(el);
         else at.append(" ", el);
         placed.push([what, el]);
+        for (const a of el.matches("a") ? [el] : el.querySelectorAll("a"))
+          (a as HTMLElement).dataset.injectedLink = what;
       };
       for (const p of document.querySelectorAll(".fig-more"))
         put("数字の章の札", p, make(gapBadge));
@@ -505,4 +507,42 @@ test("条件つきで出る「検証中」の印と注記を出した状態で�
   expect(result.kinds).toBe(6);
   expect(result.measured).toBeGreaterThan(8);
   expect(result.bad).toEqual([]);
+
+  // 差し込んだ注記のリンクへキーボードで移り、フォーカスの線を測る(上の Tab のテストは差し込む前の dist を見る)
+  const links = page.locator("[data-injected-link]");
+  const n = await links.count();
+  expect(n, "差し込んだ注記にリンクが無い").toBeGreaterThan(0);
+  const ring: string[] = [];
+  for (let i = 0; i < n; i++) {
+    await links.nth(i).focus();
+    await page.keyboard.press(`Shift+${tabKey()}`);
+    await page.keyboard.press(tabKey());
+    const r = await page.evaluate(() => {
+      type C = { r: number; g: number; b: number; a: number };
+      const g = (
+        window as unknown as {
+          __g: {
+            parse: (s: string) => C;
+            over: (t: C, u: { r: number; g: number; b: number }) => C;
+            ratio: (x: C, y: C) => number;
+            ground: (el: Element) => { color: C };
+          };
+        }
+      ).__g;
+      const el = document.activeElement as HTMLElement;
+      const style = getComputedStyle(el);
+      const bg = g.ground(el.parentElement ?? el).color;
+      return {
+        what: el.dataset.injectedLink ?? null,
+        ok: el.matches(":focus-visible"),
+        outline:
+          style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0,
+        ratio: g.ratio(g.over(g.parse(style.outlineColor), bg), bg),
+      };
+    });
+    if (!r.what) ring.push(`${i}: キーボードで差し込んだリンクに戻れない`);
+    else if (!r.ok || !r.outline) ring.push(`${r.what}: フォーカスの線が無い`);
+    else if (r.ratio < 3) ring.push(`${r.what}: 線 ${r.ratio.toFixed(2)} < 3`);
+  }
+  expect(ring).toEqual([]);
 });

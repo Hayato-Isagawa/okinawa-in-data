@@ -195,6 +195,9 @@ test("ページの途中の位置で読み込んだときは、動きを流さ�
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/#hero-values");
   await onCanvas(page);
+  // 画面の外にある間は描かない(落ち着きもしない)ので、冒頭を画面に入れてから待つ。# の行き先へ移るかと、
+  // 移った後の最初の数コマで落ち着ききるかは、ブラウザと負荷しだいだった
+  await stage(page).scrollIntoViewIfNeeded();
   await settled(page, 5_000);
   await expect(page.locator("#hero-skip")).toBeHidden();
 });
@@ -623,12 +626,24 @@ test("描画の文脈が失われたら絵に戻し、戻ったら描き直し�
   });
   await expect(stage(page)).toHaveAttribute("data-stage", "poster");
   await expect(page.locator("#hero-canvas")).toHaveCSS("opacity", "0");
+  // 札と光の点は canvas の位置で置くので、絵の間は出さない(大きさや向きが変わると、別の島を指す)
+  for (const sel of [
+    "[data-hero-tag='hi']",
+    "[data-hero-tag='lo']",
+    "[data-hero-dot]",
+  ])
+    await expect(page.locator(sel)).toHaveAttribute("data-on", "false");
   await page.evaluate(() =>
     (
       window as unknown as { __ext: { restoreContext(): void } }
     ).__ext.restoreContext()
   );
   await onCanvas(page);
+  for (const which of ["hi", "lo"])
+    await expect(page.locator(`[data-hero-tag='${which}']`)).toHaveAttribute(
+      "data-on",
+      "true"
+    );
   // 描き直した canvas には、海の底の色(地の色)以外の画素がある
   const drawn = await page.evaluate(async () => {
     await new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -715,7 +730,7 @@ const islandPoints = async (page: Page) => {
   }, svg);
 };
 
-// 低い画面・横向きでは、説明と数字を地図の下に置き、見出しだけを重ねる(2026-12 の独立レビュー)
+// 説明と数字は島を収める範囲の下端より下にだけ置き、低い画面では冒頭を下へ伸ばす(2026-12 の独立レビュー)
 for (const [width, height] of [
   [320, 568],
   [375, 667],
@@ -769,6 +784,10 @@ for (const [width, height] of [
         .getBoundingClientRect();
       return {
         h1: [h1.top >= header - 0.5, h1.bottom <= innerHeight + 0.5],
+        lead:
+          document.querySelector(".hero-lead")!.getBoundingClientRect()
+            .bottom <=
+          innerHeight + 0.5,
         hidden: pts.filter(([x, y]) =>
           copy.some((q) => x > q.l && x < q.r && y > q.t && y < q.b)
         ).length,
@@ -784,6 +803,9 @@ for (const [width, height] of [
       };
     }, pts);
     expect(m.h1, "見出しが最初の画面に収まらない").toEqual([true, true]);
+    // 説明は島のすぐ下から並べるので、最初の画面に入る。横向きのスマートフォンだけは高さが足りず、見出しまで
+    if (!(width <= 860 && width > height))
+      expect(m.lead, "説明が最初の画面に収まらない").toBe(true);
     expect(m.hidden, "説明や見出しの下に入った島の頂点の数").toBe(0);
     expect(m.tagsOn).toEqual(["true", "true"]);
     expect(m.tagOver).toEqual([]);
@@ -848,6 +870,18 @@ for (const [size, width] of [
         later:
           document.querySelector(".hero-later")!.getBoundingClientRect().top >=
           hero.top - 0.5,
+        keyOver: (() => {
+          const k = document
+            .querySelector("[data-hero-key] span")!
+            .getBoundingClientRect();
+          return lines.some(
+            (r) =>
+              r.left < k.right &&
+              k.left < r.right &&
+              r.top < k.bottom &&
+              k.top < r.bottom
+          );
+        })(),
         dd: [...document.querySelectorAll(".hero-stats dd")].map(
           (dd) =>
             dd.getBoundingClientRect().height /
@@ -857,10 +891,55 @@ for (const [size, width] of [
     });
     expect(m.clipped).toBe(0);
     expect(m.later).toBe(true);
+    expect(m.keyOver, "指標名の注記が見出しに重なる").toBe(false);
     for (const lines of m.dd)
       expect(lines, "数字が 2 行に折れた").toBeLessThan(1.5);
   });
 }
+
+// 低い画面では見出しの大きさに画面の高さで上限を付けるが、文字を大きくした設定ではその上限も上げる(WCAG 1.4.4。
+// 上限が画面の高さだけで決まると、設定を変えても見出しが大きくならない)
+test("低い画面でも、文字の大きさの設定を上げると見出しが大きくなる", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const h1Size = () =>
+    page.evaluate(() =>
+      parseFloat(
+        getComputedStyle(document.getElementById("hero-heading")!).fontSize
+      )
+    );
+  await page.goto("/");
+  const base = await h1Size();
+  if (browserName === "chromium") {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Page.setFontSizes", {
+      fontSizes: { standard: 32, fixed: 13 },
+    });
+  } else
+    await page.addInitScript(() => {
+      const set = () => {
+        if (!document.documentElement) return false;
+        document.documentElement.style.fontSize = "32px";
+        return true;
+      };
+      if (!set())
+        new MutationObserver((_, o) => {
+          if (set()) o.disconnect();
+        }).observe(document, { childList: true });
+    });
+  await page.goto("/");
+  expect(
+    await page.evaluate(() =>
+      parseFloat(getComputedStyle(document.documentElement).fontSize)
+    ),
+    "文字の大きさの設定が効いていない"
+  ).toBe(32);
+  expect(await h1Size()).toBeGreaterThan(base * 1.2);
+});
 
 // 列見出しを枠の上に固定した表。Shift+Tab で上へ戻ったとき、フォーカスしたリンクが列見出しの下に隠れない
 test("値の表を Shift+Tab で上へ戻っても、フォーカスしたリンクが列見出しの下に隠れない", async ({
