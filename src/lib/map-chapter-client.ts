@@ -233,7 +233,12 @@ async function updateFlat() {
 /** `#map-<key>-values` の指標を選び、表を開く。開いた表を返す */
 function openHash(hash: string) {
   const m = /^#map-(.+)-values$/.exec(hash);
-  const key = m ? decodeURIComponent(m[1]) : null;
+  let key: string | null = null;
+  try {
+    key = m ? decodeURIComponent(m[1]) : null;
+  } catch {
+    // 壊れた % の並び(URIError)。このモジュールの読み込みごと落ちると立体も止まるので、指標の無い # と同じに扱う
+  }
   if (!key || !entryOf(key)) return null;
   showIndicator(key);
   const table = document.getElementById(`map-${key}-values`);

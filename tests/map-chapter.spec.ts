@@ -835,6 +835,19 @@ test("#map-<key>-values で開くと、その指標を選び、表を開いて�
   ).toBeInViewport();
 });
 
+test("# の % の並びが壊れていても(#map-%-values)、エラーを出さずに立体を描き、指標は最初のまま", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/#map-%-values");
+  await onCanvas(page);
+  await expect(
+    page.locator(`[data-ind="${indicatorKeys[0]}"]`)
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(errors).toEqual([]);
+});
+
 for (const width of [390, 1280]) {
   test(`${width}px で、スクリプトが動く前と後で、地図の章の見出しと選択欄の位置が変わらない`, async ({
     page,
