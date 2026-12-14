@@ -10,8 +10,9 @@ import { buildHero } from "../lib/explore-scene";
 import { INDICATORS, renderIndicatorSvg } from "../lib/indicators";
 import { NONE_STRIPES, rampColor } from "../lib/hero-view";
 import { REGIONS } from "../lib/map-regions";
+import { phrases } from "../lib/phrase-breaks";
 import { escapeLd } from "../lib/jsonld";
-import { READOUT_HINT, readoutSummary } from "../lib/map-chapter-text";
+import { READOUT_HINT, readoutSummary, summaryPhrases } from "../lib/map-chapter-text";
 
 const { indicators } = buildHero();
 const first = indicators[0];
@@ -20,6 +21,16 @@ if (!firstFlat) throw new Error(`平面の地図の指標に ${first.key} があ
 const flatSvg = renderIndicatorSvg(firstFlat);
 const names = first.rows.map((r) => r.name);
 const GEBCO_DOI = "https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa";
+// 指標のボタンの文字を、名前と括弧の中の時点に分ける(狭い画面では 2 行に組み、時点を小さく薄くする。文字は変えない)
+const labelParts = (label: string) => {
+  const m = /^(.*?)(\(.*\))$/.exec(label);
+  return m ? { name: m[1], when: m[2] } : { name: label, when: "" };
+};
+// 未選択のときの要約の文(map-chapter-client.ts の summaryNodes と同じ組み方)
+const summary = readoutSummary(first, "main");
+const summaryLead = `${first.label}は、`;
+if (!summary.startsWith(summaryLead)) throw new Error(`要約の文が「${summaryLead}」で始まりません`);
+const summaryRest = summaryPhrases(summary.slice(summaryLead.length), Object.keys(first.display));
 const stripes = `repeating-linear-gradient(135deg, ${NONE_STRIPES[1]} 0 3px, ${NONE_STRIPES[0]} 3px 6px)`;
 
 // パネルのスクリプトが使う分(script 要素の中身なので、`<` は JSON のエスケープ形へ落とす)
@@ -40,32 +51,36 @@ const hrefs = escapeLd(Object.fromEntries(first.rows.map((r) => [r.name, r.href]
 <section id="map-chapter" class="map-chapter" aria-labelledby="map-heading">
   <div class="map-panel" data-map-panel>
     <h2 id="map-heading" class="map-heading">地図でみる沖縄のデータ</h2>
-    <div class="map-regions" role="group" aria-label="表示範囲" data-map-regions>
-      {
-        Object.entries(REGIONS).map(([key, r]) => (
-          <button type="button" data-region={key} aria-pressed={key === "main" ? "true" : "false"} disabled autocomplete="off">
-            {r.label}
-          </button>
-        ))
-      }
+    <div class="map-dock" data-map-dock>
+      <div class="map-regions" role="group" aria-label="表示範囲" data-map-regions>
+        {
+          Object.entries(REGIONS).map(([key, r]) => (
+            <button type="button" data-region={key} aria-pressed={key === "main" ? "true" : "false"} disabled autocomplete="off">
+              {r.label}
+            </button>
+          ))
+        }
+      </div>
+      <div class="map-inds" role="group" aria-label="指標">
+        {
+          indicators.map((i, n) => (
+            <button type="button" data-ind={i.key} aria-pressed={n === 0 ? "true" : "false"} disabled autocomplete="off">
+              <span class="map-ind-name">{labelParts(i.label).name}</span>{labelParts(i.label).when && <span class="map-ind-when">{labelParts(i.label).when}</span>}
+            </button>
+          ))
+        }
+      </div>
+      <div class="map-select">
+        <label for="map-select">市町村</label>
+        <select id="map-select" class="select-field" autocomplete="off">
+          <option value="">市町村を選ぶ</option>
+          {names.map((n) => <option value={n}>{n}</option>)}
+        </select>
+      </div>
+      <p class="map-readout" aria-live="polite" data-map-readout><span class="map-readout-ind">{summaryLead}</span>{summaryRest.map((s) => <><wbr /><span class="map-phrase">{phrases(s).map((p, i) => <>{i > 0 && <wbr />}<span class="map-sub">{p}</span></>)}</span></>)}<span class="map-readout-hint">{READOUT_HINT}</span></p>
     </div>
-    <div class="map-inds" role="group" aria-label="指標">
-      {
-        indicators.map((i, n) => (
-          <button type="button" data-ind={i.key} aria-pressed={n === 0 ? "true" : "false"} disabled autocomplete="off">
-            {i.label}
-          </button>
-        ))
-      }
-    </div>
-    <div class="map-select">
-      <label for="map-select">市町村</label>
-      <select id="map-select" autocomplete="off">
-        <option value="">市町村を選ぶ</option>
-        {names.map((n) => <option value={n}>{n}</option>)}
-      </select>
-    </div>
-    <p class="map-readout" aria-live="polite" data-map-readout>{readoutSummary(first, "main")}<span class="map-readout-hint">{READOUT_HINT}</span></p>
+    <!-- 狭い画面で、選ぶ前の最大と最小の文を見せる所(帯の外に置き、凡例や表と一緒に流れる。読み上げは帯の中の読み取り欄が受け持つ) -->
+    <p class="map-summary" aria-hidden="true" data-map-summary>{summaryRest.map((s) => <><wbr /><span class="map-phrase">{phrases(s).map((p, i) => <>{i > 0 && <wbr />}<span class="map-sub">{p}</span></>)}</span></>)}</p>
     <noscript>
       <div class="map-flat map-flat-static" data-ground="page">
         <div class="map-figure" set:html={flatSvg} />
@@ -176,7 +191,7 @@ const hrefs = escapeLd(Object.fromEntries(first.rows.map((r) => [r.name, r.href]
       display: none;
     }
     /* 広い画面で地図の章のパネルが重なる位置では、冒頭の指標名の注記をパネルの右に置く(冒頭の文字の左端より左には出さない) */
-    @media (min-width: 861px) {
+    @media (min-width: 861px), (min-width: 560px) and (min-aspect-ratio: 4/3) {
       .hero-key {
         left: max(calc(24rem + 1.5rem), calc((100% - 64rem) / 2));
         right: auto;

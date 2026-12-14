@@ -233,20 +233,19 @@ export function rampColor(t: number): string {
     .join("")}`;
 }
 
-/** 狭い画面で、地図の章のパネルが始まる位置(stage の高さに対する割合) */
-export const PANEL_TOP = 0.56;
-
 /**
  * 地図の章の姿勢: 範囲の島(points)を、画面(縦横比 aspect)の中の box(NDC。x・y とも -1〜1、y は上が正)に
  * ちょうど収める距離とずらし。投影は冒頭と同じ(枠の縦横比と、画面に合わせた視野。applyView)なので、
- * 冒頭の最後の姿勢との間を、位置・注視点・ずらしの補間でつなげる
+ * 冒頭の最後の姿勢との間を、位置・注視点・ずらしの補間でつなげる。島が box より横長なら上下に余りが出る。top は
+ * 島を box の上端に寄せる(余りを島の下の海に回し、上に格子の外の暗い所を見せない)
  */
 export function fitPose(
   kind: Kind,
   aspect: number,
   points: FitPoints,
   view: { azimuth: number; tilt: number },
-  box: { x0: number; x1: number; y0: number; y1: number }
+  box: { x0: number; x1: number; y0: number; y1: number },
+  align: "center" | "top" = "center"
 ): Pose {
   const xs = points.map((p) => p.x);
   const zs = points.map((p) => p.z);
@@ -296,7 +295,8 @@ export function fitPose(
   const b = bbox(hi);
   const r = viewRect(kind, aspect, [0, 0]);
   const dx = (box.x0 + box.x1) / 2 - (b.x0 + b.x1) / 2;
-  const dy = (box.y0 + box.y1) / 2 - (b.y0 + b.y1) / 2;
+  const dy =
+    align === "top" ? box.y1 - b.y1 : (box.y0 + box.y1) / 2 - (b.y0 + b.y1) / 2;
   return {
     pos: look.clone().addScaledVector(dir, hi),
     look,
@@ -304,16 +304,40 @@ export function fitPose(
   };
 }
 
+/**
+ * 範囲を選んだときに収める島で、その市町村のいちばん大きい島から離れすぎた島を外す距離(枠の座標。1 は約 0.9 km)。
+ * 石垣市の尖閣諸島(約 175〜190)と北大東村の沖大東島(約 180)が当たる。収めると島が小さくなる
+ * (平面の地図 src/lib/map.ts の表示域と同じ扱い)。島は描き、範囲の外に置く。「全体」では外さない
+ */
+const FIT_REACH = 100;
+
 /** 範囲の島の点(外周の頂点を、浅い段の上面と、柱がいちばん高いときの上面の高さで) */
 export function regionPoints(
-  scene: { munis: Array<{ name: string; s: number[][][][] }> },
+  scene: {
+    munis: Array<{ name: string; s: number[][][][]; a: number[] }>;
+  },
   region: Region
 ): FitPoints {
+  const near = (poly: number[][][], a: number[]) => {
+    const xs = poly[0].map((p) => p[0]);
+    const ys = poly[0].map((p) => p[1]);
+    return (
+      Math.hypot(
+        (Math.min(...xs) + Math.max(...xs)) / 2 - a[0],
+        (Math.min(...ys) + Math.max(...ys)) / 2 - a[1]
+      ) <= FIT_REACH
+    );
+  };
   return scene.munis
     .filter((m) => region === "all" || regionOf(m.name) === region)
     .flatMap((m) =>
-      m.s.flatMap((poly) =>
-        poly[0].flatMap((p) => [toWorld(p, RELIEF_K), toWorld(p, ISLAND_BASE)])
-      )
+      m.s
+        .filter((poly) => region === "all" || near(poly, m.a))
+        .flatMap((poly) =>
+          poly[0].flatMap((p) => [
+            toWorld(p, RELIEF_K),
+            toWorld(p, ISLAND_BASE),
+          ])
+        )
     );
 }

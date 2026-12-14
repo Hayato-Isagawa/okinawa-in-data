@@ -147,6 +147,67 @@ body {
   /* 長い URL 等の折り返し不能文字列が 320px(WCAG 1.4.10 Reflow)で
      横はみ出しを起こさないようにする。あふれる場合のみ改行が発動する */
   overflow-wrap: anywhere;
+  /* 文章は字の単位で折り、行頭と行末の禁則を厳しめに守る(右端が文節ごとに凸凹にならない) */
+  line-break: strict;
+}
+
+/* トップの見出し・ラベル・1〜2 行の短い文は、語の途中で折らない。折れ目は、ビルドの後にトップの文節の切れ目へ入れる <wbr>
+   (src/lib/phrase-breaks.ts と astro.config.mjs)。切れ目の無い文節が幅に入らないときは、body の overflow-wrap: anywhere が
+   字の間で折る。ほかのページは <wbr> を入れないので、字の単位で折るまま(:where で詳細度を足さない) */
+:where(:root:has(.okinawa-3d))
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    button,
+    label,
+    summary,
+    dt,
+    th,
+    caption,
+    figcaption,
+    .fig-note,
+    .fig-rank-text,
+    .making-lead,
+    .map-figure p,
+    .making-step-name,
+    .making-step-body,
+    .making-step-note,
+    .making-step-gain,
+    .card-meta,
+    .map-readout,
+    .map-summary,
+    .footer-note
+  ) {
+  word-break: keep-all;
+}
+/* 折らない指定の中の折れ目は消す(Chromium は white-space: nowrap の中でも <wbr> で折り、表の列見出しが縦に伸びる)。
+   クラスで折らないものと、このファイルの規則で折らないもの(地図の章の表のセル)の両方。狭い画面の指標のボタンは下の @media。
+   数字と、空白をはさんだ後の単位の組(.nobr。phrase-breaks.ts)も折らない */
+:is(.whitespace-nowrap, .map-table :is(th, td), .nobr) wbr {
+  display: none;
+}
+.nobr {
+  white-space: nowrap;
+}
+/* 地図の章の最大と最小の文は文節ごとの組(.map-phrase)にし、組ごと次の行へ送る箱にする。組が行に入れば、組の中では折らず、
+   組の間の <wbr> でだけ折る(Chromium は語の途中で折らない組み方でも閉じ括弧の後で折り、「です。」だけが次の行に残る)。
+   1 つの組が 1 行に入りきらないとき(文字を大きくした狭い画面)だけ、組の中の文節の箱(.map-sub)の間で折り、画面からはみ出さない
+   (箱にしないと、Chromium は語の途中で折らない組み方でも「0%」と「未満」の間や「)」と「です。」の間で折る)。
+   文節の箱が 1 行に入りきらないときだけ、箱の中でも折る */
+.map-phrase,
+.map-sub {
+  display: inline-block;
+  max-width: 100%;
+}
+/* 冒頭の説明は、縦長の画面と広い画面では語の途中で折らない(広い画面は段が狭いので、行の長さをならす)。
+   横長の低い画面は、行が増えると最初の画面に収まらなくなるので、字の単位で折る */
+@media (max-aspect-ratio: 1/1), (min-width: 64rem) {
+  .hero-lead {
+    word-break: keep-all;
+    text-wrap: balance;
+  }
 }
 
 /* Tailwind のサイズユーティリティは行間を 1.33〜1.56 に詰めるため、
@@ -550,11 +611,15 @@ tr[data-row-role="total"] > * {
 .fig-chapter,
 .popular,
 .making {
-  padding-block: clamp(3.5rem, 9vw, 6rem);
+  padding-block: clamp(4rem, 9vw, 6rem);
   border-top: var(--rule);
 }
+/* ページの最後の章。下はフッターの上の空き(mt-20)が続くので、章の下の余白は詰める */
+.making {
+  padding-bottom: clamp(1rem, 2vw, 1.5rem);
+}
 .fig-title {
-  font-size: clamp(1.75rem, 1.25rem + 2.2vw, 2.75rem);
+  font-size: clamp(1.625rem, 1.125rem + 2.2vw, 2.75rem);
   line-height: 1.27;
   letter-spacing: -0.01em;
   text-wrap: balance;
@@ -564,10 +629,11 @@ tr[data-row-role="total"] > * {
 }
 .fig-note {
   margin-top: 0.5rem;
+  line-height: 1.6;
   color: var(--color-sub);
 }
 .fig-rows {
-  margin-top: clamp(2rem, 5vw, 3.5rem);
+  margin-top: clamp(1.5rem, 3vw, 2.5rem);
 }
 /* 狭い画面では名前を値の上に置く */
 .gap-row {
@@ -594,6 +660,7 @@ tr[data-row-role="total"] > * {
   display: block;
   font-size: clamp(3.5rem, 2rem + 6.5vw, 7rem);
   line-height: 0.95;
+  letter-spacing: 0;
   white-space: nowrap;
   color: var(--color-ink);
 }
@@ -601,12 +668,12 @@ tr[data-row-role="total"] > * {
   font-size: clamp(2.5rem, 1.5rem + 4.5vw, 5rem);
   color: var(--color-sub);
 }
-/* 単位は和文の書体で、値の 4 分の 1 ほど。13px を割らない */
+/* 単位は和文の書体で、値の 3.5 分の 1 ほど。14px を割らない */
 .gap-unit {
   margin-left: 0.5rem;
   font-family: "OkiData Sans JP", "Hiragino Sans", system-ui, sans-serif;
-  font-size: max(0.8125rem, 0.24em);
-  font-weight: 500;
+  font-size: max(0.875rem, 0.28em);
+  font-weight: 600;
   letter-spacing: 0;
 }
 /* 幅は GapBars.astro が値の比で付ける。伸び縮みさせると比が崩れる */
@@ -641,21 +708,24 @@ tr[data-row-role="total"] > * {
 }
 .fig-rank {
   margin: 0;
-  font-size: 0.875rem;
-  font-weight: 500;
+  font-size: 0.9375rem;
+  font-weight: 400;
   color: var(--color-sub);
 }
 .fig-rank-num {
   display: block;
-  font-size: clamp(3.5rem, 2.5rem + 3.5vw, 5.5rem);
+  font-size: clamp(3rem, 2rem + 3.5vw, 4.5rem);
   line-height: 0.95;
+  letter-spacing: 0;
   color: var(--color-ink);
   white-space: nowrap;
 }
+/* 単位は、上の値の単位(.gap-unit)と同じ比と太さにそろえる */
 .fig-rank-unit {
-  margin-left: 0.25rem;
+  margin-left: 0.5rem;
   font-family: "OkiData Sans JP", "Hiragino Sans", system-ui, sans-serif;
-  font-size: 1.25rem;
+  font-size: max(0.875rem, 0.28em);
+  font-weight: 600;
   letter-spacing: 0;
 }
 .fig-rank-text {
@@ -663,8 +733,10 @@ tr[data-row-role="total"] > * {
   margin-top: 0.75rem;
 }
 .fig-caveat {
+  max-width: 40em;
   margin-top: 1rem;
-  font-size: var(--text-xs);
+  font-size: 0.875rem;
+  line-height: 1.7;
   color: var(--color-sub);
 }
 .fig-table > summary {
@@ -757,6 +829,12 @@ tr[data-row-role="total"] > * {
 .subjects-row-focus .subjects-value {
   font-size: 1.625rem;
 }
+/* 縦長の数字の書体は、この大きさでは小数点がつぶれて見えるので、和文の書体の等幅の数字で組む */
+.subjects-value.display-en {
+  font-family: "OkiData Sans JP", "Hiragino Sans", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
 .subjects-value-okinawa {
   color: var(--color-ink);
 }
@@ -813,7 +891,7 @@ tr[data-row-role="total"] > * {
   }
 }
 
-/* 作り方の章。手順の 5 段を、狭い画面では縦に、60rem からは横に並べる */
+/* 作り方の章。手順の 5 段を、狭い画面では縦に、60rem からは横に 3 段ずつ並べる */
 .making-lead {
   max-width: 40rem;
   margin-top: 1rem;
@@ -822,7 +900,7 @@ tr[data-row-role="total"] > * {
   margin-top: 2.5rem;
   word-break: keep-all;
   font-size: 1.25rem;
-  line-height: 1.6;
+  line-height: 1.4;
 }
 .making-steps {
   display: grid;
@@ -854,10 +932,11 @@ tr[data-row-role="total"] > * {
 .making-steps > li:last-child::before {
   background: var(--gap-okinawa, #0e7490);
 }
+/* 5 段を 1 列に並べると 1 段が 11 字ほどになり、文章が刻まれるので、3 段と 2 段の 2 列に組む */
 @media (min-width: 60rem) {
   .making-steps {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0 1.5rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3rem 2rem;
   }
   .making-steps > li {
     padding: 1.5rem 0 0;
@@ -869,18 +948,21 @@ tr[data-row-role="total"] > * {
     left: 0;
   }
 }
+/* 段の名前は、下の「得られること」(.making-step-gain)と見分けがつくよう、字間を開けた小さなラベルにする */
 .making-step-name {
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 700;
+  letter-spacing: 0.08em;
   color: var(--color-ink-accent);
 }
 .making-step-body {
   font-size: 0.9375rem;
-  font-weight: 500;
+  line-height: 1.75;
 }
 /* 区切りのカンマの後でだけ折り返す(セルの途中で割らない) */
 .making-step-csv .num {
   font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
   word-break: keep-all;
   overflow-wrap: normal;
 }
@@ -890,7 +972,8 @@ tr[data-row-role="total"] > * {
   line-height: 1;
 }
 .making-step-note {
-  font-size: var(--text-xs);
+  font-size: 0.875rem;
+  line-height: 1.7;
   color: var(--color-sub);
 }
 .making-sources {
@@ -915,8 +998,8 @@ tr[data-row-role="total"] > * {
 .making-step-gain {
   margin-top: auto;
   padding-top: 0.5rem;
-  font-size: var(--text-xs);
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 500;
   color: var(--color-ink-accent);
 }
 .making-actions {
@@ -1241,6 +1324,11 @@ html:has([data-bleed]) {
   --color-accent: var(--on-abyss-ink);
   --color-sub: var(--on-abyss-sub);
   --hero-h: max(16rem, calc(100svh - var(--header-h)));
+  /* 狭い画面の地図の章で、パネルの上に残す地図の高さ。stage の 4〜5 割で、stage から 17rem を引いた高さを超えない範囲で
+     大きく取る(低い画面ほど 4 割に寄る)。操作の帯は 167〜177px(2026-12 に 320〜414px の幅で測った)あり、着いたときに
+     見出しと帯と、帯のすぐ下の最大と最小の文(320px で 2 行)がパネルに収まる高さを残す。
+     src/lib/hero-map.ts は章の上の余白を測って島を置く */
+  --map-band: clamp(calc(var(--hero-h) * 0.4), calc(var(--hero-h) - 17rem), calc(var(--hero-h) * 0.5));
   position: relative;
   margin-top: calc(var(--space-8) * -1);
   margin-inline: calc(50% - 50vw);
@@ -1301,7 +1389,7 @@ html:has([data-bleed]) {
   position: relative;
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  column-gap: var(--space-4);
+  column-gap: var(--space-8);
   row-gap: var(--space-6);
   /* 見出しと説明は上端をそろえる(下端でそろえると、説明の方が高いとき見出しが島から離れて下へ出る) */
   align-items: start;
@@ -1313,7 +1401,7 @@ html:has([data-bleed]) {
 .hero-copy h1 {
   grid-column: 1 / 8;
   margin: 0;
-  font-size: clamp(2.5rem, 5.6vw, 4.5rem);
+  font-size: clamp(2.5rem, 5.2vw, 4rem);
   line-height: 1.11;
   font-weight: 700;
   font-feature-settings: "palt";
@@ -1354,6 +1442,13 @@ html:has([data-bleed]) {
   margin: 0 0 var(--space-6);
   line-height: 1.75;
 }
+/* 広い画面では見出しが 72px まで大きくなるので、説明も一段上げる */
+@media (min-width: 64rem) {
+  .hero-lead {
+    font-size: 1.1875rem;
+    line-height: 1.7;
+  }
+}
 /* 3 つを横に並べ、文字を大きくして数字が収まらなくなったら折り返す(数字の中では折らない) */
 .hero-stats {
   display: flex;
@@ -1384,7 +1479,7 @@ html:has([data-bleed]) {
 }
 .hero-stats dt {
   font-size: 0.875rem;
-  line-height: 1.25rem;
+  line-height: 1.3125rem;
   font-weight: 500;
   color: var(--on-abyss-sub);
   word-break: keep-all;
@@ -1560,37 +1655,42 @@ html:has([data-bleed]) {
 }
 
 /* 地図の章(MapChapter.astro)。冒頭の後ろの同じ stage の上に重ねる。空いた所の押す操作は stage(島を押して選ぶ)へ通す。
-   広い画面(861px 以上)はパネルを左に貼り付け、章を stage の 2 倍の高さにして、地図の章の姿勢のまま stage 1 枚分読める。
-   狭い画面はパネルを stage の 56% の位置から流す(上の 56% に地図が見える。src/lib/hero-view.ts の PANEL_TOP) */
-/* 狭い画面の上の 56% は、章の内側の余白で空ける(パネルの margin にすると章の外へ抜け、章の上端で決める進み具合がずれる) */
+   章を stage の 2 倍の高さにして、地図の章の姿勢のまま stage 1 枚分読める。パネルはどちらの組み方でも貼り付き、
+   中身がパネルの高さを超えたらパネルの中でスクロールする(フォーカスした要素は見える位置へ。map-chapter-client.ts)。
+   広い画面(861px 以上と、560px 以上の横長。src/lib/map-regions.ts の SIDE_QUERY)はパネルを左に貼り付ける。
+   狭い画面は上の 4〜5 割(--map-band)を地図にして、パネルをその下に貼り付け、
+   パネルの先頭の操作の帯(範囲・指標・市町村・読み取り欄)もパネルの中で貼り付ける(操作しても地図と帯が隠れない) */
+/* 狭い画面の上の地図の分は、章の内側の余白で空ける(パネルの margin にすると章の外へ抜け、章の上端で決める進み具合がずれる) */
 .map-chapter {
   --map-rule: rgb(169 201 203 / 0.2);
   position: relative;
   z-index: 1;
-  padding-top: calc(var(--hero-h) * 0.56);
+  min-height: calc(var(--hero-h) * 2);
+  padding-top: var(--map-band);
   pointer-events: none;
 }
 .map-panel {
   pointer-events: auto;
-  position: relative;
-  padding: var(--space-6) var(--gutter) var(--space-8);
+  position: sticky;
+  top: calc(var(--header-h) + var(--map-band));
+  /* iOS の Safari でツールバーが畳まれたら、パネルだけを伸ばす(stage は svh のまま。描き直しを起こさない) */
+  height: calc(var(--hero-h) - var(--map-band));
+  height: calc(max(16rem, 100dvh - var(--header-h)) - var(--map-band));
+  padding: 0 var(--gutter) var(--space-8);
+  overflow-y: auto;
   border-top: 1px solid var(--on-abyss-edge);
   background: var(--ground-abyss);
   color: var(--on-abyss-ink);
 }
-@media (min-width: 861px) {
+@media (min-width: 861px), (min-width: 560px) and (min-aspect-ratio: 4/3) {
   .map-chapter {
-    min-height: calc(var(--hero-h) * 2);
     padding-top: 0;
   }
-  /* 中身がパネルの高さを超えたら、パネルの中でスクロールする(フォーカスした要素は上下の余白を残して見える位置へ) */
   .map-panel {
-    position: sticky;
     top: var(--header-h);
     width: min(24rem, 100%);
     height: var(--hero-h);
     padding-top: var(--space-8);
-    overflow-y: auto;
     scroll-padding-block: var(--space-6);
     border-top: 0;
     border-right: 1px solid var(--map-rule);
@@ -1619,9 +1719,9 @@ html:has([data-bleed]) {
 .map-regions button:first-child {
   border-left: 0;
 }
-@media (max-width: 860px) {
+@media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 1333/1000) {
   .map-regions {
-    grid-template-columns: 1fr 1.6fr 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .map-regions [data-region="all"] {
     display: none;
@@ -1656,6 +1756,13 @@ html:has([data-bleed]) {
   outline: 1px solid var(--on-abyss-edge);
   outline-offset: -1px;
 }
+/* 指標の時点は名前より一段弱く(狭い画面は下の @media で 2 行に分ける) */
+.map-ind-when {
+  font-weight: 400;
+}
+.map-inds button[aria-pressed="true"] .map-ind-when {
+  color: var(--on-abyss-sub);
+}
 :is(.map-regions, .map-inds) button:not(:disabled):hover {
   color: var(--on-abyss-ink);
 }
@@ -1683,6 +1790,10 @@ html:has([data-bleed]) {
     box-shadow: none;
     outline: 0;
   }
+  /* 時点の文字は自分で色を持つので、forced-color-adjust: none の下では塗りの色に置き換わらない。ボタンの色に合わせる */
+  :is(.map-regions, .map-inds) button[aria-pressed="true"] .map-ind-when {
+    color: inherit !important;
+  }
   :is(.map-regions, .map-inds) button[aria-pressed="true"]:focus-visible {
     outline: 2px solid CanvasText;
     outline-offset: 2px;
@@ -1698,14 +1809,23 @@ html:has([data-bleed]) {
   font-size: 0.875rem;
   font-weight: 500;
 }
+/* 標準の見た目を外す(.select-field。Safari で 44px にするため)。矢印は暗い地の上で見える色(--on-abyss-sub)で描く */
 .map-select select {
   min-height: var(--target-min);
-  padding: 0 var(--space-3);
+  padding: 0 2.25rem 0 var(--space-3);
   border: 1px solid var(--on-abyss-edge);
-  background: var(--ground-abyss);
+  border-radius: 0;
+  background-color: var(--ground-abyss);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a9c9cb' stroke-width='1.5'/%3E%3C/svg%3E");
   color: var(--on-abyss-ink);
   font-size: 1rem;
   font-weight: 500;
+}
+@media (forced-colors: active) {
+  .map-select select {
+    background-image: none;
+    padding-right: var(--space-3);
+  }
 }
 .map-readout {
   margin-top: var(--space-4);
@@ -1727,6 +1847,331 @@ html:has([data-bleed]) {
   display: block;
   margin-top: var(--space-1);
   font-weight: 700;
+}
+.map-readout-link-icon {
+  display: none;
+}
+/* 値に添える指標の名前と、帯の外の要約の文は、狭い画面でだけ見せる(下の @media) */
+.map-readout-cap {
+  display: none;
+}
+.map-summary {
+  display: none;
+}
+/* 狭い画面の操作の帯: パネルの中で上に貼り付き、下の凡例・注記・表がその下を流れる。指標は横に送る 1 列にする
+   (列が先頭にあるとき、右端の指標が途中で切れて、続きがあると分かる。切れる所に指標が来るよう、map-chapter-client.ts が
+   ボタンの左右の余白を幅ごとに足す)。押している指標は貼り付けない(貼り付けると、隣の指標とフォーカスを覆い、切れた指標も隠す)。市町村を選んだら、
+   選択欄の右に値とページへの矢印を並べ、帯を 3 段に収める(名前は選択欄に出ているので、読み取り欄の名前は読み上げだけに残す)。
+   値には指標の名前を小さく添える(低い横長の画面の横幅 690px までは値の左、ほかは値の上。押している指標を列の外へ送っても、
+   どの指標の値か分かる。入らないときは末尾を省く)。選ぶ前の最大と最小の文は、
+   帯の外(すぐ下)に小さく出し、凡例や表と一緒に流す(帯を低くして、下を読む所を残す)。選び方の案内は読み上げだけに残す。
+   帯の下に読む所が残らない画面(文字を大きくした画面や高さのとても低い横向きの画面、幅のとても狭い画面で長い値を
+   選んだときなど)では、帯を貼り付けずに流す(map-chapter-client.ts の data-static)。低い横長の画面の横幅 690px までは、
+   値の枠をいつも選択欄の下の段に置き、帯の中を詰めて低く保つ(下の @media)。
+   低い横長の画面(横向きのスマートフォン)も、左のパネルの中を同じ組み方にする(指標を縦に並べると、市町村の選択欄が
+   パネルの下に隠れる) */
+@media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 1333/1000), (max-height: 480px) {
+  .map-heading {
+    padding-top: var(--space-4);
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+  }
+  /* キーボードで移ったフォーカスをブラウザが送るとき、帯の下に入れない(--map-dock-h は map-chapter-client.ts が帯の高さを
+     測って置く)。押したときは効かせない: Safari は押したボタンではなく表の枠にフォーカスを移して送るので、低い画面では
+     見える範囲が狭くなりすぎ、ページごと送ってしまう。帯の中の要素にフォーカスがあるときも効かせない(帯の中の要素が
+     余白の内側に入り、ページごと送ってしまう) */
+  .map-panel:has(:focus-visible):not(:has([data-map-dock] :focus-visible)) {
+    scroll-padding-top: calc(var(--map-dock-h, 0px) + var(--space-2));
+  }
+  /* 表の列見出し(.map-table の中で貼り付き、z-index 1)より上に重ねる。表がこの帯の下を流れるときに帯を覆わない */
+  .map-dock {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: grid;
+    /* 選択欄には、いちばん長い市町村名(4 字)が入る幅を残す(左右の余白と枠を足した幅)。値の枠はその残りに入る分だけ広がり、
+       入らないときは指標の名前を省く */
+    grid-template-columns: minmax(calc(7rem + 4px), 1fr) minmax(0, max-content);
+    column-gap: var(--space-2);
+    container-type: inline-size;
+    margin-inline: calc(var(--gutter) * -1);
+    padding: var(--space-3) var(--gutter);
+    border-bottom: 1px solid var(--map-rule);
+    background: var(--ground-abyss);
+  }
+  .map-dock[data-static] {
+    position: relative;
+  }
+  .map-dock > :is(.map-regions, .map-inds, .map-readout) {
+    grid-column: 1 / -1;
+  }
+  /* 帯の下を流れる文字が、帯の下端で切れて見えないよう、帯の下に地の色からのぼかしを置く */
+  .map-dock::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: var(--space-4);
+    background: linear-gradient(var(--ground-abyss), rgb(6 28 51 / 0));
+    pointer-events: none;
+  }
+  /* 範囲は、指標(地図に描くもの)より控えめに、押しているものを下の線で示す */
+  .map-regions button[aria-pressed="true"] {
+    background: #0d2a45;
+    color: var(--on-abyss-ink);
+    outline: 1px solid var(--on-abyss-edge);
+    outline-offset: -1px;
+    box-shadow: inset 0 -3px 0 #e9dcc3;
+  }
+  .map-regions button[aria-pressed="true"]:hover {
+    color: var(--on-abyss-ink);
+  }
+  .map-regions {
+    margin-top: 0;
+  }
+  /* 右端を地の色へ溶かし、続きがあると分かるようにする(末尾は空きを足して、最後の指標が溶けない所まで送れる) */
+  .map-inds {
+    display: flex;
+    gap: var(--space-2);
+    margin: var(--space-2) calc(var(--gutter) * -1) 0;
+    padding-inline: var(--gutter);
+    overflow-x: auto;
+    border-top: 0;
+    scroll-padding-inline: var(--gutter);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
+  }
+  .map-inds::after {
+    content: "";
+    flex: none;
+    width: var(--space-4);
+  }
+  .map-inds::-webkit-scrollbar {
+    display: none;
+  }
+  /* 指標は名前と時点の 2 行に組み、時点を小さく薄くする(ボタンの幅が詰まり、一度に見える数が増える) */
+  .map-inds button {
+    flex: none;
+    min-height: var(--target-min);
+    padding: var(--space-1) calc(var(--space-3) + var(--ind-pad, 0px));
+    border: 1px solid var(--map-rule);
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
+  .map-ind-name,
+  .map-ind-when {
+    display: block;
+  }
+  .map-ind-name {
+    font-size: 0.875rem;
+    line-height: 1.125rem;
+  }
+  .map-ind-when {
+    font-size: 0.8125rem;
+    line-height: 1rem;
+    font-weight: 400;
+    color: var(--on-abyss-sub);
+  }
+  .map-inds button wbr {
+    display: none;
+  }
+  /* 押している指標は、地図に描いているものなので、明るい塗りで強く示す */
+  .map-inds button[aria-pressed="true"] {
+    background: var(--on-abyss-ink);
+    color: var(--ground-abyss);
+    outline: 2px solid var(--on-abyss-ink);
+    outline-offset: -2px;
+  }
+  .map-inds button[aria-pressed="true"] .map-ind-when {
+    color: #34506a;
+  }
+  .map-inds button[aria-pressed="true"]:hover {
+    color: var(--ground-abyss);
+  }
+  .map-select select:has(> option[value=""]:checked) {
+    color: var(--on-abyss-sub);
+    font-weight: 400;
+  }
+  .map-select {
+    grid-column: 1;
+    grid-row: 3;
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: var(--space-2);
+  }
+  .map-readout {
+    margin-top: var(--space-2);
+    font-size: 0.8125rem;
+    line-height: 1.375rem;
+  }
+  /* 帯の下のぼかし(--space-4)は、止まっているときは行の上の空き(字の上)にしかかからない */
+  .map-summary {
+    display: block;
+    margin-top: 0.875rem;
+    font-size: 0.8125rem;
+    line-height: 1.375rem;
+  }
+  .map-summary:empty {
+    display: none;
+  }
+  /* 選ぶ前の読み取り欄(最大と最小の文)は、帯の外の要約の文と同じなので、読み上げだけに残す */
+  .map-readout:not(:has(.map-readout-value)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* 選ぶ前は値の欄が無いので、選択欄を帯の幅いっぱいにする(右の列の間隔を残さない) */
+  .map-dock:not(:has(.map-readout-value)) .map-select {
+    grid-column: 1 / -1;
+  }
+  /* 選んだ値は、ページへの矢印と 1 つの枠にまとめ、枠のどこを押してもページへ移る(矢印のリンクの押せる範囲を枠に広げる) */
+  .map-readout:has(.map-readout-value) {
+    position: relative;
+    grid-column: 2;
+    grid-row: 3;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    min-width: 0;
+    align-items: center;
+    min-height: var(--target-min);
+    padding-left: var(--space-3);
+    border: 1px solid var(--on-abyss-edge);
+  }
+  .map-readout:has(.map-readout-link a:hover) {
+    border-color: var(--on-abyss-ink);
+  }
+  .map-readout-cap {
+    display: block;
+    grid-column: 1;
+    font-size: 0.75rem;
+    line-height: 0.875rem;
+    font-weight: 500;
+    color: var(--on-abyss-sub);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .map-readout-value {
+    display: block;
+    grid-column: 1;
+    font-family: "OkiData Numerals", "OkiData Sans JP", "Hiragino Sans", system-ui, sans-serif;
+    font-size: 1.375rem;
+    line-height: 1.625rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .map-readout-link {
+    position: static;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin: 0;
+    min-height: 0;
+    padding: 0;
+  }
+  /* 文字を大きくしたときや帯が細いときなど、選択欄(市町村名が入る幅)と値の枠が横に並ばないときは、値の枠を選択欄の下の段に送る */
+  @container (max-width: 16.5rem) {
+    .map-dock .map-select,
+    .map-readout:has(.map-readout-value) {
+      grid-column: 1 / -1;
+    }
+    .map-readout:has(.map-readout-value) {
+      grid-row: 4;
+    }
+  }
+  /* 値の字が値の枠の列に入らないとき(map-chapter-client.ts の fitDock が data-stack を付ける)も、同じく下の段に送る */
+  .map-dock[data-stack] .map-select,
+  .map-dock[data-stack] .map-readout:has(.map-readout-value) {
+    grid-column: 1 / -1;
+  }
+  .map-dock[data-stack] .map-readout:has(.map-readout-value) {
+    grid-row: 4;
+  }
+  /* 本文のリンクの下線(main p .link-underline)より詳細度を上げて、下線を外す */
+  .map-readout .map-readout-link a {
+    position: static;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: var(--target-min);
+    padding: 0;
+    border: 0;
+    background-image: none;
+    color: var(--on-abyss-ink);
+  }
+  .map-readout .map-readout-link a::after {
+    inset: -1px;
+  }
+  .map-readout-link-icon {
+    display: block;
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+  }
+  :is(.map-select label, .map-readout b, .map-readout-link-text, .map-readout-hint, .map-readout-ind) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* 低い画面では、帯の上下の余白を詰めて、帯の下に凡例や表を読む所を残す */
+@media (max-width: 860px) and (max-height: 640px) {
+  .map-dock {
+    padding-block: var(--space-2);
+  }
+}
+/* 低い横長の画面では、左のパネルを細くして地図を広く取る(hero-map.ts はパネルの幅を測って地図を置く) */
+@media (min-width: 560px) and (max-width: 860px) and (min-aspect-ratio: 4/3) and (max-height: 480px) {
+  .map-panel {
+    width: min(24rem, 46%);
+    padding-top: 0;
+  }
+}
+/* 低い横長の画面のうち横幅 690px までは、選んだ値によらず値の枠をいつも選択欄の下の段に置き、段の間と上下の余白、範囲の
+   ボタンと値の枠の高さを詰め、値の枠を 1 行に組む。帯を低く保って貼り付けたまま、帯の下に凡例や表を読む所を残す
+   (値の長さで組み方を変えると、選ぶたびに帯の中のボタンと選択欄が上下に動くため、画面の大きさだけで決める) */
+@media (min-width: 560px) and (max-width: 690px) and (min-aspect-ratio: 4/3) and (max-height: 480px) {
+  .map-dock {
+    padding-block: var(--space-1);
+  }
+  .map-dock .map-regions button {
+    min-height: 2.25rem;
+  }
+  .map-dock :is(.map-inds, .map-select, .map-readout) {
+    margin-top: var(--space-1);
+  }
+  .map-dock .map-select,
+  .map-dock .map-readout:has(.map-readout-value) {
+    grid-column: 1 / -1;
+  }
+  .map-dock .map-readout:has(.map-readout-value) {
+    grid-row: 4;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: var(--space-3);
+    align-items: baseline;
+    min-height: 2.25rem;
+  }
+  .map-dock .map-readout-value {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .map-dock .map-readout-link {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: center;
+  }
+  .map-dock .map-readout .map-readout-link a {
+    height: calc(2.25rem - 2px);
+  }
 }
 .map-ind {
   margin-top: var(--space-6);
@@ -1779,6 +2224,12 @@ html:has([data-bleed]) {
   font-size: 0.8125rem;
   line-height: 1.25rem;
   color: var(--on-abyss-sub);
+}
+/* 注記と出典の文は、和文の行間を広げて読みやすくする(出典の一覧は短い行の並びなので詰めたまま) */
+.map-note,
+.map-source {
+  line-height: 1.375rem;
+  text-wrap: pretty;
 }
 .map-sources {
   display: grid;
@@ -1856,7 +2307,7 @@ html:has([data-bleed]) {
   --color-sub: #4a6572;
   display: none;
   position: absolute;
-  inset: var(--space-4) var(--gutter) calc(var(--hero-h) * 0.44 + var(--space-4));
+  inset: var(--space-4) var(--gutter) calc(var(--hero-h) - var(--map-band) + var(--space-4));
   overflow: auto;
   padding: var(--space-4);
   background: var(--color-card);
@@ -1878,13 +2329,34 @@ html:has([data-bleed]) {
   font-size: 0.8125rem;
   color: var(--color-sub);
 }
-@media (min-width: 861px) {
+@media (min-width: 861px), (min-width: 560px) and (min-aspect-ratio: 4/3) {
   .map-flat {
     inset: var(--space-6) var(--space-6) var(--space-6) calc(min(24rem, 100%) + var(--space-6));
   }
 }
+@media (min-width: 560px) and (max-width: 860px) and (min-aspect-ratio: 4/3) and (max-height: 480px) {
+  .map-flat {
+    left: calc(min(24rem, 46%) + var(--space-6));
+  }
+}
 :is([data-ground="abyss"], [data-ground="dusk"]) [data-ground="page"] :focus-visible {
   outline-color: var(--color-accent);
+}
+/* 島の少ない範囲で、市町村の名前だけを示す札。最大・最小の札より小さく、枠を付けずに控えめにする */
+.map-tag-name {
+  padding: 0 var(--space-1);
+  border-color: transparent;
+  background: rgb(6 28 51 / 0.85);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.map-tag-name::before {
+  width: 5px;
+  height: 5px;
+  margin: -2px 0 0 -2px;
+}
+.map-tag-name[data-below="true"]::before {
+  margin: 0 0 -2px -2px;
 }
 /* 地図の章の札(最大・最小・選んだ市町村)。冒頭の札と同じ形で、選んだ市町村の札は珊瑚の枠で大きく */
 .map-tag-sel {
@@ -1897,4 +2369,39 @@ html:has([data-bleed]) {
 .map-tag-sel::after,
 .map-tag-sel::before {
   background: #e8765c;
+}
+
+/* カードの見出し(DatasetCard.astro)。2 行に折れても塊に見える行の高さにする(.text-lg の 1.8 は文章向け) */
+:is(h2, h3):has(> .card-link) {
+  line-height: 1.5;
+}
+/* 「全国と比べる」の地図の下の文。広い画面で行が伸びすぎない */
+.map-figure p {
+  max-width: 40em;
+}
+
+/* 1 行が 25 字ほどより長くなる注記は、字の単位で折り、行末をそろえて組む(右端の凸凹を出さない)。
+   手順の段やカードのような狭い段は、行末をそろえると字間が開くので、文節で折るかそろえずに組む */
+.fig-caveat {
+  text-align: justify;
+}
+/* 文節で折る短い文は、行の長さをならす(1 行だけ極端に短くならない) */
+.fig-note,
+.fig-rank-text,
+.making-lead,
+.map-figure p {
+  text-wrap: balance;
+}
+/* カードの下の行(期間・単位・更新日)は、カードの高さがそろうよう下端に置く */
+article:has(> .card-meta) {
+  display: flex;
+  flex-direction: column;
+}
+.card-meta {
+  margin-top: auto;
+  padding-top: 0.75rem;
+}
+/* カードの題は本文と同じ全角の字幅で組む(「全国学力・学習」の中黒を、説明とタグの中黒とそろえる) */
+:is(h2, h3):has(> .card-link) {
+  font-feature-settings: normal;
 }

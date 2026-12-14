@@ -122,8 +122,8 @@ if (!meta.conversion?.convertedAt) throw new Error(`MakingSteps: ${HOGO} に変�
         列: {
           header.map((h, i) => (
             <>
-              <span class="whitespace-nowrap">{h}</span>
-              {i < header.length - 1 && ", "}
+              <span class="whitespace-nowrap">{h}{i < header.length - 1 && ","}</span>
+              {i < header.length - 1 && " "}
             </>
           ))
         }

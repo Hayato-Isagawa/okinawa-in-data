@@ -2506,3 +2506,91 @@ test.describe("図の文字", () => {
     expect(framesSeen).toBeGreaterThan(0);
   });
 });
+
+// 数字と、半角の空白をはさんだ後の単位(「0.1 人」「50 m」「12 か月」)は、astro.config.mjs が 1 つの組(.nobr)にし、
+// global.css が折らない。組が行の途中で 2 行に分かれない
+for (const width of [320, 360, 414]) {
+  test(`${width}px のトップで、数字と単位の組が 2 行に分かれない`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const groups = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("main .nobr")].map((g) => {
+        const range = document.createRange();
+        range.selectNodeContents(g);
+        const rects = [...range.getClientRects()].filter((q) => q.width > 0);
+        return {
+          text: g.textContent!,
+          shown: rects.length > 0,
+          lines: new Set(rects.map((q) => Math.round(q.top))).size,
+        };
+      })
+    );
+    const shown = groups.filter((g) => g.shown);
+    expect(shown.length).toBeGreaterThan(10);
+    expect(groups.map((g) => g.text)).toContain("12 か月");
+    for (const g of shown) expect(g.lines, `「${g.text}」の行の数`).toBe(1);
+  });
+}
+
+// 和文の折り返し(astro.config.mjs が文節の切れ目に <wbr> を入れ、見出しと短い文は word-break: keep-all で組む。global.css)。
+// 折れ目が入らないと keep-all の文は幅の端で字の間から折れ、keep-all が外れると語の途中で折れる
+for (const width of [320, 375, 390, 1440]) {
+  test(`${width}px のトップで、見出しと短い文の語・数字と単位・固有名詞が行の途中で割れない`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    expect(await page.locator("main wbr").count()).toBeGreaterThan(100);
+    const split = await page.evaluate(() => {
+      const keep = [
+        "10.07ポイント",
+        "全国学力・学習状況調査",
+        "都道府県別平均正答率",
+        "最終更新",
+        "小中学生",
+        "データセット",
+      ];
+      const found: string[] = [];
+      const broken: string[] = [];
+      const walker = document.createTreeWalker(
+        document.querySelector("main")!,
+        NodeFilter.SHOW_TEXT
+      );
+      while (walker.nextNode()) {
+        const node = walker.currentNode as Text;
+        const el = node.parentElement!;
+        // keep-all かどうかでは絞らない(keep-all が外れた要素を数えずに通らないよう)。字の単位で折る本文
+        // (データセットのカードの説明)だけを外す
+        if (!el.getClientRects().length || el.closest(".card-desc")) continue;
+        for (const word of keep) {
+          const at = node.data.indexOf(word);
+          if (at < 0) continue;
+          found.push(word);
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + word.length);
+          const tops = new Set(
+            [...range.getClientRects()]
+              .filter((r) => r.width > 0)
+              .map((r) => Math.round(r.top))
+          );
+          if (tops.size > 1) broken.push(`${word}(${el.className})`);
+        }
+      }
+      return { found: [...new Set(found)].sort(), broken };
+    });
+    expect(split.found).toEqual(
+      [
+        "10.07ポイント",
+        "小中学生",
+        "全国学力・学習状況調査",
+        "最終更新",
+        "データセット",
+        "都道府県別平均正答率",
+      ].sort()
+    );
+    expect(split.broken).toEqual([]);
+  });
+}

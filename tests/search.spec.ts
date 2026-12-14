@@ -118,7 +118,8 @@ const areaHtml = fs
   .readdirSync(areaDir)
   .map((slug) => path.join(areaDir, slug, "index.html"))
   .filter((file) => fs.existsSync(file))
-  .map((file) => fs.readFileSync(file, "utf8"));
+  // 和文の文節の切れ目に入る折れ目(<wbr>。astro.config.mjs)は語を分けるので、外してから語を探す
+  .map((file) => fs.readFileSync(file, "utf8").replaceAll("<wbr>", ""));
 
 for (const { region, term } of areaIgnored) {
   test(`市町村ページの${region}は索引に入らない: ${term}`, async ({ page }) => {

@@ -44,5 +44,9 @@ export function tiesFirstIn(
   ];
 }
 
-/** 地図の章でパネルが画面の左に並ぶ幅(これより狭いと、パネルは地図の下に流れる) */
-export const SIDE_QUERY = "(min-width: 861px)";
+/**
+ * 地図の章でパネルが画面の左に並ぶ画面: 861px 以上と、560px 以上の横長(横向きのスマートフォン。地図の下にパネルを
+ * 置くと、低い画面では地図か操作のどちらかが隠れる)。これ以外は、パネルは地図の下に貼り付く。CSS の同じ条件と揃える
+ */
+export const SIDE_QUERY =
+  "(min-width: 861px), (min-width: 560px) and (min-aspect-ratio: 4/3)";
