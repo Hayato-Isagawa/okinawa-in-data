@@ -1281,7 +1281,11 @@ for (const [width, height] of [
       });
     await page.locator("#map-select").focus();
     const check = async (key: string) => {
-      const s = await page.evaluate(() => {
+      const s = await page.evaluate(async () => {
+        // フォーカスを送る処理は focusin と、その次のフレーム(ブラウザが後から自分で送ったとき)で動くので、2 フレーム待ってから測る
+        await new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done))
+        );
         const el = document.activeElement as HTMLElement | null;
         if (!el || !el.closest("[data-map-panel]")) return null;
         const dock = document.querySelector("[data-map-dock]")!;
@@ -1299,7 +1303,7 @@ for (const [width, height] of [
           y
         );
         return {
-          id: `${el.tagName}:${el.textContent?.trim().slice(0, 30)}`,
+          id: `${el.tagName}:${el.textContent?.trim().slice(0, 30)} top=${r.top.toFixed(1)}/${top.toFixed(1)} bottom=${r.bottom.toFixed(1)}/${bottom.toFixed(1)} hit=${hit?.tagName}.${hit?.className}`,
           shown:
             r.top >= top - 0.5 &&
             (tall ? r.top < bottom : r.bottom <= bottom + 0.5) &&
