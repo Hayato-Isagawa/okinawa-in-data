@@ -1323,6 +1323,51 @@ for (const [width, height] of [
   });
 }
 
+// Linux の WebKit は、Tab で移ったフォーカスを表の枠(.map-table)の中で見える位置へ送らないことがある(CI で、枠の外や
+// 貼り付いた列見出しの下のリンクにフォーカスが残った)。ブラウザが送らないときを focus({ preventScroll: true }) で作り、
+// スクリプトが枠の中を送ることを見る
+for (const [width, height] of [
+  [390, 844],
+  [1280, 720],
+]) {
+  test(`${width}×${height}px で、ブラウザが送らなくても、表の中でフォーカスしたリンクとボタンが枠の中の列見出しの下に見える`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openMap(page, width, height);
+    await page
+      .locator(`[data-map-ind="${indicatorKeys[0]}"] details`)
+      .evaluate((d: HTMLDetailsElement) => {
+        d.open = true;
+      });
+    const r = await page.evaluate(async (key) => {
+      const t = document.querySelector(`[data-map-ind="${key}"] .map-table`)!;
+      const items = [
+        ...t.querySelectorAll<HTMLElement>("tbody a, tbody button"),
+      ];
+      const hidden: string[] = [];
+      for (const order of [items, [...items].reverse()])
+        for (const el of order) {
+          el.focus({ preventScroll: true });
+          await new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done))
+          );
+          const b = t.getBoundingClientRect();
+          const q = el.getBoundingClientRect();
+          const head = t.querySelector("thead")!.getBoundingClientRect();
+          if (
+            q.top < Math.max(b.top, head.bottom) - 0.5 ||
+            q.bottom > b.bottom + 0.5
+          )
+            hidden.push(el.textContent!.trim());
+        }
+      return { count: items.length, hidden };
+    }, indicatorKeys[0]);
+    expect(r.count).toBeGreaterThan(40);
+    expect(r.hidden).toEqual([]);
+  });
+}
+
 test("WebGL が使えないときは、地図の章が画面に入ると stage に選んだ指標の平面の地図を出し、範囲のボタンと凡例を場所を残して隠す", async ({
   page,
 }) => {

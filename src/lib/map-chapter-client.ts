@@ -352,6 +352,18 @@ if (chapter && stage && panel && readout && selectEl && registry.length) {
   // キーボードで移ったフォーカスだけを見る。Safari(WebKit)はマウスや指で押すとボタンではなくスクロールできる枠(表の
   // .map-table)にフォーカスを移すので、押したときに送ると、押している間にボタンが指の下から動いて押せなくなる
   const reveal = (el: Element) => {
+    // 表の枠(.map-table)も中でスクロールする。Linux の WebKit は、Tab で移ったフォーカスを枠の中で見える位置へ送らない
+    // ことがある(CI で、枠の下端の外のリンクや、貼り付いた列見出しの下のリンクにフォーカスが残った)ので、先に枠の中を送る
+    const box = el.closest<HTMLElement>(".map-table");
+    if (box && box !== el) {
+      const b = box.getBoundingClientRect();
+      const q = el.getBoundingClientRect();
+      const head = box.querySelector("thead")?.getBoundingClientRect();
+      const boxTop = head ? Math.max(b.top, head.bottom) : b.top;
+      if (q.top < boxTop) box.scrollTop += Math.floor(q.top - boxTop);
+      else if (q.bottom > b.bottom)
+        box.scrollTop += Math.ceil(q.bottom - b.bottom);
+    }
     const r = el.getBoundingClientRect();
     const p = panel.getBoundingClientRect();
     const top =
