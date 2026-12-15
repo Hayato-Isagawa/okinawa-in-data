@@ -56,7 +56,6 @@ import {
   FRAMES,
   NARROW_QUERY,
   NONE_STRIPES,
-  PANEL_TOP,
   SAND,
   applyView,
   finalPose,
@@ -69,7 +68,7 @@ import {
   type Kind,
   type Pose,
 } from "./hero-view";
-import { SIDE_QUERY, tiesFirstIn, type Region } from "./map-regions";
+import { REGIONS, SIDE_QUERY, tiesFirstIn, type Region } from "./map-regions";
 
 /** 航跡が延びきるまで(ms) */
 const FLY = 5400;
@@ -89,6 +88,10 @@ const IDLE = 300;
 /** 地図の章の視点(見下ろす角度。「全体」は範囲が広いので少し真上に寄せる) */
 const MAP_VIEW = { azimuth: 0, tilt: 48 };
 const MAP_VIEW_ALL = { azimuth: 0, tilt: 56 };
+/** 狭い画面は地図の帯が横長なので、少し見下ろして、格子の北の端(その先は暗い)を帯の外へ出す */
+const MAP_VIEW_NARROW = { azimuth: 0, tilt: 64 };
+/** 狭い画面の地図の章で、段の外の海の底と霧に使う色(いちばん深い段の、光の当たった見た目より一段暗い) */
+const MAP_SEA = "#1b3a53";
 
 export interface HeroElements {
   stage: HTMLElement;
@@ -202,14 +205,13 @@ export function createHero(
       `海底の段が ${data.levels.length} あります(${LEVEL_TOPS.length} のはず)`
     );
   }
-  // 段の外の海の底は、光を当てず地の色そのもので描く(上に重ねる文字の後ろの地と同じ色になる)
-  scene.add(
-    flat(
-      new PlaneGeometry(16000, 16000),
-      FLOOR,
-      new MeshBasicMaterial({ color: ABYSS })
-    )
-  );
+  // 段の外の海の底は、光を当てず地の色そのもので描く(上に重ねる文字の後ろの地と同じ色になる)。
+  // 狭い画面の地図の章では、パネルの上の地図の帯に、地の色の何も無い所(格子の外)が穴のように写るので、
+  // 進むほどいちばん深い段より一段暗い海の色へ移す(霧も同じ色にする。遠くが地の色に沈まないように)
+  const floorMat = new MeshBasicMaterial({ color: ABYSS });
+  const abyssColor = new Color(ABYSS);
+  const seaColor = new Color(MAP_SEA);
+  scene.add(flat(new PlaneGeometry(16000, 16000), FLOOR, floorMat));
   // 海底の段: 上面と、側面と、上面の輪郭の線。格子の縁で切れた所(縁の線の上の辺)は、側面も線も描かない
   // (直線の崖が光って写るため。描かない所からは、段の外の海の底の地の色が見える)
   const [gx0, gy0, gx1, gy1] = data.grid;
@@ -444,6 +446,8 @@ export function createHero(
   let stageTop = 0;
   /** 広い画面の地図の章のパネルの幅(px)。CSS は rem で決めるので、文字の大きさの設定で変わる。測って使う */
   let panelW = 0;
+  /** 狭い画面の地図の章で、パネルの上に残す地図の高さ(px。CSS の --map-band。画面の高さで割合が変わるので測る) */
+  let band = 0;
   const panelEl = el.map.avoid.find((n) => n.matches("[data-map-panel]"));
   /** 冒頭の札を置いたか(落ち着いて進み具合が 0 のときに置き、大きさが変わったら置き直す) */
   let heroPlaced = false;
@@ -457,6 +461,7 @@ export function createHero(
     side = sideMq.matches;
     stageTop = parseFloat(getComputedStyle(el.stage).top) || 0;
     panelW = panelEl?.offsetWidth ?? 0;
+    band = parseFloat(getComputedStyle(el.map.chapter).paddingTop) || H / 2;
     mapPoses = {};
     heroPlaced = false;
   };
@@ -467,25 +472,32 @@ export function createHero(
   const mapPoseOf = (r: Region): Pose => {
     const cached = mapPoses[r];
     if (cached) return cached;
+    // 低い横長の画面(横向きのスマートフォン)は、上の空きを詰めて島を上に寄せる
+    const low = side && H < 480;
     const box = side
       ? {
           x0: ((Math.min(panelW, W) + 40) / W) * 2 - 1,
           x1: 1 - 80 / W,
           y0: -1 + 64 / H,
-          y1: 1 - 160 / H,
+          y1: 1 - (low ? 48 : 160) / H,
         }
       : {
           x0: -1 + 32 / W,
           x1: 1 - 32 / W,
-          y0: 1 - (2 * (PANEL_TOP * H - 16)) / H,
-          y1: 1 - 128 / H,
+          y0: 1 - (2 * (band - 16)) / H,
+          y1: 1 - 56 / H,
         };
+    const pts = (regionPts[r] ??= regionPoints(data, r));
+    // 本島は南北に長く、北の端のすぐ先が格子の外(暗い)なので、狭い画面と低い画面では、縦に余りが出たら上に寄せて
+    // 余りを南の海に回す(先島と大東は南の端の先が格子の外なので、中央のまま)
+    const align = r === "main" && (low || !side) ? "top" : "center";
     const pose = fitPose(
       kind,
       W / H,
-      (regionPts[r] ??= regionPoints(data, r)),
-      r === "all" ? MAP_VIEW_ALL : MAP_VIEW,
-      box
+      pts,
+      r === "all" ? MAP_VIEW_ALL : side ? MAP_VIEW : MAP_VIEW_NARROW,
+      box,
+      align
     );
     mapPoses[r] = pose;
     return pose;
@@ -628,75 +640,136 @@ export function createHero(
   /**
    * 札を、渡した順に置く。座標はどれも stage の中の位置(ページのスクロールに依らない)。
    * 札は指す点の真上に引き出し線でつなぎ、線の長さを LEADS の順に試して、stage の中に収まり、重ねた文字と先に置いた
-   * 札に重ならない最初の長さを使う。上に置けなければ点の真下で同じように試す。どの長さでも、札を横にずらす量を
+   * 札に重ならず、ほかの札の指す点を覆わず、引き出し線が先に置いた札を貫かず、札が先に置いた札の引き出し線を横切らない
+   * 最初の長さを使う。上に置けなければ点の真下で同じように試す。どの長さでも、札を横にずらす量を
    * 小さい順に試す(引き出し線は点の真上のまま。札の左右の端から 12px 以内には寄せない)。画面の縁やパネルの際の島でも
-   * 札を出すため。指す点が文字の下にあるときと、どこにも置けないときは出さない(値は表にある)
+   * 札を出すため。指す点が文字の下にあるときと、どこにも置けないときは出さない(値は表にある)。
+   * 先に置いた札のために置けない札があれば、その札を先にして置き直し、名前だけの札でない札(選んだ市町村・最大・最小)が
+   * いちばん多く出る並びを使う(同じ数なら、出る札の多い並び。それも同じなら渡した順)
    */
   const placeTags = (tags: Tag[], blocks: Box[]) => {
-    const placed: Box[] = [];
+    type Spot = { x: number; y: number; visible: boolean };
+    type Placed = { box: Box; lead: number; below: boolean; shift: number };
+    const spots = new Map<Tag, Spot>();
     for (const t of tags) {
       tv.copy(t.at).project(cam);
       const x = ((tv.x + 1) / 2) * W;
       const y = ((1 - tv.y) / 2) * H;
+      // 札の大きさは置く位置で変わりうるので、位置を先に入れてから測る
       t.node.style.left = `${x}px`;
       t.node.style.top = `${y}px`;
-      t.on = false;
-      t.box = undefined;
       const point = { l: x - 4, r: x + 4, t: y - 4, b: y + 4 };
-      if (tv.z >= 1 || y > H - 8 || blocks.some((b) => hits(point, b, 0)))
-        continue;
-      const w = t.node.offsetWidth;
-      const h = t.node.offsetHeight;
-      const fits = (box: Box) =>
-        box.l >= 8 &&
-        box.r <= W - 8 &&
-        box.t >= 8 &&
-        box.b <= H - 8 &&
-        !blocks.some((b) => hits(box, b)) &&
-        !placed.some((b) => hits(box, b));
-      // 横にずらす量の候補: 0、画面の縁に収まる量、避ける箱(パネルと先に置いた札)の際へ逃げる量。小さい順
-      const maxShift = Math.max(0, w / 2 - 12);
-      const l0 = x - w / 2;
-      const shifts = [
-        0,
-        8 - l0,
-        W - 8 - (l0 + w),
-        ...[...blocks, ...placed].flatMap((b) => [
-          b.r + 5 - l0,
-          b.l - 5 - (l0 + w),
-        ]),
-      ]
-        .filter((s) => Math.abs(s) <= maxShift)
-        .sort((p, q) => Math.abs(p) - Math.abs(q));
-      // 点の上に置けなければ、点の下に置く
-      let found:
-        | { box: Box; lead: number; below: boolean; shift: number }
-        | undefined;
-      for (const below of [false, true]) {
-        for (const shift of shifts) {
-          const boxAt = (d: number): Box => {
-            const l = l0 + shift;
-            return below
-              ? { l, r: l + w, t: y + d, b: y + d + h }
-              : { l, r: l + w, t: y - d - h, b: y - d };
-          };
-          const lead = LEADS.find((d) => fits(boxAt(d)));
-          if (lead === undefined) continue;
-          found = { box: boxAt(lead), lead, below, shift };
-          break;
+      spots.set(t, {
+        x,
+        y,
+        visible: !(
+          tv.z >= 1 ||
+          y > H - 8 ||
+          blocks.some((b) => hits(point, b, 0))
+        ),
+      });
+    }
+    const pointOf = (t: Tag): Box => {
+      const { x, y } = spots.get(t)!;
+      return { l: x - 4, r: x + 4, t: y - 4, b: y + 4 };
+    };
+    const shown = tags.filter((t) => spots.get(t)!.visible);
+    const sizes = new Map(
+      tags.map((t) => [t, { w: t.node.offsetWidth, h: t.node.offsetHeight }])
+    );
+    const placeIn = (order: Tag[]) => {
+      const out = new Map<Tag, Placed>();
+      const placed: Box[] = [];
+      // 置いた札の引き出し線(後の札の箱が、先の札の線を横切らないように。線が別の札を貫くと、どの点の札か読めない)
+      const leads: Box[] = [];
+      for (const t of order) {
+        const { x, y } = spots.get(t)!;
+        const { w, h } = sizes.get(t)!;
+        // ほかの札の指す点(覆うと、その札が置けなくなるか、引き出し線が札を貫く)
+        const others = shown.filter((o) => o !== t).map(pointOf);
+        const fits = (box: Box) =>
+          box.l >= 8 &&
+          box.r <= W - 8 &&
+          box.t >= 8 &&
+          box.b <= H - 8 &&
+          !blocks.some((b) => hits(box, b)) &&
+          !placed.some((b) => hits(box, b)) &&
+          !others.some((b) => hits(box, b, 2));
+        // 横にずらす量の候補: 0、ずらせる限り、画面の縁に収まる量、避ける箱(パネル・先に置いた札と線・ほかの札の点)の
+        // 際へ逃げる量。小さい順
+        const maxShift = Math.max(0, w / 2 - 12);
+        const l0 = x - w / 2;
+        const shifts = [
+          0,
+          maxShift,
+          -maxShift,
+          8 - l0,
+          W - 8 - (l0 + w),
+          ...[...blocks, ...placed, ...leads, ...others].flatMap((b) => [
+            b.r + 5 - l0,
+            b.l - 5 - (l0 + w),
+          ]),
+        ]
+          .filter((v) => Math.abs(v) <= maxShift)
+          .sort((p, q) => Math.abs(p) - Math.abs(q));
+        // 点の上に置けなければ、点の下に置く
+        let found: Placed | undefined;
+        for (const below of [false, true]) {
+          for (const shift of shifts) {
+            const boxAt = (d: number): Box => {
+              const l = l0 + shift;
+              return below
+                ? { l, r: l + w, t: y + d, b: y + d + h }
+                : { l, r: l + w, t: y - d - h, b: y - d };
+            };
+            // 引き出し線: 点から札の縁まで。先に置いた札の箱を貫かないこと
+            const leadAt = (d: number): Box =>
+              below
+                ? { l: x - 1, r: x + 1, t: y, b: y + d }
+                : { l: x - 1, r: x + 1, t: y - d, b: y };
+            const lead = LEADS.find(
+              (d) =>
+                fits(boxAt(d)) &&
+                !leads.some((b) => hits(boxAt(d), b, 2)) &&
+                !placed.some((b) => hits(leadAt(d), b, 2))
+            );
+            if (lead === undefined) continue;
+            found = { box: boxAt(lead), lead, below, shift };
+            break;
+          }
+          if (found) break;
         }
-        if (found) break;
+        if (!found) continue;
+        out.set(t, found);
+        placed.push(found.box);
+        leads.push(
+          found.below
+            ? { l: x - 1, r: x + 1, t: y, b: y + found.lead }
+            : { l: x - 1, r: x + 1, t: y - found.lead, b: y }
+        );
       }
-      if (found) {
-        const { box, lead, below, shift } = found;
-        t.node.style.setProperty("--lead", `${lead}px`);
-        t.node.style.setProperty("--shift", `${shift}px`);
-        t.node.dataset.below = String(below);
-        t.on = true;
-        // 引き出し線と点も含めた箱(冒頭では、流れてくる文字に重ならないかをスクロールのたびに見直す)
-        t.box = below ? { ...box, t: y - 4 } : { ...box, b: y + 4 };
-        placed.push(box);
-      }
+      return out;
+    };
+    const isName = (t: Tag) => t.node.classList.contains("map-tag-name");
+    const score = (m: Map<Tag, Placed>) =>
+      [...m.keys()].filter((t) => !isName(t)).length * 1000 + m.size;
+    let best = placeIn(shown);
+    // 置けなかった札を 1 つずつ先頭へ出して置き直す(札は多くても 8 枚なので、試す並びは少ない)
+    for (const miss of shown.filter((t) => !best.has(t))) {
+      const tried = placeIn([miss, ...shown.filter((t) => t !== miss)]);
+      if (score(tried) > score(best)) best = tried;
+    }
+    for (const t of tags) {
+      const { y } = spots.get(t)!;
+      const f = best.get(t);
+      t.on = Boolean(f);
+      t.box = undefined;
+      if (!f) continue;
+      t.node.style.setProperty("--lead", `${f.lead}px`);
+      t.node.style.setProperty("--shift", `${f.shift}px`);
+      t.node.dataset.below = String(f.below);
+      // 引き出し線と点も含めた箱(冒頭では、流れてくる文字に重ならないかをスクロールのたびに見直す)
+      t.box = f.below ? { ...f.box, t: y - 4 } : { ...f.box, b: y + 4 };
     }
   };
   const anchorOf = (name: string) => {
@@ -708,6 +781,18 @@ export function createHero(
     const y = new Map(tags.map((t) => [t, tv.copy(t.at).project(cam).y]));
     return [...tags].sort((p, q) => y.get(p)! - y.get(q)!);
   };
+
+  // 島の少ない範囲(宮古と八重山・大東)では、どの島かが分かるよう、市町村の名前だけの小さな札も出す
+  // (最大・最小・選んだ市町村の札が指す島には出さない。置けない札は出さない。stage は読み上げから外してある)
+  const nameTags = new Map<string, HTMLElement>(
+    [...REGIONS.sakishima.names, ...REGIONS.daito.names].map((name) => {
+      const node = document.createElement("span");
+      node.className = "hero-tag map-tag map-tag-name";
+      node.textContent = name;
+      el.stage.append(node);
+      return [name, node];
+    })
+  );
 
   fillTag(el.hi, data.indicator.hi, "最大", data.indicator);
   fillTag(el.lo, data.indicator.lo, "最小", data.indicator);
@@ -729,6 +814,8 @@ export function createHero(
       first.push({ node: el.map.sel, at: anchorOf(picked), on: false });
     }
     const rest: Tag[] = [];
+    // 札が指す市町村(名前だけの札は、ここに無い市町村にだけ出す)
+    const named = new Set(picked ? [picked] : []);
     for (const [node, names, role] of [
       [el.map.hi, ind.hi, "最大"],
       [el.map.lo, ind.lo, "最小"],
@@ -737,8 +824,19 @@ export function createHero(
       const ordered = tiesFirstIn(names, region);
       fillTag(node, ordered, role, ind);
       rest.push({ node, at: anchorOf(ordered[0]), on: false });
+      named.add(ordered[0]);
     }
-    return [...first, ...lowerFirst(rest)];
+    const names: Tag[] =
+      region === "sakishima" || region === "daito"
+        ? REGIONS[region].names
+            .filter((n) => !named.has(n))
+            .map((n) => ({
+              node: nameTags.get(n)!,
+              at: anchorOf(n),
+              on: false,
+            }))
+        : [];
+    return [...first, ...lowerFirst(rest), ...lowerFirst(names)];
   };
 
   let rafId = 0;
@@ -854,6 +952,8 @@ export function createHero(
       }
     }
     outlineMat.opacity = sp;
+    floorMat.color.lerpColors(abyssColor, seaColor, side ? 0 : sp);
+    fog.color.copy(floorMat.color);
     renderer.render(scene, cam);
 
     // 札: 光の点は戻る間だけ。冒頭の最大と最小は、落ち着いて進み具合が 0 の間だけ(流れてきた文字に重なる札は隠す)。
@@ -880,7 +980,7 @@ export function createHero(
 
     const mapTags = atMap ? mapTagsFor() : [];
     if (mapTags.length) placeTags(mapTags, boxesOf(el.map.avoid));
-    for (const node of [el.map.hi, el.map.lo, el.map.sel])
+    for (const node of [el.map.hi, el.map.lo, el.map.sel, ...nameTags.values()])
       show(
         node,
         mapTags.some((t) => t.node === node && t.on)

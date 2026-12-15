@@ -982,7 +982,11 @@ test("値の表を Shift+Tab で上へ戻っても、フォーカスしたリン
   let seen = 0;
   for (let i = 0; i < 60; i++) {
     await page.keyboard.press(tabKey(true));
-    const r = await page.evaluate(() => {
+    const r = await page.evaluate(async () => {
+      // フォーカスを送る処理は focusin と、その次のフレームで動くので、2 フレーム待ってから測る
+      await new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done))
+      );
       const el = document.activeElement!;
       if (!el.closest("[data-map-table] tbody")) return null;
       const q = el.getBoundingClientRect();

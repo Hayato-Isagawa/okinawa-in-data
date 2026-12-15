@@ -15,6 +15,7 @@ import {
   responsiveChartHtml,
 } from "./chart";
 import { REFERENCE_ROW_NAMES, refLabel } from "./lead";
+import { addPhraseBreaks } from "./phrase-breaks";
 import { PREFECTURES } from "../../scripts/lib/prefectures";
 
 export interface Indicator {
@@ -314,6 +315,7 @@ export function renderIndicatorSvg(indicator: Indicator): string {
   const label = unit ? `${indicator.column}(${unit})` : indicator.column;
 
   if (indicator.tab === "okinawa") {
+    // 県内の地図の断片も、実行時に innerHTML で入るので、ここで折れ目を入れる(全国の断片は下の末尾で入れる)
     const column = csvFile.columns.find((c) => c.name === indicator.column)!;
     const hrefByName = areaHrefByName();
     const baseInfoByName = municipalTooltipBaseInfo();
@@ -325,25 +327,29 @@ export function renderIndicatorSvg(indicator: Indicator): string {
       for (const row of municipalRows) {
         if (row[colIdx] !== "") classes.set(row[0], row[colIdx]);
       }
-      return renderOkinawaMunicipalityMapSvg({
-        classes,
-        label,
-        hrefByName,
-        baseInfoByName,
-        legendNote: indicator.legendNote,
-      });
+      return addPhraseBreaks(
+        renderOkinawaMunicipalityMapSvg({
+          classes,
+          label,
+          hrefByName,
+          baseInfoByName,
+          legendNote: indicator.legendNote,
+        })
+      );
     }
     const values = new Map<string, number>();
     for (const row of municipalRows) {
       if (row[colIdx] !== "") values.set(row[0], Number(row[colIdx]));
     }
-    return renderOkinawaMunicipalityMapSvg({
-      values,
-      label,
-      hrefByName,
-      baseInfoByName,
-      legendNote: indicator.legendNote,
-    });
+    return addPhraseBreaks(
+      renderOkinawaMunicipalityMapSvg({
+        values,
+        label,
+        hrefByName,
+        baseInfoByName,
+        legendNote: indicator.legendNote,
+      })
+    );
   }
   // 全国タブ: 地図(リンクなし)は SR に無名の図になるため role="img" を断片側で与える。
   // 市町村地図(上)は内部リンクを活かすため付けない(ChartFigure と同じ使い分け)
@@ -418,7 +424,7 @@ export function renderIndicatorSvg(indicator: Indicator): string {
         : "";
     trendHtml = [
       `<div class="mt-6 border-t pt-4" style="border-color: var(--color-line);">`,
-      `<h3 class="text-sm font-bold">経年でみる</h3>`,
+      `<h3 class="text-base font-bold">経年でみる</h3>`,
       `<div role="img" aria-label="${escapeHtml(trendMeta.title)}のグラフ" class="mt-2">${lineSvg}</div>`,
       trend.note
         ? `<p class="mt-1 text-xs" style="color: var(--color-sub);">${escapeHtml(trend.note)}</p>`
@@ -428,5 +434,6 @@ export function renderIndicatorSvg(indicator: Indicator): string {
     ].join("");
   }
 
-  return mapHtml + summaryHtml + noteHtml + trendHtml;
+  // 断片は実行時に innerHTML で入るので、ビルドの後の折れ目(astro.config.mjs)が届かない。ここで入れる
+  return addPhraseBreaks(mapHtml + summaryHtml + noteHtml + trendHtml);
 }

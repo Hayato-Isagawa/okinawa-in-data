@@ -15,6 +15,7 @@ import type { Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, blockBeacon } from "./fixtures";
 import { tabKey } from "./keys";
+import { SIDE_QUERY } from "../src/lib/map-regions";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const csp = fs
@@ -570,50 +571,804 @@ for (const [width, height] of [
   });
 }
 
+/**
+ * 地図と操作の帯の見え方: 地図の見える割合(パネルが左に並ぶ画面は幅、それ以外は高さ)と、操作の要素(押している範囲と
+ * 指標・選択欄・読み取り欄。選ぶ前は帯のすぐ下の要約の文)のうち、画面(ヘッダーの下)からはみ出すか、ほかの要素に覆われているもの
+ */
+const dockState = (page: Page) =>
+  page.evaluate((query) => {
+    const header = parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--header-h")
+    );
+    const panel = document
+      .querySelector("[data-map-panel]")!
+      .getBoundingClientRect();
+    const side = matchMedia(query).matches;
+    const map = side
+      ? (innerWidth - panel.right) / innerWidth
+      : (panel.top - header) / innerHeight;
+    const hidden: string[] = [];
+    // 選ぶ前の最大と最小の文は、狭い画面では帯の外の要約の文に出る(読み取り欄は読み上げだけ)
+    const readout = document.querySelector(".map-readout-value")
+      ? "[data-map-readout]"
+      : "[data-map-summary]";
+    for (const sel of [
+      ".map-regions [aria-pressed=true]",
+      ".map-inds [aria-pressed=true]",
+      "#map-select",
+      readout,
+    ]) {
+      const el = document.querySelector(sel)!;
+      const r = el.getBoundingClientRect();
+      const row = el.parentElement!.getBoundingClientRect();
+      // 見る点は、要素の見えている幅(横に送る指標の列では、列の見えている所)を 5 等分した位置と両端の近く
+      const x0 = Math.max(r.left, row.left) + 2;
+      const x1 = Math.min(r.right, row.right) - 2;
+      const xs = [0, 0.25, 0.5, 0.75, 1].map((f) => x0 + (x1 - x0) * f);
+      const covered = xs.some((x) =>
+        [r.top + 2, (r.top + r.bottom) / 2, r.bottom - 2].some((y) => {
+          const hit = document.elementFromPoint(x, y);
+          return !hit || !(hit === el || el.contains(hit));
+        })
+      );
+      if (
+        r.top < header - 0.5 ||
+        r.bottom > innerHeight + 0.5 ||
+        r.left < row.left - 0.5 ||
+        r.right > row.right + 0.5 ||
+        covered
+      )
+        hidden.push(sel);
+    }
+    return { side, map, hidden };
+  }, SIDE_QUERY);
+
 for (const [width, height] of [
   [390, 844],
   [375, 667],
   [360, 640],
+  [320, 568],
+  [768, 1024],
   [844, 390],
+  [667, 375],
 ]) {
-  test(`${width}×${height}px で、選択欄で選んだ後も選択欄が画面の中でフォーカスを持ち、表の「地図で示す」ではスクロールしない`, async ({
+  test(`${width}×${height}px の地図の章では、選択欄・指標・表の「地図で示す」で選んでも、パネルの中を送っても、地図と操作の帯が見えたまま、ページがスクロールしない`, async ({
     page,
   }) => {
     await openMap(page, width, height);
+    const expectDock = async (step: string) => {
+      const s = await dockState(page);
+      expect(s.hidden, `${step}: 隠れた操作`).toEqual([]);
+      // 縦長の画面は地図が高さの 4 割以上、横長の画面(パネルが左)は幅の半分以上
+      expect(s.map, `${step}: 地図の割合`).toBeGreaterThanOrEqual(
+        s.side ? 0.5 : 0.4
+      );
+    };
+    await expectDock("地図の章に着いたとき");
+    const y = await page.evaluate(() => scrollY);
     const select = page.locator("#map-select");
     const readout = page.locator("[data-map-readout]");
-    // 選択欄と、そのすぐ下の読み取り欄の両方が見える位置から選ぶ
-    await readout.scrollIntoViewIfNeeded();
-    await select.scrollIntoViewIfNeeded();
-    await expect(readout).toBeInViewport({ ratio: 1 });
     await select.focus();
     await select.selectOption("名護市");
+    await expect(readout).toContainText("名護市");
     await page.waitForTimeout(400);
     await expect(select).toBeFocused();
-    await expect(select).toBeInViewport();
-    // 選んだ値を示す読み取り欄も画面に残る(パネルを下げて地図を見せるスクロールで押し出さない)
-    await expect(readout).toBeInViewport({ ratio: 1 });
-    // 選択欄が画面の下の方にあって、選ぶと伸びる読み取り欄がはみ出すときは、読み取り欄が収まるまで進める
-    await select.evaluate((el) =>
-      scrollBy({
-        top: el.getBoundingClientRect().top - innerHeight * 0.8,
-        behavior: "instant",
-      })
-    );
-    await select.selectOption("宜野湾市");
-    await page.waitForTimeout(400);
-    await expect(readout).toContainText("宜野湾市");
-    await expect(select).toBeInViewport();
-    await expect(readout).toBeInViewport({ ratio: 1 });
-    const block = page.locator(`[data-map-ind="${indicatorKeys[0]}"]`);
-    await block.locator("summary").click();
-    const button = block.locator('[data-pick="那覇市"]');
-    await button.scrollIntoViewIfNeeded();
-    const y = await page.evaluate(() => scrollY);
-    await button.click();
-    await page.waitForTimeout(400);
-    expect(await page.evaluate(() => scrollY)).toBe(y);
+    await expectDock("選択欄で選んだ後");
+    // 最後の指標(狭い画面では横に送る列の外)を押すと、列が送られてその指標が見える(列の外のボタンを押す形は、
+    // キーボードの Enter と同じく、ページの中で押す。Playwright のクリックは先にボタンを画面へ送ってしまう)
+    const last = page.locator(".map-inds button").last();
+    await last.evaluate((b: HTMLButtonElement) => {
+      b.parentElement!.scrollTo({ left: 0 });
+      b.click();
+    });
+    await expect(last).toHaveAttribute("aria-pressed", "true");
+    await page.waitForTimeout(600);
+    await expectDock("最後の指標を押した後");
+    // パネルの中を表まで送り、表の「地図で示す」で選ぶ
+    const key = await last.getAttribute("data-ind");
+    const block = page.locator(`[data-map-ind="${key}"]`);
+    // 表を開く(低い画面では summary が見える所の外にあり、Playwright のクリックはページごと送るので、ページの中で開く)
+    await block.locator("details").evaluate((d: HTMLDetailsElement) => {
+      d.open = true;
+    });
+    const pick = block.locator('[data-pick="那覇市"]');
+    // 指で送るのと同じく、表の枠とパネルだけを送って、ボタンを帯の下の見えている所の中ほどへ出してから押す
+    await pick.evaluate((b) => {
+      const table = b.closest<HTMLElement>(".map-table")!;
+      table.scrollTop +=
+        b.getBoundingClientRect().top - table.getBoundingClientRect().top - 48;
+      const panel = b.closest<HTMLElement>("[data-map-panel]")!;
+      const dock = panel.querySelector("[data-map-dock]")!;
+      for (let i = 0; i < 2; i++) {
+        const top = Math.max(
+          panel.getBoundingClientRect().top,
+          dock.getBoundingClientRect().bottom
+        );
+        const bottom = Math.min(
+          panel.getBoundingClientRect().bottom,
+          innerHeight
+        );
+        const r = b.getBoundingClientRect();
+        panel.scrollTop += (r.top + r.bottom) / 2 - (top + bottom) / 2;
+      }
+    });
+    await expect(pick).toBeInViewport({ ratio: 1 });
+    await pick.click();
     await expect(page.locator("[data-map-readout] b")).toHaveText("那覇市");
+    await page.waitForTimeout(400);
+    await expectDock("パネルを送って表で選んだ後");
+    expect(await page.evaluate(() => scrollY), "ページの位置").toBe(y);
+  });
+}
+
+/**
+ * 横に送る指標の列: 列の幅(w)と、右端の溶ける所(2rem。global.css の .map-inds)の幅、ボタンごとの列の中の位置(列の左端からの
+ * 距離)と、ボタンの見えている所の中央で、ほかの要素に覆われていないか
+ */
+const indRow = (page: Page) =>
+  page.evaluate(() => {
+    const row = document.querySelector<HTMLElement>(".map-inds")!;
+    const box = row.getBoundingClientRect();
+    const fade =
+      2 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const buttons = [...row.querySelectorAll<HTMLElement>("button")].map(
+      (b) => {
+        const r = b.getBoundingClientRect();
+        const x0 = Math.max(r.left, box.left) + 2;
+        const x1 = Math.min(r.right, box.right - fade) - 2;
+        const hit =
+          x1 > x0
+            ? document.elementFromPoint((x0 + x1) / 2, (r.top + r.bottom) / 2)
+            : null;
+        return {
+          text: b.textContent!.trim().slice(0, 12),
+          left: r.left - box.left,
+          right: r.right - box.left,
+          covered: x1 > x0 && !(hit === b || b.contains(hit)),
+          focused: document.activeElement === b,
+        };
+      }
+    );
+    return { w: row.clientWidth, fade, buttons };
+  });
+
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+  [390, 844],
+  [414, 896],
+]) {
+  test(`${width}×${height}px で、どの指標を押してから列を先頭へ戻しても、列の右端に途中で切れた指標があり、どの指標も覆われない`, async ({
+    page,
+  }) => {
+    await openMap(page, width, height);
+    expect(await page.locator(".map-inds button").count()).toBe(8);
+    for (let i = 0; i < 8; i++) {
+      await page
+        .locator(".map-inds button")
+        .nth(i)
+        .evaluate((b: HTMLButtonElement) => b.click());
+      await page.waitForTimeout(600);
+      await page.evaluate(() =>
+        document
+          .querySelector(".map-inds")!
+          .scrollTo({ left: 0, behavior: "instant" })
+      );
+      await page.waitForTimeout(100);
+      const s = await indRow(page);
+      // 溶ける所より左から始まり、列の右端の外へ 8px 以上出る指標(map-chapter-client.ts の fitInds は、溶ける所より 24px
+      // 以上左から始まる幅を探すが、320px のように余白の足し方では届かない幅もある)
+      const cut = s.buttons.filter(
+        (b) => b.left < s.w - s.fade && b.right >= s.w + 8
+      );
+      expect(cut.length, `${i + 1} 番目を押した後: 切れた指標`).toBe(1);
+      expect(
+        s.buttons.filter((b) => b.covered).map((b) => b.text),
+        `${i + 1} 番目を押した後: 覆われた指標`
+      ).toEqual([]);
+    }
+  });
+}
+
+for (const [width, height] of [
+  [390, 844],
+  [375, 667],
+  [320, 568],
+]) {
+  test(`${width}×${height}px で、キーボードで指標を移ると、フォーカスした指標が列の見えている所(右端の溶ける所の手前)に収まり、覆われない`, async ({
+    page,
+  }) => {
+    await openMap(page, width, height);
+    const n = await page.locator(".map-inds button").count();
+    for (const pressed of [0, n - 1]) {
+      await page
+        .locator(".map-inds button")
+        .nth(pressed)
+        .evaluate((b: HTMLButtonElement) => b.click());
+      await page.waitForTimeout(600);
+      await page.locator("[data-region]:visible").last().focus();
+      const check = async (step: string) => {
+        const s = await indRow(page);
+        const f = s.buttons.find((b) => b.focused);
+        if (!f) return false;
+        expect(f.left, `${step} ${f.text}: 左端`).toBeGreaterThanOrEqual(-0.5);
+        expect(f.right, `${step} ${f.text}: 右端`).toBeLessThanOrEqual(
+          s.w - s.fade + 0.5
+        );
+        expect(f.covered, `${step} ${f.text}: 覆われた`).toBe(false);
+        return true;
+      };
+      let seen = 0;
+      for (let i = 0; i < n; i++) {
+        await page.keyboard.press(tabKey());
+        if (!(await check(`${pressed + 1} 番目を押して Tab`))) break;
+        seen++;
+      }
+      expect(seen, "Tab で移った指標の数").toBe(n);
+      // 選択欄へ出てから Shift+Tab で戻る
+      await page.keyboard.press(tabKey());
+      seen = 0;
+      for (let i = 0; i < n; i++) {
+        await page.keyboard.press(tabKey(true));
+        if (!(await check(`${pressed + 1} 番目を押して Shift+Tab`))) break;
+        seen++;
+      }
+      expect(seen, "Shift+Tab で移った指標の数").toBe(n);
+    }
+  });
+}
+
+test("帯の下に読む所が残らない低い画面(568×260px)では、操作の帯を貼り付けずにパネルと一緒に流し、高い画面(390×844px)では貼り付ける", async ({
+  page,
+}) => {
+  const dock = () =>
+    page.evaluate(() => {
+      const d = document.querySelector<HTMLElement>("[data-map-dock]")!;
+      const panel = d.closest<HTMLElement>("[data-map-panel]")!;
+      return {
+        fixed: d.hasAttribute("data-static"),
+        position: getComputedStyle(d).position,
+        padding: panel.style.getPropertyValue("--map-dock-h"),
+        height: d.offsetHeight,
+      };
+    });
+  await openMap(page, 568, 260);
+  expect(await dock()).toMatchObject({
+    fixed: true,
+    position: "relative",
+    padding: "0px",
+  });
+  await openMap(page, 390, 844);
+  const tall = await dock();
+  expect(tall).toMatchObject({ fixed: false, position: "sticky" });
+  expect(tall.padding).toBe(`${tall.height}px`);
+});
+
+/** ルートの文字の大きさを変える(rem で組む帯・パネル・文と、rem で書いた帯の @container が追う) */
+const rootFont = (page: Page, px: number) =>
+  page.addStyleTag({ content: `html { font-size: ${px}px !important; }` });
+
+// 最大と最小の文(.map-summary)は文節の組(.map-phrase)ごとに次の行へ送る。既定の文字の大きさでは組の中で折れず
+// (「です。」だけの行を作らない)、文字を大きくして組が 1 行に入りきらないときは、組の中の文節の箱(.map-sub)の間で折って
+// 画面からはみ出さない(「(0%未満)です。」のような値と語尾の箱の中では折らない)
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+]) {
+  for (const font of [0, 24]) {
+    test(`${width}×${height}px${font ? `・文字 ${font}px` : ""} で、どの範囲と指標でも、最大と最小の文が${font ? "パネルの幅からはみ出さない" : "組の中で折れない"}`, async ({
+      page,
+    }) => {
+      await openMap(page, width, height);
+      if (font) await rootFont(page, font);
+      const regions = page.locator("[data-region]:visible");
+      const inds = page.locator(".map-inds button");
+      const nRegions = await regions.count();
+      const nInds = await inds.count();
+      expect(nRegions).toBeGreaterThan(1);
+      expect(nInds).toBe(8);
+      let checked = 0;
+      for (let r = 0; r < nRegions; r++) {
+        await regions.nth(r).evaluate((b: HTMLButtonElement) => b.click());
+        for (let i = 0; i < nInds; i++) {
+          await inds.nth(i).evaluate((b: HTMLButtonElement) => b.click());
+          const s = await page.evaluate(() => {
+            const sum =
+              document.querySelector<HTMLElement>("[data-map-summary]")!;
+            const box = sum.getBoundingClientRect();
+            const right =
+              box.right - parseFloat(getComputedStyle(sum).paddingRight);
+            const panel = sum.closest<HTMLElement>("[data-map-panel]")!;
+            // 要素の中の文字が並ぶ行の数(文字の矩形の上端を、4px より近いものは同じ行として数える。箱の矩形は数えない)
+            const lines = (el: Element) => {
+              const tops: number[] = [];
+              const walker = document.createTreeWalker(
+                el,
+                NodeFilter.SHOW_TEXT
+              );
+              for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                const range = document.createRange();
+                range.selectNodeContents(n);
+                for (const q of range.getClientRects())
+                  if (q.width > 0 && !tops.some((t) => Math.abs(t - q.top) < 4))
+                    tops.push(q.top);
+              }
+              return tops.length;
+            };
+            const left =
+              box.left + parseFloat(getComputedStyle(sum).paddingLeft);
+            // 組を 1 行に並べたときの幅(組の中の文節の箱は、それぞれ 1 行に収まるので、箱の幅を足す)
+            const natural = (el: Element) =>
+              [...el.querySelectorAll(".map-sub")].reduce(
+                (w, sub) => w + sub.getBoundingClientRect().width,
+                0
+              );
+            return {
+              text: sum.textContent!.trim(),
+              panelOver: panel.scrollWidth - panel.clientWidth,
+              groups: [...sum.querySelectorAll(".map-phrase")].map((p) => ({
+                text: p.textContent!,
+                lines: lines(p),
+                over: p.getBoundingClientRect().right - right,
+                fits: natural(p) <= right - left - 0.5,
+              })),
+              // 組の中の文節の箱(.map-sub)ごとの行の数。組が入りきらないときも、箱の間でだけ折る
+              subs: [...sum.querySelectorAll(".map-sub")].map((p) => ({
+                text: p.textContent!,
+                lines: lines(p),
+              })),
+            };
+          });
+          expect(s.groups.length, s.text).toBeGreaterThan(1);
+          if (font) {
+            expect(
+              s.panelOver,
+              `${s.text} のパネルの横のはみ出し`
+            ).toBeLessThanOrEqual(0);
+            for (const g of s.groups) {
+              expect(g.over, `${g.text} の右端`).toBeLessThanOrEqual(0.5);
+              // 1 行に入る組は、文字が大きくても組の中で折らない
+              if (g.fits) expect(g.lines, `${g.text} の行の数`).toBe(1);
+            }
+            expect(
+              s.groups.some((g) => g.fits),
+              "1 行に入る組がある"
+            ).toBe(true);
+            expect(s.subs.length).toBeGreaterThan(s.groups.length);
+            for (const b of s.subs)
+              expect(b.lines, `${b.text} の行の数`).toBe(1);
+          } else {
+            for (const g of s.groups)
+              expect(g.lines, `${g.text} の行の数`).toBe(1);
+          }
+          checked++;
+        }
+      }
+      expect(checked).toBe(nRegions * nInds);
+    });
+  }
+}
+
+// 狭い画面で市町村を選ぶと、選択欄の右に値の枠を並べ、値の上に指標の名前を添える。選択欄にはいちばん長い市町村名が入る幅を
+// 残し、値の枠に入らない指標の名前は末尾を省いて 1 行に収める。文字を大きくして並ばないときは、値の枠を選択欄の下の段に送る
+for (const [width, height, font] of [
+  [320, 568, 0],
+  [375, 667, 0],
+  [320, 568, 24],
+]) {
+  test(`${width}×${height}px${font ? `・文字 ${font}px` : ""} で、どの指標でも、選んだ市町村の名前が選択欄に収まり、値の枠の指標名が 1 行で帯からはみ出さない`, async ({
+    page,
+  }) => {
+    await openMap(page, width, height);
+    if (font) await rootFont(page, font);
+    const inds = page.locator(".map-inds button");
+    expect(await inds.count()).toBe(8);
+    // いちばん長い名前の市町村を選ぶ
+    const longest = await page.evaluate(
+      () =>
+        [...document.querySelectorAll<HTMLOptionElement>("#map-select option")]
+          .filter((o) => o.value)
+          .map((o) => o.textContent!.trim())
+          .sort((a, b) => b.length - a.length)[0]
+    );
+    await page.locator("#map-select").selectOption({ label: longest });
+    let cuts = 0;
+    for (let i = 0; i < 8; i++) {
+      await inds.nth(i).evaluate((b: HTMLButtonElement) => b.click());
+      await page.waitForTimeout(100);
+      const s = await page.evaluate(() => {
+        const sel = document.querySelector<HTMLSelectElement>("#map-select")!;
+        const cs = getComputedStyle(sel);
+        const ctx = document.createElement("canvas").getContext("2d")!;
+        ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const name = sel.selectedOptions[0].textContent!.trim();
+        const dock = document.querySelector<HTMLElement>("[data-map-dock]")!;
+        const dockBox = dock.getBoundingClientRect();
+        const ro = document
+          .querySelector<HTMLElement>("[data-map-readout]")!
+          .getBoundingClientRect();
+        const cap = document.querySelector<HTMLElement>(".map-readout-cap")!;
+        const capCs = getComputedStyle(cap);
+        return {
+          name,
+          room:
+            sel.clientWidth -
+            parseFloat(cs.paddingLeft) -
+            parseFloat(cs.paddingRight),
+          need: ctx.measureText(name).width,
+          capText: cap.textContent,
+          capLines:
+            cap.getBoundingClientRect().height / parseFloat(capCs.lineHeight),
+          // 入らない指標名は、箱の外へ出さずに末尾を省く
+          capCut: cap.scrollWidth > cap.clientWidth + 0.5,
+          capClipped:
+            capCs.overflowX === "hidden" && capCs.textOverflow === "ellipsis",
+          over:
+            ro.right -
+            (dockBox.right - parseFloat(getComputedStyle(dock).paddingRight)),
+          below: ro.top >= sel.getBoundingClientRect().bottom - 0.5,
+        };
+      });
+      expect(
+        s.room,
+        `${s.capText} の選択欄の ${s.name}`
+      ).toBeGreaterThanOrEqual(s.need - 0.5);
+      expect(s.capLines, `${s.capText} の行の数`).toBeLessThanOrEqual(1.05);
+      if (s.capCut) {
+        cuts++;
+        expect(s.capClipped, `${s.capText} の末尾の省き`).toBe(true);
+      }
+      expect(s.over, `${s.capText} の値の枠の右端`).toBeLessThanOrEqual(0.5);
+      // 文字を大きくした 320px では、値の枠は選択欄の下の段に入る
+      if (font) expect(s.below, `${s.capText} の値の枠の段`).toBe(true);
+    }
+    // 既定の文字の 320px では、省く指標名がある(省きの検査が空回りしていない)
+    if (!font && width === 320) expect(cuts).toBeGreaterThan(0);
+  });
+}
+
+// 値の字が値の枠の列に入らないとき(「データなし」など)は、値を省かずに値の枠を選択欄の下の段へ送り、ページへの矢印に
+// 重ねない。帯の中身の幅が 16.5〜17.8rem の間(横向きの 667×375px、縦向きの 300px、文字を大きくした縦向き)で起きていた。
+// 低い横長の画面の横幅 690px まで(667×375・646×375)は、値によらず値の枠をいつも下の段に置き、選ぶ前から帯の中を
+// 詰めておくので、どれを選んでも帯の中の範囲のボタン・押している指標・選択欄が動かない。ほかの画面では、下の段へ送るのは
+// 値の字が入らないときだけで、送った後に入る値を選べば元に戻り、帯の貼り付きも戻る
+for (const [width, height, font] of [
+  [667, 375, 0],
+  [646, 375, 0],
+  [300, 600, 0],
+  [390, 844, 21],
+]) {
+  test(`${width}×${height}px${font ? `・文字 ${font}px` : ""} で、どの指標と市町村でも、値の字が値の枠からはみ出さず矢印に重ならない`, async ({
+    page,
+  }) => {
+    test.slow();
+    await openMap(page, width, height);
+    if (font) await rootFont(page, font);
+    const inds = page.locator(".map-inds button");
+    expect(await inds.count()).toBe(8);
+    const names = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLOptionElement>("#map-select option")]
+        .filter((o) => o.value)
+        .map((o) => o.value)
+    );
+    expect(names.length).toBe(41);
+    const fixed = width >= 560 && width <= 690 && height <= 480;
+    const layout = () =>
+      page.evaluate(() => {
+        const dock = document.querySelector<HTMLElement>("[data-map-dock]")!;
+        const d = dock.getBoundingClientRect();
+        const at = (el: Element | null) => {
+          const r = el!.getBoundingClientRect();
+          return `${Math.round(r.top - d.top)}/${Math.round(r.height)}/${Math.round(r.width)}`;
+        };
+        return [
+          at(dock.querySelector(".map-regions button")),
+          at(dock.querySelector(".map-select")),
+        ].join(" ");
+      });
+    // 選ぶ前の帯の中の並び(範囲のボタンと選択欄の位置・高さ・幅)
+    const before = await layout();
+    let checked = 0;
+    let stacked = 0;
+    for (let i = 0; i < 8; i++) {
+      await inds.nth(i).evaluate((b: HTMLButtonElement) => b.click());
+      const r = await page.evaluate(async (names) => {
+        const sel = document.querySelector<HTMLSelectElement>("#map-select")!;
+        const out: {
+          name: string;
+          text: string;
+          over: number;
+          onArrow: number;
+          below: boolean;
+          stuck: boolean;
+          layout: string;
+        }[] = [];
+        for (const name of names) {
+          sel.value = name;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          await new Promise((r) =>
+            requestAnimationFrame(() => requestAnimationFrame(r))
+          );
+          const dock = document.querySelector<HTMLElement>("[data-map-dock]")!;
+          const v = dock.querySelector<HTMLElement>(".map-readout-value")!;
+          const range = document.createRange();
+          range.selectNodeContents(v);
+          const textRight = range.getBoundingClientRect().right;
+          const a = dock.querySelector<HTMLElement>(".map-readout-link a");
+          const d = dock.getBoundingClientRect();
+          const at = (el: Element | null) => {
+            const r = el!.getBoundingClientRect();
+            return `${Math.round(r.top - d.top)}/${Math.round(r.height)}/${Math.round(r.width)}`;
+          };
+          const sel2 = dock.querySelector<HTMLElement>(".map-select")!;
+          out.push({
+            name,
+            text: v.textContent!,
+            over: textRight - v.getBoundingClientRect().right,
+            onArrow: a ? textRight - a.getBoundingClientRect().left : -1,
+            below:
+              v.closest(".map-readout")!.getBoundingClientRect().top >=
+              sel2.getBoundingClientRect().bottom - 1,
+            stuck: getComputedStyle(dock).position !== "sticky",
+            layout: [
+              at(dock.querySelector(".map-regions button")),
+              at(sel2),
+            ].join(" "),
+          });
+        }
+        return out;
+      }, names);
+      for (const x of r) {
+        expect(
+          x.over,
+          `${x.name} の ${x.text} が値の枠を越える幅`
+        ).toBeLessThanOrEqual(0.5);
+        expect(
+          x.onArrow,
+          `${x.name} の ${x.text} が矢印に入る幅`
+        ).toBeLessThanOrEqual(0.5);
+        checked++;
+        if (x.below) stacked++;
+        if (fixed) {
+          // どれを選んでも、帯の中は選ぶ前と同じ並びのまま
+          expect(x.below, `${x.name} の ${x.text} の値の枠の段`).toBe(true);
+          expect(x.layout, `${x.name} の ${x.text} を選んだ後の帯の中`).toBe(
+            before
+          );
+        } else {
+          // 下の段へ送るのは入らない値(2026-12 のデータでは「データなし」の 1 組だけ)。送った後に入る値を選べば元に戻る
+          expect(x.below, `${x.name} の ${x.text} の値の枠の段`).toBe(
+            x.text === "データなし"
+          );
+          // 帯が流れるのは、下の段へ送って帯が高くなったときだけ。入る値を選べば貼り付きに戻る
+          if (x.stuck)
+            expect(x.below, `${x.name} の ${x.text} で帯が流れる`).toBe(true);
+        }
+      }
+    }
+    expect(checked).toBe(8 * 41);
+    // 「データなし」は、どの寸法でも下の段へ送られる(送り方の検査が空回りしていない)
+    expect(stacked).toBeGreaterThan(0);
+  });
+}
+
+// 低い横向きの画面(iPhone SE の 1 代目の横向きなど)で市町村を選ぶと、値の枠が選択欄の下の段に入る。帯の中を詰めて
+// 低く保ち、パネルの中を送っても帯が貼り付いたまま値が見える
+for (const [width, height] of [
+  [568, 320],
+  [640, 360],
+  [667, 375],
+  [690, 375],
+]) {
+  test(`${width}×${height}px で市町村を選んでパネルを送っても、帯が貼り付いて値が見えたまま`, async ({
+    page,
+  }) => {
+    await openMap(page, width, height);
+    await page.locator("#map-select").selectOption({ label: "那覇市" });
+    await page.waitForTimeout(200);
+    const s = await page.evaluate(async () => {
+      const dock = document.querySelector<HTMLElement>("[data-map-dock]")!;
+      const panel = dock.closest<HTMLElement>("[data-map-panel]")!;
+      const box = dock.querySelector<HTMLElement>(".map-readout")!;
+      const sel = dock.querySelector<HTMLElement>(".map-select")!;
+      const below =
+        box.getBoundingClientRect().top >=
+        sel.getBoundingClientRect().bottom - 0.5;
+      // 押している指標を列の外へ送ったとき、どの指標の値かを示すのは値の左の指標名だけ
+      const cap = box.querySelector<HTMLElement>(".map-readout-cap");
+      const val = box.querySelector<HTMLElement>(".map-readout-value")!;
+      const c = cap?.getBoundingClientRect();
+      const v = val.getBoundingClientRect();
+      const capShown =
+        !!cap &&
+        !!c &&
+        getComputedStyle(cap).visibility === "visible" &&
+        (cap.textContent ?? "").trim() !== "" &&
+        c.width >= 24 &&
+        c.right <= v.left + 0.5 &&
+        c.top < v.bottom &&
+        c.bottom > v.top;
+      panel.scrollTop = panel.scrollHeight;
+      await new Promise((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(r))
+      );
+      const p = panel.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      return {
+        below,
+        capShown,
+        scrolled: panel.scrollTop,
+        position: getComputedStyle(dock).position,
+        top: b.top - p.top,
+        bottom: Math.min(p.bottom, innerHeight) - b.bottom,
+        room:
+          Math.min(p.bottom, innerHeight) - dock.getBoundingClientRect().bottom,
+      };
+    });
+    expect(s.below, "値の枠が下の段にある").toBe(true);
+    expect(s.capShown, "指標名が値と同じ行の左に見える").toBe(true);
+    expect(s.scrolled).toBeGreaterThan(100);
+    expect(s.position).toBe("sticky");
+    expect(s.top, "値の枠の上端").toBeGreaterThanOrEqual(0);
+    expect(s.bottom, "値の枠の下端").toBeGreaterThanOrEqual(0);
+    // 帯の下に凡例や表を読む所が残る
+    expect(s.room).toBeGreaterThanOrEqual(64);
+  });
+}
+
+// 帯の下に 64px 残らない画面では、パネルの見える高さの 4 分の 1 以上残っていても、帯を貼り付けずに流す
+// (これらの寸法では、帯の下に残るのは 4 分の 1 以上で 64px より少ない)
+for (const [width, height] of [
+  [568, 316],
+  [667, 310],
+  [700, 292],
+]) {
+  test(`${width}×${height}px で市町村を選ぶと、帯の下に 64px 残らないので帯が流れる`, async ({
+    page,
+  }) => {
+    await openMap(page, width, height);
+    await page.locator("#map-select").selectOption({ label: "那覇市" });
+    await page.waitForTimeout(200);
+    const s = await page.evaluate(() => {
+      const dock = document.querySelector<HTMLElement>("[data-map-dock]")!;
+      return {
+        isStatic: dock.hasAttribute("data-static"),
+        position: getComputedStyle(dock).position,
+      };
+    });
+    expect(s.isStatic, "帯に data-static が付く").toBe(true);
+    expect(s.position).not.toBe("sticky");
+  });
+}
+
+// 帯の中を詰めるのは低い横長の画面の横幅 690px までで、691px からは詰めない(範囲のボタンは押しやすい高さのまま、値の枠は
+// 選択欄の右に並ぶ)
+test("691×375px では、市町村を選んでも帯の中を詰めず、値の枠が選択欄の右に並ぶ", async ({
+  page,
+}) => {
+  await openMap(page, 691, 375);
+  await page.locator("#map-select").selectOption({ label: "那覇市" });
+  await page.waitForTimeout(200);
+  const s = await page.evaluate(() => {
+    const dock = document.querySelector<HTMLElement>("[data-map-dock]")!;
+    const box = dock.querySelector<HTMLElement>(".map-readout")!;
+    const sel = dock.querySelector<HTMLElement>(".map-select")!;
+    return {
+      region: dock
+        .querySelector<HTMLElement>(".map-regions button")!
+        .getBoundingClientRect().height,
+      beside:
+        box.getBoundingClientRect().left >=
+        sel.getBoundingClientRect().right - 0.5,
+    };
+  });
+  expect(s.region).toBeGreaterThanOrEqual(44);
+  expect(s.beside, "値の枠が選択欄の右にある").toBe(true);
+});
+
+for (const [width, height] of [
+  [390, 844],
+  [844, 390],
+]) {
+  test(`${width}×${height}px で、パネルの中を Tab で進んでから Shift+Tab で戻っても、フォーカスした要素が操作の帯の下に隠れない`, async ({
+    page,
+  }) => {
+    await openMap(page, width, height);
+    await page
+      .locator(`[data-map-ind="${indicatorKeys[0]}"] details`)
+      .evaluate((d: HTMLDetailsElement) => {
+        d.open = true;
+      });
+    await page.locator("#map-select").focus();
+    const check = async (key: string) => {
+      const s = await page.evaluate(async () => {
+        // フォーカスを送る処理は focusin と、その次のフレーム(ブラウザが後から自分で送ったとき)で動くので、2 フレーム待ってから測る
+        await new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done))
+        );
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || !el.closest("[data-map-panel]")) return null;
+        const dock = document.querySelector("[data-map-dock]")!;
+        const panel = el.closest("[data-map-panel]")!.getBoundingClientRect();
+        const top = dock.contains(el)
+          ? panel.top
+          : Math.max(panel.top, dock.getBoundingClientRect().bottom);
+        const bottom = Math.min(panel.bottom, innerHeight);
+        const r = el.getBoundingClientRect();
+        // 見える範囲より高い要素(表の枠)は、上端が見えていればよい
+        const tall = r.bottom - r.top > bottom - top;
+        const y = tall ? r.top + 4 : (r.top + r.bottom) / 2;
+        const hit = document.elementFromPoint(
+          r.left + Math.min(r.width / 2, 20),
+          y
+        );
+        return {
+          id: `${el.tagName}:${el.textContent?.trim().slice(0, 30)} top=${r.top.toFixed(1)}/${top.toFixed(1)} bottom=${r.bottom.toFixed(1)}/${bottom.toFixed(1)} hit=${hit?.tagName}.${hit?.className}`,
+          shown:
+            r.top >= top - 0.5 &&
+            (tall ? r.top < bottom : r.bottom <= bottom + 0.5) &&
+            !!hit &&
+            (hit === el || el.contains(hit)),
+        };
+      });
+      if (s) expect(s.shown, `${key} ${s.id}`).toBe(true);
+      return s;
+    };
+    let n = 0;
+    for (let i = 0; i < 120 && (await check("Tab")); i++, n++)
+      await page.keyboard.press(tabKey());
+    expect(n).toBeGreaterThan(20);
+    // 最後の要素へ戻してから、上へ戻る(パネルの外へ抜けて確かめないまま終わらないよう、戻った数も数える)
+    await page.keyboard.press(`Shift+${tabKey()}`);
+    let m = 0;
+    for (let i = 0; i < n - 1 && (await check("Shift+Tab")); i++, m++)
+      await page.keyboard.press(`Shift+${tabKey()}`);
+    expect(m, "Shift+Tab で確かめた数").toBe(n - 1);
+  });
+}
+
+// Linux の WebKit は、Tab で移ったフォーカスを表の枠(.map-table)の中で見える位置へ送らないことがある(CI で、枠の外や
+// 貼り付いた列見出しの下のリンクにフォーカスが残った)。ブラウザが送らないときを focus({ preventScroll: true }) で作り、
+// スクリプトが枠の中を送ることを見る
+for (const [width, height] of [
+  [390, 844],
+  [1280, 720],
+]) {
+  test(`${width}×${height}px で、ブラウザが送らなくても、表の中でフォーカスしたリンクとボタンが枠の中の列見出しの下に見える`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openMap(page, width, height);
+    await page
+      .locator(`[data-map-ind="${indicatorKeys[0]}"] details`)
+      .evaluate((d: HTMLDetailsElement) => {
+        d.open = true;
+      });
+    const r = await page.evaluate(async (key) => {
+      const t = document.querySelector(`[data-map-ind="${key}"] .map-table`)!;
+      const items = [
+        ...t.querySelectorAll<HTMLElement>("tbody a, tbody button"),
+      ];
+      const hidden: string[] = [];
+      for (const order of [items, [...items].reverse()])
+        for (const el of order) {
+          el.focus({ preventScroll: true });
+          await new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done))
+          );
+          const b = t.getBoundingClientRect();
+          const q = el.getBoundingClientRect();
+          const head = t.querySelector("thead")!.getBoundingClientRect();
+          if (
+            q.top < Math.max(b.top, head.bottom) - 0.5 ||
+            q.bottom > b.bottom + 0.5
+          )
+            hidden.push(el.textContent!.trim());
+        }
+      return { count: items.length, hidden };
+    }, indicatorKeys[0]);
+    expect(r.count).toBeGreaterThan(40);
+    expect(r.hidden).toEqual([]);
   });
 }
 
@@ -945,23 +1700,24 @@ async function islandBox(page: Page) {
 
 /** 地図を見せる範囲(画面の位置): 広い画面はパネルの右、狭い画面はパネルの上 */
 const mapArea = (page: Page) =>
-  page.evaluate(() => {
+  page.evaluate((query) => {
     const s = document.getElementById("hero-stage")!.getBoundingClientRect();
     const panel = document
       .querySelector("[data-map-panel]")!
       .getBoundingClientRect();
-    const side = matchMedia("(min-width: 861px)").matches;
+    const side = matchMedia(query).matches;
     return {
       l: side ? panel.right : s.left,
       r: s.right,
       t: s.top,
       b: side ? s.bottom : Math.min(s.bottom, panel.top),
     };
-  });
+  }, SIDE_QUERY);
 
 for (const [width, height] of [
   [1280, 720],
   [390, 844],
+  [844, 390],
 ]) {
   test(`${width}×${height}px で、範囲を選ぶと、その範囲のどの市町村の島もパネルにも画面の縁にもかからない`, async ({
     page,
@@ -997,8 +1753,7 @@ for (const [width, height] of [
       );
       expect(names.length).toBeGreaterThan(region === "daito" ? 1 : 3);
       for (const name of names) {
-        // 表の「地図で示す」で選ぶ(狭い画面で選択欄から選ぶと、読み取り欄を画面に収めるためにパネルを上げて地図を隠すので、
-        // 範囲の見せ方を見るこの検査では使わない。ボタンへのスクロールも起こさないよう、ページの中で押す)
+        // 表の「地図で示す」で選ぶ(ボタンへのスクロールを起こさないよう、ページの中で押す)
         await page
           .locator(`[data-pick="${name}"]`)
           .first()
@@ -1019,6 +1774,92 @@ for (const [width, height] of [
         expect(at.y, `${region} の ${name} の y`).toBeLessThan(area.b - 4);
       }
       await page.selectOption("#map-select", "");
+    }
+  });
+}
+
+for (const [width, height] of [
+  [1280, 720],
+  [375, 548],
+  [320, 460],
+]) {
+  test(`${width}×${height}px で、宮古と八重山・大東では札の無い市町村に名前の札が出て、札どうしが重ならず、引き出し線が別の札を貫かない`, async ({
+    page,
+  }) => {
+    await openMap(page, width, height);
+    const { REGIONS } = await import("../src/lib/map-regions");
+    const tagState = () =>
+      page.evaluate(() => {
+        const sb = document
+          .getElementById("hero-stage")!
+          .getBoundingClientRect();
+        const on = [
+          ...document.querySelectorAll<HTMLElement>(".map-tag"),
+        ].filter((t) => t.dataset.on === "true");
+        const boxes = on.map((t) => {
+          const r = t.getBoundingClientRect();
+          // 引き出し線は札の中央から --shift だけ戻った所を、--lead の長さで点まで伸びる
+          const cs = getComputedStyle(t);
+          const shift = parseFloat(cs.getPropertyValue("--shift")) || 0;
+          const lead = parseFloat(cs.getPropertyValue("--lead")) || 32;
+          const x = r.left + r.width / 2 - shift;
+          const below = t.dataset.below === "true";
+          return {
+            text: t.textContent!.trim(),
+            name: t.classList.contains("map-tag-name"),
+            box: { l: r.left, r: r.right, t: r.top, b: r.bottom },
+            line: below
+              ? { l: x - 0.5, r: x + 0.5, t: r.top - lead, b: r.top }
+              : { l: x - 0.5, r: x + 0.5, t: r.bottom, b: r.bottom + lead },
+            inStage:
+              r.left >= sb.left &&
+              r.right <= sb.right &&
+              r.top >= sb.top &&
+              r.bottom <= sb.bottom,
+          };
+        });
+        const hit = (
+          p: { l: number; r: number; t: number; b: number },
+          q: typeof p
+        ) => p.l < q.r && q.l < p.r && p.t < q.b && q.t < p.b;
+        const overlaps: string[] = [];
+        for (const [i, a] of boxes.entries())
+          for (const [j, b] of boxes.entries()) {
+            if (i < j && hit(a.box, b.box))
+              overlaps.push(`${a.text} と ${b.text}`);
+            if (i !== j && hit(a.line, b.box))
+              overlaps.push(`${a.text} の線が ${b.text}`);
+          }
+        return { boxes, overlaps };
+      });
+    for (const region of ["main", "sakishima", "daito"] as const) {
+      await page.click(`[data-region="${region}"]`);
+      await page.waitForTimeout(400);
+      await settled(page);
+      // 落ち着いた直後のコマで札を置き直すことがあるので、少し待って見る
+      const check = async () => {
+        const s = await tagState();
+        const named = s.boxes.filter((b) => b.name).map((b) => b.text);
+        const texts = s.boxes.map((b) => b.text);
+        return {
+          overlaps: s.overlaps,
+          outside: s.boxes.filter((b) => !b.inStage).map((b) => b.text),
+          // 範囲の市町村は、最大・最小・選んだ札か名前の札のどちらか 1 つで名前が出る(本島には名前だけの札を出さない)
+          names:
+            region === "main"
+              ? named
+              : REGIONS[region].names.filter(
+                  (name) =>
+                    texts.filter(
+                      (t) =>
+                        t === name || (t.includes(name) && !named.includes(t))
+                    ).length !== 1
+                ),
+        };
+      };
+      await expect
+        .poll(check, { message: region, timeout: 5_000 })
+        .toEqual({ overlaps: [], outside: [], names: [] });
     }
   });
 }

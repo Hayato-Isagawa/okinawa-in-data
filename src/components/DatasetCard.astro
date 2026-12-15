@@ -53,9 +53,9 @@ const temporalText =
       {meta.title}
     </a>
   </Heading>
-  <p class="mt-2 line-clamp-3 text-sm">{meta.description}</p>
-  <p class="mt-3 text-sm num" style="color: var(--color-sub);">
-    {temporalText} / {meta.spatial.level}単位 /
-    最終更新 {formatDatasetUpdatedAt(meta)}
+  <p class="card-desc mt-2 line-clamp-3 text-sm">{meta.description}</p>
+  <p class="card-meta mt-3 text-sm num" style="color: var(--color-sub);">
+    {temporalText}&nbsp;/ {meta.spatial.level}単位&nbsp;/{" "}
+    <span class="whitespace-nowrap">最終更新 {formatDatasetUpdatedAt(meta)}</span>
   </p>
 </article>
