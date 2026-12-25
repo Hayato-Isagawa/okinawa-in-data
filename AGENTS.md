@@ -54,7 +54,7 @@ astro dev --background
 管理は `astro dev stop` / `astro dev status` / `astro dev logs`。
 
 - clone 後に 1 回 `npm run prepare` で `.githooks/` を有効にする(`.npmrc` の `ignore-scripts=true` で `npm install` / `npm ci` は `prepare` を走らせない。README「セットアップ」)
-- コミット前チェック: `npm run lint`(oxlint)+ `npm run format:check`(oxfmt。.astro / .md / .yml / .css / data/datasets / src/data/geo は対象外。ADR 0004)+ `npm run check`(astro check)+ `npm run check:data` + `npm run build` + `npm run check:fonts`
+- コミット前チェック: `npm run lint`(oxlint)+ `npm run format:check`(oxfmt。対象外は `.oxfmtrc.json` の `ignorePatterns`。ADR 0004)+ `npm run check`(astro check)+ `npm run check:data` + `npm run build` + `npm run check:fonts`
 - 書体は使う字に絞った subset を自サイトから配る(ADR 0011)。新しい漢字を含む文言やデータを足すと `npm run check:fonts` が落ちうる
 - 見た目に効く変更(`src/layouts` / `components` / `styles` / `pages` / `lib` / `data`)は `npm run vrt` も回す。
   **依存の更新も見た目に効く**ので `package.json` / `package-lock.json` も VRT の起動条件に入れてある(ADR 0003)
