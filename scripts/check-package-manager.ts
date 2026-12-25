@@ -2,7 +2,7 @@
  * package.json の packageManager が、.tool-versions の Node に同梱の npm と一致しているかを見る
  * (npm run check:package-manager)。
  *
- * Workers Builds の npm は packageManager でしか変わらない(AGENTS.md「環境」)。Node を上げて
+ * Workers Builds の npm は packageManager でしか変わらない(docs/node-upgrade.md)。Node を上げて
  * packageManager を上げ忘れても、CI は .tool-versions の Node に同梱の npm で動くので緑のまま、
  * Workers Builds だけが別の npm で動く。
  *
