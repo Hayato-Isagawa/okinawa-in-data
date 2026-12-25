@@ -214,12 +214,14 @@ function checkRuns(...runs) {
 }
 
 const API_ERROR = Symbol("api error");
+const API_HANG = Symbol("api hang");
 
 /**
  * 待機ループを 1 回走らせる。
  *
  * @param responses 1 回目・2 回目…の check-runs 応答。足りなくなったら最後のものを繰り返す。
  *                  API_ERROR を混ぜると gh api が失敗する。
+ *                  API_HANG を混ぜると gh api が 5 秒応答せず、打ち切りは 1 秒に縮む。
  * @param anchors   ANCHORS を差し替える。名前の照合規則そのものを試すときだけ使う。
  * @param deps      fetch-metadata の dependency-names の値(", " 区切り)。null なら渡さない。
  */
@@ -233,7 +235,7 @@ function runLoop(responses, { anchors, deps = "astro", noGh = false } = {}) {
   responses.forEach((body, i) => {
     fs.writeFileSync(
       path.join(dir, `${i + 1}.json`),
-      body === API_ERROR ? "BOOM" : body
+      body === API_ERROR ? "BOOM" : body === API_HANG ? "HANG" : body
     );
   });
 
@@ -256,6 +258,7 @@ case "$1 \${2:-}" in
       echo "HTTP 403: Resource not accessible by integration" >&2
       exit 1
     fi
+    [ "$(cat "$f")" != "HANG" ] || exec /bin/sleep 5
     cat "$f"
     ;;
   "pr merge") echo "MERGED" ;;
@@ -269,6 +272,14 @@ esac
   fs.writeFileSync(path.join(stubs, "sleep"), "#!/usr/bin/env bash\nexit 0\n", {
     mode: 0o755,
   });
+
+  if (responses.includes(API_HANG)) {
+    fs.writeFileSync(
+      path.join(stubs, "timeout"),
+      '#!/usr/bin/env bash\nshift\nexec /usr/bin/timeout 1 "$@"\n',
+      { mode: 0o755 }
+    );
+  }
 
   let body = extractRunBlock(WORKFLOW);
   if (anchors) {
@@ -1401,6 +1412,16 @@ test("check-runs を取得できないときは「まだ実行中」と混同せ
   const r = runLoop([API_ERROR]);
   assert.equal(r.code, 1);
   assert.match(r.out, /check-runs を取得できない/);
+  assert.equal(r.polls, 1);
+});
+
+test("gh api が応答しないときは、打ち切って理由を出して落ちる", () => {
+  // 打ち切らないと、何も出さないまま job の時間切れまで止まる。打ち切りを外すと、
+  // 5 秒後に次の応答へ進んでマージするので落ちる。
+  const r = runLoop([API_HANG, checkRuns(...ANCHORS_OK)]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /check-runs を取得できない/);
+  assert.doesNotMatch(r.out, /MERGED/);
   assert.equal(r.polls, 1);
 });
 

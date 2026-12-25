@@ -81,8 +81,10 @@ for attempt in $(seq 1 "$MAX"); do
   # filter=latest は既定値だが明示する。**名前ごとに最新の check-run
   # だけが返る**という前提の上に下の判定が乗っているので、既定に
   # 頼らず読める形にしておく。
-  if ! json=$(gh api "repos/$REPO/commits/$SHA/check-runs?filter=latest&per_page=100" 2>&1); then
-    echo "check-runs を取得できない: $json" >&2
+  # gh は応答が無くても自分では切らないことがあるので、1 回ごとに打ち切る。
+  # 切らないと、何も出さないまま job の時間切れまで止まる。
+  if ! json=$(timeout 60 gh api "repos/$REPO/commits/$SHA/check-runs?filter=latest&per_page=100" 2>&1); then
+    echo "check-runs を取得できない（60 秒で応答が無ければ打ち切る）: $json" >&2
     exit 1
   fi
 
