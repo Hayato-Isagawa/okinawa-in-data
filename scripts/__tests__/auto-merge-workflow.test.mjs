@@ -32,7 +32,7 @@ const WORKFLOWS = path.join(HERE, "..", "..", ".github", "workflows");
 const WORKFLOW = path.join(WORKFLOWS, "dependabot-auto-merge.yml");
 
 /**
- * run: ブロック内のスカラー代入（MAX=60 など）を取り出す。
+ * run: ブロック内のスカラー代入（MAX=150 など）を取り出す。
  * **テスト側に数値を写さない。** 写すと、ワークフローの予算を変えたときに
  * ここだけ古くなり、しかも「60 !== 45」という形でしか気づけない。
  */
@@ -214,12 +214,14 @@ function checkRuns(...runs) {
 }
 
 const API_ERROR = Symbol("api error");
+const API_HANG = Symbol("api hang");
 
 /**
  * 待機ループを 1 回走らせる。
  *
  * @param responses 1 回目・2 回目…の check-runs 応答。足りなくなったら最後のものを繰り返す。
  *                  API_ERROR を混ぜると gh api が失敗する。
+ *                  API_HANG を混ぜると gh api が 5 秒応答せず、打ち切りは 1 秒に縮む。
  * @param anchors   ANCHORS を差し替える。名前の照合規則そのものを試すときだけ使う。
  * @param deps      fetch-metadata の dependency-names の値(", " 区切り)。null なら渡さない。
  */
@@ -233,7 +235,7 @@ function runLoop(responses, { anchors, deps = "astro", noGh = false } = {}) {
   responses.forEach((body, i) => {
     fs.writeFileSync(
       path.join(dir, `${i + 1}.json`),
-      body === API_ERROR ? "BOOM" : body
+      body === API_ERROR ? "BOOM" : body === API_HANG ? "HANG" : body
     );
   });
 
@@ -256,6 +258,7 @@ case "$1 \${2:-}" in
       echo "HTTP 403: Resource not accessible by integration" >&2
       exit 1
     fi
+    [ "$(cat "$f")" != "HANG" ] || exec /bin/sleep 5
     cat "$f"
     ;;
   "pr merge") echo "MERGED" ;;
@@ -269,6 +272,14 @@ esac
   fs.writeFileSync(path.join(stubs, "sleep"), "#!/usr/bin/env bash\nexit 0\n", {
     mode: 0o755,
   });
+
+  if (responses.includes(API_HANG)) {
+    fs.writeFileSync(
+      path.join(stubs, "timeout"),
+      '#!/usr/bin/env bash\nshift\nexec /usr/bin/timeout 1 "$@"\n',
+      { mode: 0o755 }
+    );
+  }
 
   let body = extractRunBlock(WORKFLOW);
   if (anchors) {
@@ -356,7 +367,7 @@ test("ANCHORS の名前は、PR で無条件に走るワークフローのもの
 test("ループ予算は job の timeout より短い", () => {
   // **これが崩れると、事故の本体が戻る。** 予算と timeout-minutes が同値だと job が
   // 先に CANCELLED になり、末尾の「待っても完了しなかった」が一度も出力されない
-  // ＝ 30 分沈黙するだけになる（2026-08-11 に直したのはまさにここ）。予算を延ばすときに
+  // ＝ timeout まで沈黙するだけになる（2026-08-11 に直したのはまさにここ）。予算を延ばすときに
   // timeout を上げ忘れると再発する。
   //
   // **間隔も写さない。** MAX だけ読んで 20 を写すと、sleep を伸ばしたときに予算だけが
@@ -463,7 +474,7 @@ function assertWorkflowShape(src) {
       "auto-merge": {
         if: "github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == github.event.pull_request.head.repo.full_name && github.actor == 'dependabot[bot]'",
         "runs-on": "ubuntu-latest",
-        "timeout-minutes": 30,
+        "timeout-minutes": 60,
         steps: [
           {
             name: "Fetch Dependabot metadata",
@@ -566,7 +577,7 @@ const METADATA_WITH =
 const MERGE_STEP = "      - name: Wait for CI, then merge\n";
 const MERGE_IF =
   "        if: steps.metadata.outputs.update-type != 'version-update:semver-major'";
-const JOB_HEAD = "    runs-on: ubuntu-latest\n    timeout-minutes: 30\n";
+const JOB_HEAD = "    runs-on: ubuntu-latest\n    timeout-minutes: 60\n";
 const usesLine = (src) => {
   const m = USES_LINE.exec(src);
   assert.ok(m, "fetch-metadata の uses: の行が見つからない");
@@ -689,7 +700,7 @@ const SHAPE_MUTATIONS = [
   ],
   [
     "job の timeout を外す",
-    (s) => replaceOnce(s, "    timeout-minutes: 30\n", ""),
+    (s) => replaceOnce(s, "    timeout-minutes: 60\n", ""),
   ],
   ["major を外す if: を消す", (s) => replaceOnce(s, `${MERGE_IF}\n`, "")],
   [
@@ -1091,6 +1102,36 @@ test("除外は前方一致で広げない。似た名前の別 check は見る"
   assert.doesNotMatch(r.out, /MERGED/);
 });
 
+// awk の exit や grep -q は途中で読むのをやめる。そこへパイプで渡すと、書く側が SIGPIPE で失敗し、
+// pipefail で判定が変わる。ふだんの短い応答ではまれにしか起きないので、パイプに収まらない長さの
+// 名前を並べて必ず起こす。
+const LONG_CHECKS = Array.from({ length: 8 }, (_, i) => ({
+  name: `long-${i}-${"x".repeat(60_000)}`,
+}));
+
+test("check の一覧が長くても、錨の状態を読む途中で落ちない", () => {
+  const r = runLoop([checkRuns(...ANCHORS_OK, ...LONG_CHECKS)]);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /MERGED/);
+});
+
+test("check の一覧が長くても、現れている錨を「現れなかった」と読まない", () => {
+  // 長い名前は一度現れれば覚えられているので、途中の応答には入れない(入れると遅い)。
+  const pending = [
+    { name: "Build site" },
+    { name: "Playwright E2E", status: "in_progress" },
+  ];
+  const grace = shellNumber("GRACE");
+  const r = runLoop([
+    checkRuns(...pending, ...LONG_CHECKS),
+    ...Array.from({ length: grace - 1 }, () => checkRuns(...pending)),
+    checkRuns(...ANCHORS_OK, ...LONG_CHECKS),
+  ]);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /MERGED/);
+  assert.equal(r.polls, grace + 1);
+});
+
 test("同名の check-run が複数あるなら、決着していない方を優先して待つ", () => {
   // check-runs API は filter=latest で名前ごとに 1 件を返すので本来起きない。
   // 起きた場合に「成功している方」を採ると、走行中の再実行を無視して通る。
@@ -1401,6 +1442,16 @@ test("check-runs を取得できないときは「まだ実行中」と混同せ
   const r = runLoop([API_ERROR]);
   assert.equal(r.code, 1);
   assert.match(r.out, /check-runs を取得できない/);
+  assert.equal(r.polls, 1);
+});
+
+test("gh api が応答しないときは、打ち切って理由を出して落ちる", () => {
+  // 打ち切らないと、何も出さないまま job の時間切れまで止まる。打ち切りを外すと、
+  // 5 秒後に次の応答へ進んでマージするので落ちる。
+  const r = runLoop([API_HANG, checkRuns(...ANCHORS_OK)]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /check-runs を取得できない/);
+  assert.doesNotMatch(r.out, /MERGED/);
   assert.equal(r.polls, 1);
 });
 

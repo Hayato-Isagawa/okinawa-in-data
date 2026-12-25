@@ -68,21 +68,23 @@ GRACE=15                         # 20 秒 × 15 = 約 5 分
 # ループ予算は timeout-minutes より**十分**短くする。同値だと job が先に
 # CANCELLED になり、下の「待っても完了しなかった」が一度も出力されない。
 # sleep だけでなく gh api の往復も積み上がるので、その分の余裕も要る。
-# 実際の CI は build 40 秒 / e2e 5 分 / vrt 2.5 分なので 20 分あれば足りる
-# (e2e は 2026-12-01、Chromium と WebKit の 2 つ・a11y は Chromium だけで、
-# ブラウザのキャッシュが無い回の実測)。
-MAX=60                           # 20 秒 × 60 = 20 分。残り 10 分が API 往復の余裕
+# いちばん長い check は e2e で、2026-12-21 に成功した 7 回は 18〜41 分。e2e と vrt の
+# job の上限は 45 分なので、50 分待てば、runner の空き待ちが 5 分までなら結果が出る。
+# どちらかの上限を延ばすときは、ここと timeout-minutes も見直す。
+MAX=150                          # 20 秒 × 150 = 50 分。残り 10 分が API 往復の余裕
 
 seen=""
 
 for attempt in $(seq 1 "$MAX"); do
   # 取得できないことを「まだ実行中」と混同しない。権限不足などで
-  # 読めないまま黙ってループすると、20 分回して初めて気づくことになる。
+  # 読めないまま黙ってループすると、50 分回して初めて気づくことになる。
   # filter=latest は既定値だが明示する。**名前ごとに最新の check-run
   # だけが返る**という前提の上に下の判定が乗っているので、既定に
   # 頼らず読める形にしておく。
-  if ! json=$(gh api "repos/$REPO/commits/$SHA/check-runs?filter=latest&per_page=100" 2>&1); then
-    echo "check-runs を取得できない: $json" >&2
+  # gh は応答が無くても自分では切らないことがあるので、1 回ごとに打ち切る。
+  # 切らないと、何も出さないまま job の時間切れまで止まる。
+  if ! json=$(timeout 60 gh api "repos/$REPO/commits/$SHA/check-runs?filter=latest&per_page=100" 2>&1); then
+    echo "check-runs を取得できない（60 秒で応答が無ければ打ち切る）: $json" >&2
     exit 1
   fi
 
@@ -129,16 +131,18 @@ for attempt in $(seq 1 "$MAX"); do
 
   # 1) 錨: 必ず現れることを要求する
   for name in "${ANCHORS[@]}"; do
-    state=$(printf '%s\n' "$checks" | awk -F'\t' -v n="$name" '$1 == n { print $2; exit }')
+    # 途中で読むのをやめる awk / grep -q にはパイプで渡さない。先に終わられると printf が
+    # SIGPIPE で失敗し、pipefail で「落ちた」「見つからない」と読まれる。
+    state=$(awk -F'\t' -v n="$name" '$1 == n { print $2; exit }' <<< "$checks")
     # 一度でも現れた check を覚えておく（GitHub が check-run を作り
     # 直すと一時的に応答から消えることがあるため）。job 名は任意の
     # 文字列なので、部分一致ではなく行単位の完全一致で持つ。
     if [ -n "$state" ]; then
-      if ! printf '%s' "$seen" | grep -qxF -- "$name"; then
+      if ! grep -qxF -- "$name" <<< "$seen"; then
         seen="$seen$name"$'\n'
       fi
     fi
-    if ! printf '%s' "$seen" | grep -qxF -- "$name"; then
+    if ! grep -qxF -- "$name" <<< "$seen"; then
       missing="$missing \"$name\""
     fi
     [ -z "$state" ] || gated="$gated  - $name ($state)"$'\n'
@@ -173,7 +177,7 @@ for attempt in $(seq 1 "$MAX"); do
     done
     [ -z "$skip" ] || continue
 
-    if ! printf '%s' "$seen" | grep -qxF -- "$name"; then
+    if ! grep -qxF -- "$name" <<< "$seen"; then
       seen="$seen$name"$'\n'
     fi
 
@@ -227,5 +231,5 @@ for attempt in $(seq 1 "$MAX"); do
   sleep 20
 done
 
-echo "20 分待っても CI が完了しなかった" >&2
+echo "50 分待っても CI が完了しなかった" >&2
 exit 1
