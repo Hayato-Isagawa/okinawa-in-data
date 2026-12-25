@@ -32,7 +32,7 @@ const WORKFLOWS = path.join(HERE, "..", "..", ".github", "workflows");
 const WORKFLOW = path.join(WORKFLOWS, "dependabot-auto-merge.yml");
 
 /**
- * run: ブロック内のスカラー代入（MAX=60 など）を取り出す。
+ * run: ブロック内のスカラー代入（MAX=150 など）を取り出す。
  * **テスト側に数値を写さない。** 写すと、ワークフローの予算を変えたときに
  * ここだけ古くなり、しかも「60 !== 45」という形でしか気づけない。
  */
@@ -356,7 +356,7 @@ test("ANCHORS の名前は、PR で無条件に走るワークフローのもの
 test("ループ予算は job の timeout より短い", () => {
   // **これが崩れると、事故の本体が戻る。** 予算と timeout-minutes が同値だと job が
   // 先に CANCELLED になり、末尾の「待っても完了しなかった」が一度も出力されない
-  // ＝ 30 分沈黙するだけになる（2026-08-11 に直したのはまさにここ）。予算を延ばすときに
+  // ＝ timeout まで沈黙するだけになる（2026-08-11 に直したのはまさにここ）。予算を延ばすときに
   // timeout を上げ忘れると再発する。
   //
   // **間隔も写さない。** MAX だけ読んで 20 を写すと、sleep を伸ばしたときに予算だけが
@@ -463,7 +463,7 @@ function assertWorkflowShape(src) {
       "auto-merge": {
         if: "github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == github.event.pull_request.head.repo.full_name && github.actor == 'dependabot[bot]'",
         "runs-on": "ubuntu-latest",
-        "timeout-minutes": 30,
+        "timeout-minutes": 60,
         steps: [
           {
             name: "Fetch Dependabot metadata",
@@ -566,7 +566,7 @@ const METADATA_WITH =
 const MERGE_STEP = "      - name: Wait for CI, then merge\n";
 const MERGE_IF =
   "        if: steps.metadata.outputs.update-type != 'version-update:semver-major'";
-const JOB_HEAD = "    runs-on: ubuntu-latest\n    timeout-minutes: 30\n";
+const JOB_HEAD = "    runs-on: ubuntu-latest\n    timeout-minutes: 60\n";
 const usesLine = (src) => {
   const m = USES_LINE.exec(src);
   assert.ok(m, "fetch-metadata の uses: の行が見つからない");
@@ -689,7 +689,7 @@ const SHAPE_MUTATIONS = [
   ],
   [
     "job の timeout を外す",
-    (s) => replaceOnce(s, "    timeout-minutes: 30\n", ""),
+    (s) => replaceOnce(s, "    timeout-minutes: 60\n", ""),
   ],
   ["major を外す if: を消す", (s) => replaceOnce(s, `${MERGE_IF}\n`, "")],
   [
