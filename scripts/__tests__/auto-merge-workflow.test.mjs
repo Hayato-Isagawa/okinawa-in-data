@@ -1102,6 +1102,36 @@ test("除外は前方一致で広げない。似た名前の別 check は見る"
   assert.doesNotMatch(r.out, /MERGED/);
 });
 
+// awk の exit や grep -q は途中で読むのをやめる。そこへパイプで渡すと、書く側が SIGPIPE で失敗し、
+// pipefail で判定が変わる。ふだんの短い応答ではまれにしか起きないので、パイプに収まらない長さの
+// 名前を並べて必ず起こす。
+const LONG_CHECKS = Array.from({ length: 8 }, (_, i) => ({
+  name: `long-${i}-${"x".repeat(60_000)}`,
+}));
+
+test("check の一覧が長くても、錨の状態を読む途中で落ちない", () => {
+  const r = runLoop([checkRuns(...ANCHORS_OK, ...LONG_CHECKS)]);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /MERGED/);
+});
+
+test("check の一覧が長くても、現れている錨を「現れなかった」と読まない", () => {
+  // 長い名前は一度現れれば覚えられているので、途中の応答には入れない(入れると遅い)。
+  const pending = [
+    { name: "Build site" },
+    { name: "Playwright E2E", status: "in_progress" },
+  ];
+  const grace = shellNumber("GRACE");
+  const r = runLoop([
+    checkRuns(...pending, ...LONG_CHECKS),
+    ...Array.from({ length: grace - 1 }, () => checkRuns(...pending)),
+    checkRuns(...ANCHORS_OK, ...LONG_CHECKS),
+  ]);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /MERGED/);
+  assert.equal(r.polls, grace + 1);
+});
+
 test("同名の check-run が複数あるなら、決着していない方を優先して待つ", () => {
   // check-runs API は filter=latest で名前ごとに 1 件を返すので本来起きない。
   // 起きた場合に「成功している方」を採ると、走行中の再実行を無視して通る。

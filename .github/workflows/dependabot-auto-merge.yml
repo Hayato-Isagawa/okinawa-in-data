@@ -179,16 +179,18 @@ jobs:
 
             # 1) 錨: 必ず現れることを要求する
             for name in "${ANCHORS[@]}"; do
-              state=$(printf '%s\n' "$checks" | awk -F'\t' -v n="$name" '$1 == n { print $2; exit }')
+              # 途中で読むのをやめる awk / grep -q にはパイプで渡さない。先に終わられると printf が
+              # SIGPIPE で失敗し、pipefail で「落ちた」「見つからない」と読まれる。
+              state=$(awk -F'\t' -v n="$name" '$1 == n { print $2; exit }' <<< "$checks")
               # 一度でも現れた check を覚えておく（GitHub が check-run を作り
               # 直すと一時的に応答から消えることがあるため）。job 名は任意の
               # 文字列なので、部分一致ではなく行単位の完全一致で持つ。
               if [ -n "$state" ]; then
-                if ! printf '%s' "$seen" | grep -qxF -- "$name"; then
+                if ! grep -qxF -- "$name" <<< "$seen"; then
                   seen="$seen$name"$'\n'
                 fi
               fi
-              if ! printf '%s' "$seen" | grep -qxF -- "$name"; then
+              if ! grep -qxF -- "$name" <<< "$seen"; then
                 missing="$missing \"$name\""
               fi
               [ -z "$state" ] || gated="$gated  - $name ($state)"$'\n'
@@ -223,7 +225,7 @@ jobs:
               done
               [ -z "$skip" ] || continue
 
-              if ! printf '%s' "$seen" | grep -qxF -- "$name"; then
+              if ! grep -qxF -- "$name" <<< "$seen"; then
                 seen="$seen$name"$'\n'
               fi
 
