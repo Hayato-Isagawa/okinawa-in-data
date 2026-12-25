@@ -211,12 +211,10 @@ function cmapCodePoints(t: Buffer): Set<number> {
     const platform = t.readUInt16BE(4 + i * 8);
     const encoding = t.readUInt16BE(6 + i * 8);
     const sub = t.readUInt32BE(8 + i * 8);
-    if (
-      !(
-        platform === 0 ||
-        (platform === 3 && (encoding === 1 || encoding === 10))
-      )
-    )
+    if (!(
+      platform === 0 ||
+      (platform === 3 && (encoding === 1 || encoding === 10))
+    ))
       continue;
     const format = t.readUInt16BE(sub);
     if (format === 4) {

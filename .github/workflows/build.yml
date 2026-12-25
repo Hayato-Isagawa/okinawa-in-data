@@ -132,8 +132,11 @@ jobs:
         run: npm run check
 
       # oxlint / oxfmt(ADR 0004)。warning でも exit 0 なので --deny-warnings で止める。
-      # oxfmt は .astro を扱えない。.md / .yml / .css / .html / wrangler.jsonc /
-      # data/datasets / src/data/geo は .oxfmtrc.json の ignorePatterns で外してある。
+      # .astro / .md / .yml / .css / .html / wrangler.jsonc / data/datasets /
+      # src/data/geo は .oxfmtrc.json の ignorePatterns で外してある。
+      # oxfmt 0.83.0 は .astro も既定で整形するので、ADR 0004 の再検討の条件は
+      # 満たしている。含めると .astro 25 ファイルとビルド後の HTML が変わるため、
+      # 0.83.0 への更新では対象外のままにした(2026-12-25)。
       - name: Lint (oxlint)
         if: ${{ !cancelled() }}
         run: npm run lint
