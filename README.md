@@ -34,7 +34,7 @@ npm run dev
 | `npm run dev` | 開発サーバ |
 | `npm run build` | 本番ビルド(`dist/`) |
 | `npm run lint` | oxlint(correctness ルール。warning でも止める) |
-| `npm run format` | oxfmt で整形(`.astro` / `.md` / `.yml` / `.css` / `data/datasets` / `src/data/geo` は対象外) |
+| `npm run format` | oxfmt で整形(対象外は `.oxfmtrc.json` の `ignorePatterns`) |
 | `npm run format:check` | 同上の差分検査(CI はこちら) |
 | `npm run check` | 型チェック(astro check) |
 | `npm run check:data` | データセットのスキーマ+整合性検証 |

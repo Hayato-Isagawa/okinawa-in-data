@@ -84,6 +84,7 @@ diff 画像を実見すると、市町村ページの用語リンク(`.term-link
 - `threshold: 0` はバイト完全一致ではない。pixelmatch の `includeAA` でアンチエイリアスと判定された画素は
   数えない。加えて `maxDiffPixels: 500` の分だけ小さな差分は通る
 - `AGENTS.md` の「`h2` の `letter-spacing` 実験で 0.001 では 12 件」は比率時代の記録として残す
+  - (2026-12-25 追記)この記録は `AGENTS.md` から `docs/testing.md`「VRT の補足」に移した
 
 ## 撤回 / 再検討の条件
 

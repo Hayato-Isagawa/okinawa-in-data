@@ -8,7 +8,7 @@
  * load は来ないので、CI からこの CDN への通信が止まると、load を待つ page.goto が時間切れになる
  * (2026-12-02 に WebKit の 1 件で起きた。原因は推測で、確かめていない)。
  * 差し替えても CSP の script-src の検査は残る — ブラウザは CSP で止めるスクリプトを取りに行かないので、
- * 違反はここに届く前に出る。スクリプトが動かないので送信は起きず、connect-src は見なくなる。
+ * 違反はここに届く前に出る。スクリプトが動かないので送信は起きず、connect-src の送信先の許可は見なくなる。
  * 本物で見るテストは useRealBeacon で戻す(explore.spec.ts の CSP のテスト)。
  *
  * 差し替えが外れて本物が届いたら落とす(下の beaconGuard と beaconWorkerGuard)。blockBeacon を通した
