@@ -153,9 +153,9 @@ export const PROFILE_SECTIONS: Array<{
       { datasetId: "gakko-jido-okinawa-shichoson", column: "中学校数" },
       { datasetId: "gakko-jido-okinawa-shichoson", column: "中学校生徒数" },
       {
-        datasetId: "shugaku-enjo-r5-okinawa-shichoson",
+        datasetId: "shugaku-enjo-r6-okinawa-shichoson",
         column: "就学援助率階級",
-        label: "就学援助率(令和5年度・階級)",
+        label: "就学援助率(令和6年度・階級)",
         glossary: "shugaku-enjo",
       },
     ],

@@ -53,6 +53,7 @@ data/datasets/kengai-shushoku-keinen/raw/*.xlsx
 data/datasets/kengai-shushoku-keinen/raw/*.xls
 data/datasets/kengai-shushoku-keinen/raw/*.pdf
 data/datasets/kengai-shushoku-r7-todofuken/raw/*.xlsx
+data/datasets/kengai-shushoku-r8-todofuken/raw/*.xlsx
 # 福祉行政報告例(児童扶養手当)の公表資料 PDF(厚労省・こども家庭庁サイトから
 # 再取得可能。監査痕跡は raw/ の抽出テキスト+ACQUISITION.md の md5 錨)
 data/datasets/jido-fuyo-teate-keinen/raw/*.pdf
@@ -91,6 +92,7 @@ data/datasets/jinko-dotai-r6-todofuken/raw/*.pdf
 # 再取得可能。監査痕跡は raw/ACQUISITION.md の statInfId + checksums.md5 + 抽出テキスト)
 data/datasets/chuto-taigaku-r6-todofuken/raw/*.xlsx
 data/datasets/chuto-taigaku-r6-todofuken/raw/*.pdf
+data/datasets/chuto-taigaku-r7-todofuken/raw/*.xlsx
 # 市区町村別生命表の統計表 Excel・公表 PDF(e-Stat / mhlw.go.jp から再取得可能。
 # 監査痕跡は raw/ACQUISITION.md の URL 対応表 + checksums.md5 + 抽出テキスト)
 data/datasets/seimeihyo-r2-okinawa-shichoson/raw/*.xls

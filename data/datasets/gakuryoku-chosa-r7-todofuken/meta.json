@@ -78,6 +78,6 @@
     { "date": "2026-11-02", "description": "利用規約の表記を、文部科学省の利用規約の改正(2026-08-17、準拠先が公共データ利用規約(第1.0版)に変更)に合わせて更新" },
     { "date": "2026-12-26", "description": "令和8年度のデータセットの公開に合わせて、年度どうしを比べるときの注意と、関連データセットを追加(収録値は変更なし)" }
   ],
-  "relatedDatasets": ["gakuryoku-chosa-r8-todofuken", "kodomo-chosa-konkyu-keinen", "shugaku-enjo-r4-todofuken"],
+  "relatedDatasets": ["gakuryoku-chosa-r8-todofuken", "kodomo-chosa-konkyu-keinen", "shugaku-enjo-r6-todofuken"],
   "status": "published"
 }

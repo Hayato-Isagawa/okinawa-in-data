@@ -1,10 +1,10 @@
 /**
- * 学校基本調査 令和7年度(確報) 都道府県別進学率の変換スクリプト。
+ * 学校基本調査 令和8年度(確定値) 都道府県別進学率の変換スクリプト。
  *
  * 入力:
- *   raw/r7_chugakko_hyo259_jokyobetsu_sotsugyoshasu.xlsx
+ *   raw/r8_chugakko_hyo259_jokyobetsu_sotsugyoshasu.xlsx
  *     (表259 中学校 状況別卒業者数 —「高等学校等進学率」列)
- *   raw/r7_koko_hyo283_jokyobetsu_sotsugyoshasu.xlsx
+ *   raw/r8_koko_hyo283_jokyobetsu_sotsugyoshasu.xlsx
  *     (表283 高等学校(全日制・定時制) 状況別卒業者数 —「大学等進学率」列)
  * 出力: data.csv(47都道府県+全国「計」、48行)
  *
@@ -14,6 +14,8 @@
  *   各都道府県はシート内にちょうど1回現れることを assert
  * - セル値は丸め前の生値のため、公表 Excel の表示形式(小数第1位)に合わせて
  *   四捨五入して収録(公表表示の再現)。0〜100 の範囲を全行 assert
+ * - 表の題(学校の種類・統計表名・男女計)を assert し、進学者数÷卒業者数が率と一致する
+ *   ことを全行 assert(別の表・別の列を渡すと止まる)
  * - 全国行のラベルは原表記「計」のまま収録(行順は 47都道府県 → 計)
  */
 import fs from "node:fs";
@@ -28,8 +30,8 @@ const datasetDir = path.resolve(
   "data/datasets/shingaku-ritsu-todofuken"
 );
 
-/** 収録対象の卒業年(前年(令和6年3月)の「計」行が併記されているため明示する) */
-const TARGET_YEAR = "令和7年3月";
+/** 収録対象の卒業年(前年(令和7年3月)の「計」行が併記されているため明示する) */
+const TARGET_YEAR = "令和8年3月";
 
 function normalize(cell: unknown): string {
   return String(cell ?? "").replace(/\s/g, "");
@@ -48,8 +50,19 @@ function readTotalsSheet(file: string): unknown[][] {
 }
 
 /** ヘッダ文字列(前方一致)で率列を同定し、行名 → 率(小数第1位) の Map を返す */
-function extractRates(file: string, headerPrefix: string): Map<string, string> {
+function extractRates(
+  file: string,
+  headerPrefix: string,
+  heading: string
+): Map<string, string> {
   const rows = readTotalsSheet(file);
+  const got = rows
+    .slice(0, 3)
+    .map((row) => normalize(row[0]))
+    .join("/");
+  if (got !== heading) {
+    throw new Error(`${file}: 表の題が想定と異なります: ${got} ≠ ${heading}`);
+  }
 
   // 結合セルの親ラベルが複数列に展開されるため、列ごとの「最終(最深)ヘッダ」で同定する
   // (例: 表259 は親「高等学校等進学率」の下に「(同)」と「通信制除く」の2列がぶら下がる)。
@@ -72,8 +85,8 @@ function extractRates(file: string, headerPrefix: string): Map<string, string> {
   }
   const rateCol = matches[0][0];
 
-  // 年ラベル列(令和7年3月)と区分名列(北海道)を動的同定。
-  // 「計」行は前年(令和6年3月)との2行が並ぶため、年ラベルで当年に限定する
+  // 年ラベル列(令和8年3月)と区分名列(北海道)を動的同定。
+  // 「計」行は前年(令和7年3月)との2行が並ぶため、年ラベルで当年に限定する
   let yearCol = -1;
   let nameCol = -1;
   for (const row of rows) {
@@ -87,6 +100,12 @@ function extractRates(file: string, headerPrefix: string): Map<string, string> {
     throw new Error(`${file}: 年ラベル "${TARGET_YEAR}" が見つかりません`);
   if (nameCol === -1)
     throw new Error(`${file}: 名称列(北海道)が見つかりません`);
+
+  // 率の検算に使う列(c2=卒業者数の計、c3=進学者(A))
+  const entrants = `${headerPrefix.replace(/率$/, "")}者（A）`;
+  if (normalize(rows[4][2]) !== "計" || normalize(rows[4][3]) !== entrants) {
+    throw new Error(`${file}: 卒業者数・進学者数の見出しが想定と異なります`);
+  }
 
   const result = new Map<string, string>();
   const wanted = new Set<string>([...PREFECTURES, "計"]);
@@ -103,6 +122,9 @@ function extractRates(file: string, headerPrefix: string): Map<string, string> {
     }
     if (v < 0 || v > 100)
       throw new Error(`${file}: ${name} の率 ${v} が範囲外`);
+    if (Math.abs((Number(row[3]) / Number(row[2])) * 100 - v) > 1e-9) {
+      throw new Error(`${file}: ${name} の率が 進学者数÷卒業者数 と不一致`);
+    }
     // 公表 Excel の表示形式(小数第1位)に合わせて四捨五入
     result.set(name, (Math.round(v * 10) / 10).toFixed(1));
   }
@@ -114,12 +136,14 @@ function extractRates(file: string, headerPrefix: string): Map<string, string> {
 }
 
 const koko = extractRates(
-  "r7_chugakko_hyo259_jokyobetsu_sotsugyoshasu.xlsx",
-  "高等学校等進学率"
+  "r8_chugakko_hyo259_jokyobetsu_sotsugyoshasu.xlsx",
+  "高等学校等進学率",
+  "中学校卒業後の状況調査/259状況別卒業者数（3－1）/1．計"
 );
 const daigaku = extractRates(
-  "r7_koko_hyo283_jokyobetsu_sotsugyoshasu.xlsx",
-  "大学等進学率"
+  "r8_koko_hyo283_jokyobetsu_sotsugyoshasu.xlsx",
+  "大学等進学率",
+  "高等学校（全日制・定時制）卒業後の状況調査/283状況別卒業者数（3－1）/1．計"
 );
 
 const header = ["都道府県", "高等学校等進学率", "大学等進学率"];

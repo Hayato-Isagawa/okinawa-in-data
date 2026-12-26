@@ -36,7 +36,7 @@
     "area": "沖縄県"
   },
   "updateFrequency": "年1回(就学援助実施状況等調査)",
-  "nextExpectedUpdate": "文部科学省の次回市町村別公表後",
+  "nextExpectedUpdate": "令和6年度の結果は公表済みで、「就学援助率 沖縄県内市町村別(令和6年度・階級値)」に収録しています",
   "readingGuide": "値は市町村が調査に回答した「階級」(5%刻み)で、実際の率そのものではありません。例えば「25%未満」の市町村と「20%未満」の市町村の実際の差は最大でも10ポイント未満です。小規模な離島村では児童生徒数が少ないため、わずかな人数の変化で階級が大きく動くことにも注意してください。",
   "files": [
     {
@@ -61,8 +61,9 @@
   ],
   "changelog": [
     { "date": "2026-07-05", "description": "初版作成(令和5年度分・階級値)" },
-    { "date": "2026-11-02", "description": "利用規約の表記を、文部科学省の利用規約の改正(2026-08-17、準拠先が公共データ利用規約(第1.0版)に変更)に合わせて更新" }
+    { "date": "2026-11-02", "description": "利用規約の表記を、文部科学省の利用規約の改正(2026-08-17、準拠先が公共データ利用規約(第1.0版)に変更)に合わせて更新" },
+    { "date": "2026-12-26", "description": "令和6年度のデータセットの公開に合わせて、次の更新の案内と関連データセットを追加(収録値は変更なし)" }
   ],
-  "relatedDatasets": ["shugaku-enjo-r4-todofuken", "shugaku-enjo-keinen", "kodomo-chosa-konkyu-keinen"],
+  "relatedDatasets": ["shugaku-enjo-r6-okinawa-shichoson", "shugaku-enjo-r4-todofuken", "shugaku-enjo-keinen", "kodomo-chosa-konkyu-keinen"],
   "status": "published"
 }

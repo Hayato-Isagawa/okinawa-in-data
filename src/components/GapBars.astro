@@ -56,9 +56,9 @@ const gaps = [
   {
     key: "enjo",
     title: ["就学援助を", "受けている", "小中学生"],
-    note: "就学援助率(令和4年度)",
+    note: "就学援助率(令和6年度)",
     unit: "%",
-    datasetId: "shugaku-enjo-r4-todofuken",
+    datasetId: "shugaku-enjo-r6-todofuken",
     column: "就学援助率",
     nationalRow: "合計",
   },
@@ -125,18 +125,6 @@ const at = (row: string[], name: string) => {
   }
   return value;
 };
-// 推移の図に載せていない年度。注記は、その年度で始まる meta.json の注意書きをそのまま出す
-// (理由を手で書き直すと、記録と食い違いうる)。注意書きが見つからないとき、2 つ以上あるとき、
-// その年度が CSV に入ったときは、注記を黙って消したり残したりせず、ビルドを止める
-const ENJO_UNLISTED = "令和5年度";
-if (enjo.rows.some((r) => r[0] === ENJO_UNLISTED)) {
-  throw new Error(`GapBars: ${ENJO_TREND} の CSV に ${ENJO_UNLISTED} が入りました。ENJO_UNLISTED と注記を外してください`);
-}
-const enjoUnlistedNotes = getDataset(ENJO_TREND).caveats.filter((c) => c.startsWith(`${ENJO_UNLISTED}率`));
-if (enjoUnlistedNotes.length !== 1) {
-  throw new Error(`GapBars: ${ENJO_TREND} の注意書きに「${ENJO_UNLISTED}率」で始まるものが ${enjoUnlistedNotes.length} 件あります(1 件のはず)`);
-}
-const enjoUnlistedNote = enjoUnlistedNotes[0];
 const enjoGapNow = diff(at(enjoLast, "沖縄県"), at(enjoLast, "全国"));
 const enjoGapFirst = diff(at(enjoFirst, "沖縄県"), at(enjoFirst, "全国"));
 const enjoLabel = `就学援助率の推移。沖縄県は${enjoFirst[0]}${at(enjoFirst, "沖縄県")}%から${enjoLast[0]}${at(enjoLast, "沖縄県")}%、全国平均は${at(enjoFirst, "全国")}%から${at(enjoLast, "全国")}%。`;
@@ -293,7 +281,6 @@ const pctColumn = (name: string, description: string) => ({
             </p>
             <div class="fig-trend">
               <div class="trend-chart" role="img" aria-label={enjoLabel} set:html={enjoSvg} />
-              <p class="fig-caveat">{enjoUnlistedNote}</p>
             </div>
             <details class="fig-table">
               <summary class="min-h-11 cursor-pointer py-2.5 text-sm font-medium" style="color: var(--color-ink-accent);">
