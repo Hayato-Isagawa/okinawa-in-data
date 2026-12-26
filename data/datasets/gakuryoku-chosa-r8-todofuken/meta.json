@@ -1,0 +1,83 @@
+{
+  "id": "gakuryoku-chosa-r8-todofuken",
+  "title": "全国学力・学習状況調査 都道府県別平均正答率(令和8年度)",
+  "description": "令和8年度(2026年度)全国学力・学習状況調査の都道府県別(公立)平均正答率です。小学校の国語・算数と中学校の国語・数学の4教科を、全国の値(国公私立・公立)とあわせて収録しました。沖縄県は、小学校国語57%(全国の公立60.9%)、小学校算数50%(同56.4%)、中学校国語58%(同63.9%)、中学校数学47%(同57.0%)です。問題の難しさは年度の間で厳密にはそろえられておらず、出題内容も異なるため、前の年度の正答率と単純には比べられません。",
+  "themes": ["education"],
+  "tags": ["全国学力・学習状況調査", "学力", "小学校", "中学校", "都道府県別"],
+  "sources": [
+    {
+      "publisher": "国立教育政策研究所",
+      "title": "令和8年度全国学力・学習状況調査 調査結果資料【全国-都道府県(公立)】小学校調査",
+      "url": "https://www.nier.go.jp/26chousakekkahoukoku/factsheet/26pp_101.pdf",
+      "archiveUrl": "https://web.archive.org/web/20261225231409/https://www.nier.go.jp/26chousakekkahoukoku/factsheet/26pp_101.pdf",
+      "retrievedAt": "2026-12-25",
+      "format": "pdf",
+      "permalinkNote": "報告書 URL は年度ごとのディレクトリ(26chousakekkahoukoku)配下にあり、次年度以降は URL が変わります。"
+    },
+    {
+      "publisher": "国立教育政策研究所",
+      "title": "令和8年度全国学力・学習状況調査 調査結果資料【全国-都道府県(公立)】中学校調査",
+      "url": "https://www.nier.go.jp/26chousakekkahoukoku/factsheet/26pm_101.pdf",
+      "archiveUrl": "https://web.archive.org/web/20261225231257/https://www.nier.go.jp/26chousakekkahoukoku/factsheet/26pm_101.pdf",
+      "retrievedAt": "2026-12-25",
+      "format": "pdf",
+      "permalinkNote": "報告書 URL は年度ごとのディレクトリ(26chousakekkahoukoku)配下にあり、次年度以降は URL が変わります。"
+    }
+  ],
+  "license": {
+    "name": "文部科学省ウェブサイト利用規約(公共データ利用規約(第1.0版)準拠・CC BY 互換)",
+    "url": "https://www.mext.go.jp/b_menu/1351168.htm",
+    "confirmedAt": "2026-12-25",
+    "note": "文部科学省の利用規約ページで確認。NIER サイトの著作権ページ(nier.go.jp/11_copyright/)が文科省ウェブサイト利用規約へ全面委任しており、同規約の適用ドメインに nier.go.jp が明記されていることを確認(2026-12-25、規約の最終改正は2026-11-25)。数値データは著作権の対象外と同規約に明記。"
+  },
+  "conversion": {
+    "method": "pdftotext -layout で生テキスト化し、変換スクリプトで平均正答率(括弧表記)を機械抽出",
+    "script": "scripts/convert/gakuryoku-chosa-r8-todofuken.ts",
+    "verification": "raw/ の生テキストと CSV を全国(公立)・秋田県・沖縄県の全教科で逐語照合し、都道府県ごとの公表 Excel(47都道府県×小・中、94本)の平均正答率と、47都道府県の4教科すべてで一致することを確認済み(2026-12-25)。年度・学校種・集計の区分・教科の見出しは変換時に機械検証。値は一次資料の表記のまま保持(全国=小数第1位、都道府県=整数)",
+    "convertedAt": "2026-12-25"
+  },
+  "temporal": {
+    "coverageStart": "2026年度",
+    "coverageEnd": "2026年度",
+    "granularity": "年度(単年)"
+  },
+  "spatial": {
+    "level": "都道府県",
+    "area": "全国"
+  },
+  "updateFrequency": "年1回(調査は毎年4月実施)",
+  "nextExpectedUpdate": "令和9年度調査の結果公表後",
+  "readingGuide": "平均正答率は、各教科の問題全体のうち正答できた割合の平均です。都道府県の値は整数(有効数字2桁)で公表されているため、小数点以下の細かな比較はできません。1〜2ポイントの差を順位として読むのではなく、全国的な分布の中での位置として読むことをおすすめします。沖縄県の値が前の年度より高い、または低い場合も、学力が上がった、下がったとは読めません。同じ年度の全国の値と並べて読んでください。",
+  "lead": false,
+  "files": [
+    {
+      "path": "data.csv",
+      "format": "csv",
+      "rowCount": 49,
+      "columns": [
+        { "name": "区分", "type": "string", "description": "全国(国公私立)・全国(公立)・47都道府県" },
+        { "name": "小学校国語", "type": "number", "unit": "%", "description": "小学校 国語の平均正答率" },
+        { "name": "小学校算数", "type": "number", "unit": "%", "description": "小学校 算数の平均正答率" },
+        { "name": "中学校国語", "type": "number", "unit": "%", "description": "中学校 国語の平均正答率" },
+        { "name": "中学校数学", "type": "number", "unit": "%", "description": "中学校 数学の平均正答率" }
+      ]
+    }
+  ],
+  "map": {
+    "column": "中学校数学",
+    "note": "地図は一例として中学校数学(収録した4教科のうち、沖縄県と全国(公立)の差が最も大きい教科)を表示しています。他教科は下の表を参照してください。"
+  },
+  "caveats": [
+    "都道府県の値は公立学校の集計です(指定都市立を含む「都道府県(公立)」区分を採用)。",
+    "都道府県別の正答率は整数(有効数字2桁)、全国値のみ小数第1位で公表されており、本データセットは一次資料の表記をそのまま保持しています。",
+    "文部科学省と国立教育政策研究所は、各年度の問題の難易度を厳密に調整する設計とはしておらず、過年度の結果と単純に比較することは適当ではないとしています。",
+    "令和8年度は理科の調査がありません。",
+    "令和8年度の中学校英語は、正答率ではなく IRT に基づくスコアで公表されています。都道府県別の平均は幅で示され、4技能では沖縄県が「～484」、全国(公立)が499です。平均正答率が無いため、CSV には収録していません。",
+    "調査対象・実施状況の詳細(実施校数・児童生徒数など)は一次資料を参照してください。"
+  ],
+  "changelog": [
+    { "date": "2026-12-26", "description": "初版作成(令和8年度調査分)。独立した再照合を経て公開" }
+  ],
+  "relatedDatasets": ["gakuryoku-chosa-r7-todofuken", "kodomo-chosa-konkyu-keinen", "shugaku-enjo-r4-todofuken"],
+  "status": "published"
+}

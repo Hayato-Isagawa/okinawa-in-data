@@ -63,6 +63,6 @@
     { "date": "2026-07-05", "description": "初版作成(令和6年度報告書 概要版より)" },
     { "date": "2026-11-01", "description": "沖縄県の利用確認が取れたため公開を再開。2015年の値が別の指標であることを注意点に追記し、2015年と2024年を比べる自動の要約文を表示しないようにした。出典の発行部局を「こども未来部」に更新し、アーカイブへのリンクを追加" }
   ],
-  "relatedDatasets": ["gakuryoku-chosa-r7-todofuken", "shugaku-enjo-r4-todofuken"],
+  "relatedDatasets": ["gakuryoku-chosa-r8-todofuken", "shugaku-enjo-r4-todofuken"],
   "status": "published"
 }

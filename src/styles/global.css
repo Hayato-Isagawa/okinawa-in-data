@@ -743,7 +743,7 @@ tr[data-row-role="total"] > * {
   width: fit-content;
 }
 
-/* 5 教科の比較(沖縄県と全国の点を線で結ぶ)。値の札は外側(低い方は左、高い方は右)に出すので、
+/* 4 教科の比較(沖縄県と全国の点を線で結ぶ)。値の札は外側(低い方は左、高い方は右)に出すので、
    目盛りと点の範囲の左右に札の分の余白を取る */
 .subjects-axis,
 .subjects-row {
@@ -1132,7 +1132,7 @@ tr[data-row-role="total"] > * {
       animation-timeline: --gap-strip;
       animation-range: entry 0% entry 100%;
     }
-    /* 5 教科の比較は、沖縄県の点がその値の位置で現れ、2 点を結ぶ線と値が浮かび上がる。
+    /* 4 教科の比較は、沖縄県の点がその値の位置で現れ、2 点を結ぶ線と値が浮かび上がる。
        点も線の端も横には動かさない: スクロールを途中で止めたとき、点が別の値の位置に見えないように */
     .subjects {
       view-timeline-name: --subjects;

@@ -89,6 +89,6 @@
       "description": "初版(令和7年度学校基本調査 確報)"
     }
   ],
-  "relatedDatasets": ["gakuryoku-chosa-r7-todofuken"],
+  "relatedDatasets": ["gakuryoku-chosa-r8-todofuken"],
   "status": "published"
 }
