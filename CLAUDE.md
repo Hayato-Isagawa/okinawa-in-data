@@ -49,10 +49,10 @@
 dev サーバはバックグラウンドモードで起動する:
 
 ```
-astro dev --background
+npm run dev -- --background
 ```
 
-管理は `astro dev stop` / `astro dev status` / `astro dev logs`。
+管理は `npm run dev -- stop` / `npm run dev -- status` / `npm run dev -- logs`(`astro` は PATH に無い)。
 
 - clone 後に 1 回 `npm run prepare` で `.githooks/` を有効にする(`.npmrc` の `ignore-scripts=true` で `npm install` / `npm ci` は `prepare` を走らせない。README「セットアップ」)
 - コミット前チェック: `npm run lint`(oxlint)+ `npm run format:check`(oxfmt。対象外は `.oxfmtrc.json` の `ignorePatterns`。ADR 0004)+ `npm run check`(astro check)+ `npm run check:data` + `npm run build` + `npm run check:fonts`
@@ -60,7 +60,7 @@ astro dev --background
 - 見た目に効く変更(`src/layouts` / `components` / `styles` / `pages` / `lib` / `data`)は `npm run vrt` も回す。
   **依存の更新も見た目に効く**ので `package.json` / `package-lock.json` も VRT の起動条件に入れてある(ADR 0003)
 - コミットはユーザーの明示指示または承認を得てから行う
-- ユーザー向けの変化がある PR では changelog ページを同時更新する(公開後の運用)
+- ユーザー向けの変化がある PR では changelog ページを同時更新する
 - 地図(`src/lib/map.ts`)の宮古・八重山のパネルは表示域(bbox)を明示する。石垣市の地物には尖閣諸島が含まれ、
   地物にフィットさせると北に間延びして海面が大半になる。尖閣諸島はデータから削除せず、表示域の外に置く
 
