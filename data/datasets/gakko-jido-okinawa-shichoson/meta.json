@@ -60,6 +60,6 @@
   "changelog": [
     { "date": "2026-07-05", "description": "初版作成(2024年分)" }
   ],
-  "relatedDatasets": ["shugaku-enjo-r5-okinawa-shichoson", "nenshojinko-okinawa-shichoson"],
+  "relatedDatasets": ["shugaku-enjo-r6-okinawa-shichoson", "nenshojinko-okinawa-shichoson"],
   "status": "published"
 }

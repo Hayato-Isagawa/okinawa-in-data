@@ -115,6 +115,6 @@
       "description": "初版(令和6年度確定値)"
     }
   ],
-  "relatedDatasets": ["shugaku-enjo-r4-todofuken", "kodomo-chosa-konkyu-keinen", "kenmin-shotoku-todofuken"],
+  "relatedDatasets": ["shugaku-enjo-r6-todofuken", "kodomo-chosa-konkyu-keinen", "kenmin-shotoku-todofuken"],
   "status": "published"
 }

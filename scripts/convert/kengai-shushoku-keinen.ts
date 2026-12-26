@@ -1,11 +1,11 @@
 /**
  * 学校基本調査「就職先別県外就職者数」 — 高校卒業者の県外就職の推移
- * (沖縄県・全国、平成22〜令和7年3月卒の16年分)。
+ * (沖縄県・全国、平成22〜令和8年3月卒の17年分)。
  *
- * 入力: raw/ の各年 Excel 16ファイル(表237→238→256→284→293→295。
+ * 入力: raw/ の各年 Excel 17ファイル(表237→238→256→284→293→295。
  *       2014年以前=.xls 旧レイアウト4シート、2021年以降=.xlsx 新レイアウト2シート。
  *       2015〜2020 は .xlsx だが旧レイアウト)
- * 出力: data.csv(16行 × 県外就職者数・割合 × 沖縄県/全国 + 備考)
+ * 出力: data.csv(17行 × 県外就職者数・割合 × 沖縄県/全国 + 備考)
  *
  * 抽出規則:
  * - 計(男女計)の沖縄県・全国行のみ。値は公表 Excel の表示文字列
@@ -17,8 +17,8 @@
  * 検証:
  * - lib/kengai-shushoku-excel のヘッダ assert と恒等式(計=Σ就職先)を全年で通す
  * - 各年ファイルの前年併記行が前年ファイルの当年値と一致することを assert
- *   (年次間の接続確認。定義変更・レイアウト変更の境界を含む15組)
- * - 令和7年3月卒の値を単年データセット kengai-shushoku-r7-todofuken の data.csv と
+ *   (年次間の接続確認。定義変更・レイアウト変更の境界を含む16組)
+ * - 令和8年3月卒の値を単年データセット kengai-shushoku-r8-todofuken の data.csv と
  *   一致 assert(系列の接続確認)
  */
 import fs from "node:fs";
@@ -114,6 +114,11 @@ const YEARS: Array<{ label: string; file: string; kyu: boolean }> = [
     file: "mext_kengai_2025_hyo295_000040393948.xlsx",
     kyu: false,
   },
+  {
+    label: "令和8年3月",
+    file: "mext_kengai_2026_hyo295_000040547627.xlsx",
+    kyu: false,
+  },
 ];
 
 let prev: KengaiSheet | null = null;
@@ -150,12 +155,12 @@ const out = YEARS.map((y) => {
   ];
 });
 
-// 系列の接続確認: 令和7年3月卒の値を単年データセットと突き合わせる
+// 系列の接続確認: 令和8年3月卒の値を単年データセットと突き合わせる
 const single = fs
   .readFileSync(
     path.resolve(
       process.cwd(),
-      "data/datasets/kengai-shushoku-r7-todofuken/data.csv"
+      "data/datasets/kengai-shushoku-r8-todofuken/data.csv"
     ),
     "utf-8"
   )
@@ -164,12 +169,12 @@ const single = fs
   .map((l) => l.split(","));
 const okiSingle = single.find((r) => r[0] === "沖縄県")!;
 const natSingle = single.find((r) => r[0] === "全国")!;
-const r7 = out[out.length - 1];
+const latest = out[out.length - 1];
 const checks: [string, string, string][] = [
-  ["沖縄 県外就職者数", r7[1], okiSingle[1]],
-  ["全国 県外就職者数", r7[2], natSingle[1]],
-  ["沖縄 県外就職割合", r7[3], okiSingle[2]],
-  ["全国 県外就職割合", r7[4], natSingle[2]],
+  ["沖縄 県外就職者数", latest[1], okiSingle[1]],
+  ["全国 県外就職者数", latest[2], natSingle[1]],
+  ["沖縄 県外就職割合", latest[3], okiSingle[2]],
+  ["全国 県外就職割合", latest[4], natSingle[2]],
 ];
 for (const [name, keinen, singleVal] of checks) {
   if (keinen !== singleVal) {
@@ -194,8 +199,8 @@ fs.writeFileSync(
   ])
 );
 console.log(
-  `書き出し: ${out.length} 行(平成22〜令和7年3月卒、旧区分注記 ${out.filter((r) => r[5] !== "").length} 行)`
+  `書き出し: ${out.length} 行(平成22〜令和8年3月卒、旧区分注記 ${out.filter((r) => r[5] !== "").length} 行)`
 );
 console.log(
-  `平成22: 沖縄${out[0][1]}人/${out[0][3]}% 全国${out[0][4]}% → 令和7: 沖縄${r7[1]}人/${r7[3]}% 全国${r7[4]}%`
+  `平成22: 沖縄${out[0][1]}人/${out[0][3]}% 全国${out[0][4]}% → 令和8: 沖縄${latest[1]}人/${latest[3]}% 全国${latest[4]}%`
 );

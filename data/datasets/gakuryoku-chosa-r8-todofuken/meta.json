@@ -78,6 +78,6 @@
   "changelog": [
     { "date": "2026-12-26", "description": "初版作成(令和8年度調査分)。独立した再照合を経て公開" }
   ],
-  "relatedDatasets": ["gakuryoku-chosa-r7-todofuken", "kodomo-chosa-konkyu-keinen", "shugaku-enjo-r4-todofuken"],
+  "relatedDatasets": ["gakuryoku-chosa-r7-todofuken", "kodomo-chosa-konkyu-keinen", "shugaku-enjo-r6-todofuken"],
   "status": "published"
 }

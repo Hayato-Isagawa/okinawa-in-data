@@ -1,0 +1,119 @@
+{
+  "id": "shugaku-enjo-r6-todofuken",
+  "title": "就学援助 都道府県別実施状況(令和6年度)",
+  "description": "令和6年度の要保護・準要保護児童生徒数と就学援助率(公立小中学校計)の47都道府県別+全国合計。経済的理由で就学が困難な児童生徒への援助制度の利用状況を示すデータで、文部科学省「就学援助実施状況等調査」の結果(PDF)から構造化しました。",
+  "themes": [
+    "education",
+    "poverty"
+  ],
+  "tags": [
+    "就学援助",
+    "要保護",
+    "準要保護",
+    "都道府県別",
+    "子どもの貧困"
+  ],
+  "sources": [
+    {
+      "publisher": "文部科学省",
+      "title": "令和7年度に実施した就学援助実施状況等調査の結果(令和6年度要保護及び準要保護児童生徒数について〔学用品費等〕)",
+      "url": "https://www.mext.go.jp/content/20260708-mxt_shuugaku-000018788_1.pdf",
+      "retrievedAt": "2026-12-26",
+      "archiveUrl": "https://web.archive.org/web/20260906212954/https://www.mext.go.jp/content/20260708-mxt_shuugaku-000018788_1.pdf",
+      "format": "pdf",
+      "permalinkNote": "年度別の調査結果は索引ページ(https://www.mext.go.jp/a_menu/shotou/career/05010502/1412177_00003.htm)に集約されており、各年度の PDF は別 URL です。"
+    }
+  ],
+  "license": {
+    "name": "文部科学省ウェブサイト利用規約(公共データ利用規約(第1.0版)準拠・CC BY 互換)",
+    "url": "https://www.mext.go.jp/b_menu/1351168.htm",
+    "confirmedAt": "2026-12-26"
+  },
+  "conversion": {
+    "method": "pdftotext -layout で生テキスト化し、変換スクリプトで小中学校計の都道府県表を機械抽出(人数のカンマ区切りは除去、率は原文表記のまま)",
+    "script": "scripts/convert/shugaku-enjo-r6-todofuken.ts",
+    "verification": "全48行で「要保護+準要保護=認定者計」「小学校+中学校=小中学校計」「認定者計÷児童生徒総数=率」を、都道府県の合計が「合計」と一致することを機械検証。変換とは別の作業として、変換スクリプトと記録を読まずに、別の実装(Python)で原本から引き直し、全240セルが一致(2026-12-26)",
+    "convertedAt": "2026-12-26"
+  },
+  "temporal": {
+    "coverageStart": "2024年度",
+    "coverageEnd": "2024年度",
+    "granularity": "年度(単年)"
+  },
+  "spatial": {
+    "level": "都道府県",
+    "area": "全国"
+  },
+  "updateFrequency": "年1回(就学援助実施状況等調査)",
+  "nextExpectedUpdate": "文部科学省の次回調査結果の公表後",
+  "readingGuide": "就学援助率は、生活保護を受ける「要保護」とそれに準ずる「準要保護」に認定された児童生徒が、公立小中学校の児童生徒全体に占める割合です。令和6年度の全国合計は13.31%、沖縄県は23.09%で、高知県(25.44%)に次いで高い率です。認定基準(特に準要保護)は市町村ごとに異なるため、都道府県間の差には制度運用の違いも含まれます。",
+  "files": [
+    {
+      "path": "data.csv",
+      "format": "csv",
+      "rowCount": 48,
+      "columns": [
+        {
+          "name": "区分",
+          "type": "string",
+          "description": "47都道府県+合計(全国)"
+        },
+        {
+          "name": "要保護児童生徒数",
+          "type": "integer",
+          "unit": "人",
+          "description": "生活保護法に規定する要保護者の児童生徒数"
+        },
+        {
+          "name": "準要保護児童生徒数",
+          "type": "integer",
+          "unit": "人",
+          "description": "市町村教育委員会が要保護に準ずる程度に困窮していると認定した児童生徒数"
+        },
+        {
+          "name": "認定者計",
+          "type": "integer",
+          "unit": "人",
+          "description": "要保護+準要保護の合計"
+        },
+        {
+          "name": "公立小中学校児童生徒総数",
+          "type": "integer",
+          "unit": "人",
+          "description": "公立小中学校の児童生徒総数"
+        },
+        {
+          "name": "就学援助率",
+          "type": "number",
+          "unit": "%",
+          "description": "認定者計が児童生徒総数に占める割合"
+        }
+      ]
+    }
+  ],
+  "map": {
+    "column": "就学援助率"
+  },
+  "caveats": [
+    "小中学校計の表を収録しています。小学校・中学校別の表は一次資料を参照してください。",
+    "原資料には被災児童生徒就学援助(東日本大震災や令和6年能登半島地震など)の人数と、それを含む率もありますが、本データセットには収録していません。",
+    "準要保護の認定基準は市町村ごとに異なるため、都道府県間の比較には制度運用の違いが含まれます。",
+    "人数のカンマ区切り(1,642 など)は除去して整数化しています。率は原文表記(小数第2位)のままです。",
+    "文部科学省は令和8年7月30日に、この調査の公立小中学校児童生徒総数の誤りと就学援助率の数値を訂正しました。本データセットは訂正後の値です。",
+    "準要保護の人数は、学用品費・通学費などの支給を受けた児童生徒の数で、学校給食費や医療費だけの支給を受けた児童生徒は含みません。"
+  ],
+  "changelog": [
+    {
+      "date": "2026-12-26",
+      "description": "初版作成(令和6年度分)"
+    }
+  ],
+  "relatedDatasets": [
+    "shugaku-enjo-r4-todofuken",
+    "shugaku-enjo-keinen",
+    "shugaku-enjo-r6-okinawa-shichoson",
+    "kodomo-chosa-konkyu-keinen",
+    "gakuryoku-chosa-r8-todofuken"
+  ],
+  "status": "published"
+}

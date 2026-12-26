@@ -170,3 +170,7 @@
 5. 表295「その他」列の定義未確認(4. 断層 4 参照)。
 6. MEXT 表295 の「計」列=就職先列の行合計かどうかの恒等式検証は未実施(変換時に assert)。
 7. MHLW R7 の概況本文 PDF は mhlw.go.jp に存在しない(結果は e-Stat の Excel 表のみ。mhlw.go.jp 統計ページは e-Stat へのリンクのみ)。
+
+## 9. 追記: 令和8年3月卒(2026-12-26 取得)
+
+- `mext_kengai_2026_hyo295_000040547627.xlsx`(statInfId 000040547627、e-Stat 公開 2026-12-16、md5 `b205b4f264ea6cb7a45bb40555518cc4`)。詳細は `../../kengai-shushoku-r8-todofuken/raw/ACQUISITION.md`

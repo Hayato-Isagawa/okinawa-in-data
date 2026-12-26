@@ -17,6 +17,7 @@
  * 表示形式のため合計では0として扱う。自県セルは「…」。
  *
  * 検証(いずれも不一致は throw):
+ * - 新レイアウトの表の題(統計表名・男女計)の assert
  * - ヘッダ・行ラベル文言の assert(列ズレ・行ズレ検知)
  * - 全行で 県外就職者数計 = Σ就職先(47都道府県+「その他」、自県「…」除外)の恒等式
  * - 割合の表示形式(小数第1位)の assert
@@ -128,6 +129,14 @@ export function loadKengai(filePath: string): KengaiSheet {
 
 function loadNew(wb: XLSX.WorkBook, file: string): KengaiSheet {
   const rows = readRows(wb, "(2-1)", file);
+  const heading = rows
+    .slice(0, 3)
+    .map((r) => N((r ?? [])[0]))
+    .filter((v) => v !== "" && v !== "区分")
+    .join("/");
+  if (!/^\d+就職先別県外就職者数（2－1）\/1．計$/.test(heading)) {
+    throw new Error(`${file}: 表の題が想定と異なります: ${heading}`);
+  }
   const hdr = rows.findIndex((r) => N((r ?? [])[2]) === "計");
   if (hdr === -1) throw new Error(`${file}: ヘッダ行(c2=計)が見つかりません`);
   const h = rows[hdr];

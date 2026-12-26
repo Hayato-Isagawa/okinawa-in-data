@@ -41,9 +41,9 @@ export interface Indicator {
 export const INDICATORS: Indicator[] = [
   {
     key: "okinawa-shugaku-enjo",
-    label: "就学援助率(令和5年度・階級)",
+    label: "就学援助率(令和6年度・階級)",
     tab: "okinawa",
-    datasetId: "shugaku-enjo-r5-okinawa-shichoson",
+    datasetId: "shugaku-enjo-r6-okinawa-shichoson",
     column: "就学援助率階級",
     legendNote:
       "階級は一次資料の回答表記のまま(「0%未満」を含む)。読み方は下の「出典・表・ダウンロード」参照。",
@@ -107,9 +107,9 @@ export const INDICATORS: Indicator[] = [
   },
   {
     key: "national-shugaku-enjo",
-    label: "就学援助率(令和4年度)",
+    label: "就学援助率(令和6年度)",
     tab: "national",
-    datasetId: "shugaku-enjo-r4-todofuken",
+    datasetId: "shugaku-enjo-r6-todofuken",
     column: "就学援助率",
     trend: {
       datasetId: "shugaku-enjo-keinen",
@@ -154,7 +154,7 @@ export const INDICATORS: Indicator[] = [
   },
   {
     key: "national-shingaku-koko",
-    label: "高等学校等進学率(令和7年3月卒)",
+    label: "高等学校等進学率(令和8年3月卒)",
     tab: "national",
     datasetId: "shingaku-ritsu-todofuken",
     column: "高等学校等進学率",
@@ -166,7 +166,7 @@ export const INDICATORS: Indicator[] = [
   },
   {
     key: "national-shingaku-daigaku",
-    label: "大学等進学率(令和7年3月卒)",
+    label: "大学等進学率(令和8年3月卒)",
     tab: "national",
     datasetId: "shingaku-ritsu-todofuken",
     column: "大学等進学率",
@@ -192,9 +192,9 @@ export const INDICATORS: Indicator[] = [
   },
   {
     key: "national-kengai-shushoku",
-    label: "高卒の県外就職割合(令和7年3月卒)",
+    label: "高卒の県外就職割合(令和8年3月卒)",
     tab: "national",
-    datasetId: "kengai-shushoku-r7-todofuken",
+    datasetId: "kengai-shushoku-r8-todofuken",
     column: "県外就職割合",
     trend: {
       datasetId: "kengai-shushoku-keinen",

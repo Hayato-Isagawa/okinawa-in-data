@@ -1156,30 +1156,15 @@ test.describe("トップの数字の章の図", () => {
     );
   });
 
-  test("就学援助の推移の図には、CSV に無い年度の注記が、meta.json の注意書きのまま 1 つ出る", async ({
-    page,
-  }) => {
-    await page.goto("/");
-    const years = csv("shugaku-enjo-keinen")
+  test("就学援助の推移の年度は、途切れずに続いている", () => {
+    // 途切れたら、図と表に「載せていない年度」の注記が要る(折れ線は間をつないで描く)
+    const western = csv("shugaku-enjo-keinen")
       .slice(1)
-      .map((row) => row[0]);
-    const meta = JSON.parse(
-      readFileSync("data/datasets/shugaku-enjo-keinen/meta.json", "utf8")
-    ) as { caveats: string[] };
-    const unlisted = meta.caveats.filter((c) => {
-      const year = c.match(/^(.+?年度)率/)?.[1];
-      return (
-        year !== undefined && !years.includes(year) && c.includes("未収録")
-      );
-    });
-    expect(unlisted).toHaveLength(1);
-    const notes = page
-      .locator(".fig-detail", {
-        has: page.locator("#enjo-trend-table"),
-      })
-      .locator(".fig-caveat");
-    await expect(notes).toHaveCount(1);
-    expect((await notes.textContent())!.trim()).toBe(unlisted[0]);
+      .map(([year]) => {
+        const [, era, n] = year.match(/^(平成|令和)(元|\d+)年度$/)!;
+        return (era === "平成" ? 1988 : 2018) + (n === "元" ? 1 : Number(n));
+      });
+    expect(western).toEqual(western.map((_, i) => western[0] + i));
   });
 
   test("4 教科の点の位置・値・表と、下回る教科の数は CSV に一致する", async ({
@@ -1857,7 +1842,7 @@ test.describe("図の文字", () => {
     for (const path of [
       "/themes/education-poverty/",
       "/datasets/jido-fuyo-teate-keinen/",
-      "/datasets/shugaku-enjo-r4-todofuken/",
+      "/datasets/shugaku-enjo-r6-todofuken/",
     ]) {
       await page.goto(path);
       // 320px は狭い幅用の図がいちばん縮む幅(置き場所 246px)。390px も見る
@@ -1912,7 +1897,7 @@ test.describe("図の文字", () => {
     let checked = 0;
     for (const path of [
       "/datasets/jido-fuyo-teate-keinen/",
-      "/datasets/shugaku-enjo-r4-todofuken/",
+      "/datasets/shugaku-enjo-r6-todofuken/",
       "/themes/education-poverty/",
     ]) {
       await page.goto(path);
@@ -2040,7 +2025,7 @@ test.describe("図の文字", () => {
     // 折れ線(児童扶養手当)、上位 10 件のランキング(幅 680 の版だけ文字が 14px)、テーマページの棒
     for (const path of [
       "/datasets/jido-fuyo-teate-keinen/",
-      "/datasets/shugaku-enjo-r4-todofuken/",
+      "/datasets/shugaku-enjo-r6-todofuken/",
       "/themes/education-poverty/",
     ]) {
       await page.setViewportSize({ width: 1280, height: 900 });

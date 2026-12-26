@@ -1,10 +1,10 @@
 /**
- * 学校基本調査 — 高等学校等進学率・大学等進学率の推移(沖縄県・全国、令和3〜7年3月卒)。
+ * 学校基本調査 — 高等学校等進学率・大学等進学率の推移(沖縄県・全国、令和3〜8年3月卒)。
  *
  * 入力(各年の「状況別卒業者数」表、男女計 "(3-1)" シート):
- *   中学校(高等学校等進学率): r3〜r5=表257 / r6〜r7=表259
- *   高等学校(大学等進学率):   r3〜r5=表281 / r6〜r7=表283
- * 出力: data.csv(5行 × 沖縄県・全国の2指標)
+ *   中学校(高等学校等進学率): r3〜r5=表257 / r6〜r8=表259
+ *   高等学校(大学等進学率):   r3〜r5=表281 / r6〜r8=表283
+ * 出力: data.csv(6行 × 沖縄県・全国の2指標)
  *
  * 抽出規則(既存の単年版 shingaku-ritsu-todofuken と同一ロジック):
  * - 率列は「最深(最下段)ヘッダ」が指標名に一致する列を動的同定。ヘッダ末尾の
@@ -12,10 +12,11 @@
  *   (「通信制課程(本科)への進学者を除く進学率」の変種列は別名のため衝突しない)
  * - 年ラベル(令和N年3月)で当年行に限定(「計」は前年併記行があるため)
  * - セル値は丸め前の生値を、公表 Excel の表示形式(小数第1位)に四捨五入
- * - 収録範囲を令和3〜7年3月卒に限定した理由: 平成28〜令和2年の同表は年ラベル書式・
+ * - 収録範囲を令和3年3月卒以降に限定した理由: 平成28〜令和2年の同表は年ラベル書式・
  *   大学等進学率のヘッダ構造が年ごとに異なり、逐語照合を要するため本版では対象外
  *   (raw を再取得して個別対応する将来拡張。notes 参照)
- * - 整合検証: 令和7年3月卒の値を、検証済みの単年データセット
+ * - 整合検証: 各年の表の題と、前年併記の「計」行が前年の表の値と一致することを assert。
+ *   令和8年3月卒の値を、検証済みの単年データセット
  *   (shingaku-ritsu-todofuken)の沖縄・全国の値と一致 assert(系列の接続確認)
  */
 import fs from "node:fs";
@@ -65,6 +66,12 @@ const YEARS: YearSpec[] = [
     chugaku: "r7_chugaku_hyo259_jokyobetsu.xlsx",
     koko: "r7_koko_hyo283_jokyobetsu.xlsx",
   },
+  {
+    label: "令和8年3月",
+    yearLabel: "令和8年3月",
+    chugaku: "r8_chugaku_hyo259_jokyobetsu.xlsx",
+    koko: "r8_koko_hyo283_jokyobetsu.xlsx",
+  },
 ];
 
 const norm = (c: unknown) => String(c ?? "").replace(/\s/g, "");
@@ -84,9 +91,23 @@ function totalsSheet(file: string): unknown[][] {
 function extract(
   file: string,
   metric: string,
-  yearLabel: string
-): { okinawa: string; national: string } {
+  school: string,
+  yearLabel: string,
+  prevYearLabel: string | undefined
+): { okinawa: string; national: string; prevNational?: string } {
   const rows = totalsSheet(file);
+  const heading = rows
+    .slice(0, 4)
+    .map((row) => norm(row[0]))
+    .filter(Boolean)
+    .join("/");
+  // 表番号は年で変わるので、番号を除いて見る
+  if (
+    heading.replace(/\/\d+/, "/") !==
+    `${school}卒業後の状況調査/状況別卒業者数（3－1）/1．計`
+  ) {
+    throw new Error(`${file}: 表の題が想定と異なります: ${heading}`);
+  }
   const lastHeader = new Map<number, string>();
   for (const row of rows.slice(0, 7)) {
     for (let c = 0; c < row.length; c++) {
@@ -119,9 +140,9 @@ function extract(
   if (nameCol === -1)
     throw new Error(`${file}: 名称列(北海道)が見つかりません`);
 
-  const pick = (target: string): string => {
+  const pick = (target: string, year = yearLabel): string => {
     const found = rows.filter(
-      (row) => norm(row[yearCol]) === yearLabel && norm(row[nameCol]) === target
+      (row) => norm(row[yearCol]) === year && norm(row[nameCol]) === target
     );
     if (found.length !== 1)
       throw new Error(`${file}: "${target}" 行が ${found.length} 個`);
@@ -131,16 +152,40 @@ function extract(
     }
     return (Math.round(v * 10) / 10).toFixed(1);
   };
-  return { okinawa: pick("沖縄県"), national: pick("計") };
+  return {
+    okinawa: pick("沖縄県"),
+    national: pick("計"),
+    prevNational: prevYearLabel && pick("計", prevYearLabel),
+  };
 }
 
-const out = YEARS.map((y) => {
-  const hs = extract(y.chugaku, "高等学校等進学率", y.yearLabel);
-  const dg = extract(y.koko, "大学等進学率", y.yearLabel);
-  return [y.label, hs.okinawa, hs.national, dg.okinawa, dg.national];
+const out: string[][] = [];
+YEARS.forEach((y, i) => {
+  const prevLabel = YEARS[i - 1]?.yearLabel;
+  const hs = extract(
+    y.chugaku,
+    "高等学校等進学率",
+    "中学校",
+    y.yearLabel,
+    prevLabel
+  );
+  const dg = extract(
+    y.koko,
+    "大学等進学率",
+    "高等学校（全日制・定時制）",
+    y.yearLabel,
+    prevLabel
+  );
+  const prev = out[i - 1];
+  if (prev && (hs.prevNational !== prev[2] || dg.prevNational !== prev[4])) {
+    throw new Error(
+      `${y.label}: 前年併記行 ${hs.prevNational}/${dg.prevNational} ≠ 前年の表 ${prev[2]}/${prev[4]}`
+    );
+  }
+  out.push([y.label, hs.okinawa, hs.national, dg.okinawa, dg.national]);
 });
 
-// 系列の接続確認: 令和7年3月卒の値を検証済み単年データセットと突き合わせる
+// 系列の接続確認: 令和8年3月卒の値を検証済み単年データセットと突き合わせる
 const single = fs
   .readFileSync(
     path.resolve(
@@ -154,12 +199,12 @@ const single = fs
   .map((l) => l.split(","));
 const okiSingle = single.find((r) => r[0] === "沖縄県")!;
 const keiSingle = single.find((r) => r[0] === "計")!;
-const r7 = out[out.length - 1];
+const latest = out[out.length - 1];
 const checks: [string, string, string][] = [
-  ["沖縄 高校等", r7[1], okiSingle[1]],
-  ["全国 高校等", r7[2], keiSingle[1]],
-  ["沖縄 大学等", r7[3], okiSingle[2]],
-  ["全国 大学等", r7[4], keiSingle[2]],
+  ["沖縄 高校等", latest[1], okiSingle[1]],
+  ["全国 高校等", latest[2], keiSingle[1]],
+  ["沖縄 大学等", latest[3], okiSingle[2]],
+  ["全国 大学等", latest[4], keiSingle[2]],
 ];
 for (const [name, keinen, singleVal] of checks) {
   if (keinen !== singleVal) {
@@ -182,7 +227,7 @@ fs.writeFileSync(
     ...out,
   ])
 );
-console.log(`書き出し: ${out.length} 行(令和3〜7年3月卒)`);
+console.log(`書き出し: ${out.length} 行(令和3〜8年3月卒)`);
 console.log(
-  `R7 接続確認 OK: 沖縄 高${r7[1]}/大${r7[3]}、全国 高${r7[2]}/大${r7[4]}`
+  `R8 接続確認 OK: 沖縄 高${latest[1]}/大${latest[3]}、全国 高${latest[2]}/大${latest[4]}`
 );
