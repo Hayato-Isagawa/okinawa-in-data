@@ -64,10 +64,12 @@ export const INDICATORS: Indicator[] = [
   },
   {
     key: "okinawa-boshi-setai",
-    label: "母子世帯割合(2020年国勢調査)",
+    label: "母子世帯割合(2025年国勢調査)",
     tab: "okinawa",
     datasetId: "boshi-fushi-setai-okinawa-shichoson",
-    column: "母子世帯割合",
+    column: "2025年の母子世帯割合",
+    legendNote:
+      "不詳の項目を統計局が推計で補った値(不詳補完値)です。以前ここに出していた2020年の値は補う前のもので、いまの値と比べて「増えた」とは読めません。補った分の大きさは市町村で違い、沖縄市と読谷村では母子世帯数の約4割です。",
   },
   {
     key: "okinawa-kanzen-shitsugyo",
