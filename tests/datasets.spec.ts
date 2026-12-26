@@ -96,6 +96,26 @@ test.describe("公開範囲", () => {
     expect(ids).toEqual([...withMeta].sort());
   });
 
+  // 用語集やテーマのページは、データセットへのリンクを本文に直に書いている。取り下げたときに外し忘れると
+  // 404 になる(ADR 0007)。取り下げ中のものが無い間も、id の書き間違いと改名の直し忘れはここで落ちる。
+  // maps/*.svg は、地図がページに入れる HTML の断片(中に経年の図の出典のリンクがある)
+  test("データセットへのリンクの行き先は、meta.json を持つデータセットだけ", () => {
+    const dist = path.join(ROOT, "dist");
+    const linked = new Map<string, string>();
+    for (const file of fs.readdirSync(dist, { recursive: true }).map(String)) {
+      if (!/\.html$|^maps\/.+\.svg$/.test(file)) continue;
+      const html = fs.readFileSync(path.join(dist, file), "utf8");
+      for (const [, id] of html.matchAll(/href="\/datasets\/([^/"#?]+)/g))
+        if (!linked.has(id)) linked.set(id, file);
+    }
+    expect(linked.size, "データセットへのリンクが無い").toBeGreaterThan(20);
+    expect(
+      [...linked]
+        .filter(([id]) => !withMeta.includes(id))
+        .map(([id, file]) => `${id} (${file})`)
+    ).toEqual([]);
+  });
+
   test("公開されているのは status: published のものだけ", () => {
     const notPublished = metas.filter((m) => m.status !== "published");
     expect(notPublished.map((m) => `${m.id} (${m.status})`)).toEqual([]);

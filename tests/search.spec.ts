@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import AxeBuilder from "@axe-core/playwright";
+import { parseHTML } from "linkedom";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const csp = fs
@@ -133,6 +134,26 @@ for (const { region, term } of areaIgnored) {
     expect(urls.filter((u) => u.startsWith("/area/"))).toEqual([]);
   });
 }
+
+// 表は索引に入れない(ADR 0005 の決定 4)。入ると、市町村の名前などで表のあるページが一斉に結果に出る。
+// 索引を引く上のテストが見るのは市町村ページの表だけなので、ほかのページの表は、属性の付き方を全ページで見る
+test("どのページの表も、data-pagefind-ignore の中にある", () => {
+  const dist = path.join(ROOT, "dist");
+  let tables = 0;
+  const indexed: string[] = [];
+  for (const file of fs.readdirSync(dist, { recursive: true }).map(String)) {
+    if (!file.endsWith(".html")) continue;
+    const { document } = parseHTML(
+      fs.readFileSync(path.join(dist, file), "utf8")
+    );
+    for (const table of document.querySelectorAll("table")) {
+      tables++;
+      if (!table.closest("[data-pagefind-ignore]")) indexed.push(file);
+    }
+  }
+  expect(tables, "dist に表が無い").toBeGreaterThan(100);
+  expect(indexed).toEqual([]);
+});
 
 // 隣接する市町村のリンク(data-pagefind-ignore)。隣接の無い島の市町村には出ないので、上と違って
 // 出ているページだけで見る。外すと、隣の市町村の名前でそのページが結果に出る。

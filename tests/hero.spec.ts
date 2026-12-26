@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { test, expect, blockBeacon } from "./fixtures";
 import { tabKey } from "./keys";
+import { islandBox } from "./island-box";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const csp = fs
@@ -673,28 +674,9 @@ test("描画の文脈が失われたら絵に戻し、戻ったら描き直し�
       "data-on",
       "true"
     );
-  // 描き直した canvas には、海の底の色(地の色)以外の画素がある
-  const drawn = await page.evaluate(async () => {
-    await new Promise((r) => requestAnimationFrame(() => r(null)));
-    const canvas = document.getElementById("hero-canvas") as HTMLCanvasElement;
-    const copy = document.createElement("canvas");
-    copy.width = 64;
-    copy.height = 40;
-    const ctx = copy.getContext("2d")!;
-    ctx.drawImage(canvas, 0, 0, 64, 40);
-    const px = ctx.getImageData(0, 0, 64, 40).data;
-    let other = 0;
-    for (let i = 0; i < px.length; i += 4)
-      if (
-        Math.abs(px[i] - 6) +
-          Math.abs(px[i + 1] - 28) +
-          Math.abs(px[i + 2] - 51) >
-        30
-      )
-        other++;
-    return other;
-  });
-  expect(drawn).toBeGreaterThan(100);
+  // 描き直した canvas に、島がある(canvas に替わる 0.4 秒の遷移が終わってから撮る)
+  await expect(page.locator("#hero-canvas")).toHaveCSS("opacity", "1");
+  expect((await islandBox(page)).n, "島の画素").toBeGreaterThan(200);
 });
 
 // 以前の「トップの背景は動かない」が見ていた CSS のアニメーション。描画のループ(上の rAF のテスト)とは別に見る

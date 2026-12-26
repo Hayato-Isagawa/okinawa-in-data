@@ -82,7 +82,7 @@ spec(`tests/`・`vrt/`)を書くとき:
 
 workflow と `node --test` のテスト(`test:lib`・`test:githooks`・`test:workflows`。`npm run check:all` と `build.yml` に入っている):
 
-- **テストを足したら、`package.json` の下限の数値も上げる。** 上げ忘れても赤にならず、後でその分のテストが消えても気づけない
+- **テストを足したら、`package.json` の下限の数値も上げる。** 上げ忘れても赤にならず、後でその分のテストが消えても気づけない(`--exact` を付けた `test:githooks` だけは、上げ忘れも赤になる)
 - テストは `run:` を workflow から取り出して走らせる。数値や条件をテストに書き写さない(例外は各テストのコメントにある)
 - `ci-summary.yml` と `dependabot-auto-merge.yml` を変えるときは、テストの期待値を直し、`run:` を変えたら `scripts/__tests__/fixtures/` の写しもコピーで直す(`run:` の中のコメントだけの変更でも)
 - `lychee-action` を上げるときは、その版の `entrypoint.sh` を読み直す(通知の分岐がその挙動に依っている)
