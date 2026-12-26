@@ -12,8 +12,7 @@
 
 `a11y.spec.ts` 以外を、Chromium と WebKit の 2 つで回す(理由と実測は `playwright.config.ts` のコメント)。
 
-- 日本では Safari が全端末の 2 割強、スマートフォンの 4 割を占める(StatCounter、2026-11)。Firefox は回していない(同じ統計で全端末の約 3%)
-- WebKit のビルドは Safari そのものではなく、CI(Linux)のものは macOS のものとも別なので、通ることは Safari で動くことの保証ではない
+- 日本では Safari が全端末の 2 割強、スマートフォンの 4 割を占める(StatCounter、2026-11)
 - WebKit は `forced-colors: active` のメディアクエリには当たるが、色は置き換えない。色が置き換わることを前提にしたテスト(地図の凡例の色と、トップの地図の章の押しているボタンの塗り)は WebKit では skip する。メディアクエリの中の CSS を見るテストは回る
 - ソフトウェア描画のフラグは Chromium にだけ渡す。Linux の WebKit は、知らない引数で起動に失敗する
 - ブラウザを足す・外すときは、`e2e.yml` の導入のステップと、キャッシュのキー(入れるブラウザの名前を含む)も直す
@@ -22,7 +21,7 @@
 
 しくみと、記録されない場合は `tests/fixtures.ts` の冒頭にある。
 
-- 差し替えたテストでは送信が起きないので、CSP の `connect-src` は見なくなる。本物を読むのは `explore.spec.ts` の CSP のテストだけ(`useRealBeacon`)で、このテストは CDN が止まると今も時間切れになりうる
+- 本物を読むのは `explore.spec.ts` の CSP のテストだけ(`useRealBeacon`)で、このテストは CDN が止まると今も時間切れになりうる
 - `retries` を足すと、テストの外(`beforeAll`・`afterAll`)で届いた本物を落とす判定が、次のテストの retry で通って漏れる
 - fixture を通ることは `scripts/lib/__tests__/e2e-fixtures.test.ts` が字面で見る。字面の届かない形と、正しくても落ちる形は、同ファイルの冒頭にある
 - 差し替えても VRT の絵は変わらない(2026-12-02 に手元で、本物と差し替えで同じビルドの 15 ページ × 2 幅を撮り、PNG がバイト単位で一致した)
@@ -43,8 +42,11 @@
 
 緑でも、次は確かめたことにならない。
 
-- **WebKit でだけ崩れる a11y** — axe は Chromium でしか回さない
+- **Safari と Firefox で動くこと** — WebKit のビルドは Safari そのものではなく、CI(Linux)のものは macOS のものとも別なので、通ることは Safari で動くことの保証ではない。Firefox は回していない(StatCounter で全端末の約 3%、2026-11)
+- **計測のスクリプトを差し替えたテストでの、CSP の `connect-src`** — 送信が起きないので見なくなる。見るのは、本物を読む `explore.spec.ts` の CSP のテストだけ
+- **WebKit でだけ崩れる a11y** — 全ページを axe にかける `a11y.spec.ts` は Chromium でしか回さない。WebKit で axe にかけるのは、トップ(`map-chapter.spec.ts`)と `/search/`(`search.spec.ts`)だけ
 - **立体地図の描いた絵** — E2E は DOM で見る(地図の章の範囲の検査だけは、島の色の画素の外接矩形を測る)。VRT は地図を覆うか、隠すか、WebGL を止めて撮る
+- **地図の章の、最初の指標以外での名前の札** — `map-chapter.spec.ts` の名前の札のテストが見るのは最初の指標だけ。置く所が無い札は出さないので、ほかの指標と小さな画面では出ないことがある
 - **`/explore/` でスクリプトが届かないとき** — 押せないボタンと空の枠が残り、代替の説明は出ない。指標の選択欄は押せる状態で配る(スクリプトが届いた時点の値を読むので、先に変えても効く)
 - **実行時に JS が作るリンクの `rel`** — `external-links.spec.ts` はビルドした HTML と `maps/*.svg` だけを見る
 - **`DataTable.astro` の `data-pagefind-ignore`** — データセットとテーマのページの表で外れても、`search.spec.ts` は見ていない
@@ -55,6 +57,8 @@
 - **`link-check.yml` の、`npm ci` / build が固まった回と、手動・`concurrency` で取り消された回** — 通知されず、run の結果に残るだけ
 - **action の SHA の中身** — auto-merge(`dependabot/fetch-metadata`)と zizmor(`zizmor-action`)のテストは `uses:` の形だけを見る。同じ action の古い SHA への差し替えは通る
 - **写しと本体を同じ変更で両方書き換える形** — `dependabot-auto-merge.yml` のマージの本体は写しと比べているので、両方を変えると通る。PR の差分で見る
+- **`dependabot-auto-merge.yml` の、3 回目からの check の取得の URL** — 完全一致で見るテストは 1 本で、見るのは最初の 2 回の取得だけ
+- **`!!` を既定と同じ `tag:yaml.org,2002:` で宣言し直す `%TAG`** — `ambiguousYaml` は拾わない
 - **GitHub 側での YAML の読み** — `scripts/__tests__/workflow-yaml.mjs` の `ambiguousYaml` が拾う書き方で GitHub の挙動が変わるかは、actions/runner と YamlDotNet 5.3.0 のソースを読んで確かめただけで、実行はしていない(経緯は Hayato-Isagawa/edu-evidence#868)
 
 ## VRT の補足

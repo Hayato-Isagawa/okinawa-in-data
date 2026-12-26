@@ -16,7 +16,7 @@
   (`dependabot-auto-merge.yml` の `HOLD`)
 
 **Node の版・`package.json` の `packageManager`・Cloudflare のビルド変数 `NODE_VERSION` のどれかを変えるときは、先に
-[`docs/node-upgrade.md`](docs/node-upgrade.md) を読む**(版上げをやめるとき、プレビュービルドが落ちたとき、途中から引き継ぐときも)。
+[`docs/node-upgrade.md`](docs/node-upgrade.md) を読む**(版上げをやめるとき、プレビューか `main` のビルドが落ちたとき、途中から引き継ぐとき、Worker Previews に切り替えるときも)。
 `.tool-versions` を上げても、Cloudflare のビルドの版は変わらない。同じ文書の手順 1 から手順 2 の確認までの間は、手で `main` に入れない。
 
 ## 文書の置き場
@@ -26,8 +26,9 @@
 | すること | 先に読むもの |
 |---|---|
 | トップの文言・見出し・表・ボタン、トップに実行時に入れる断片(`/maps/*.svg`)やスクリプトが組む文、和文の折り返しの規則を足す・変える | [`docs/phrase-breaks.md`](docs/phrase-breaks.md) |
-| テスト・VRT・`.github/workflows/`・Playwright の設定・`package.json` の `test:*` を足す・変える | [`docs/testing.md`](docs/testing.md) と、対応するテストの冒頭のコメント |
-| `src/` を変えて、検査が緑であることを確かめた根拠にする | [`docs/testing.md`](docs/testing.md)「検査が見ていないもの」 |
+| テスト・VRT・`.github/workflows/`・Playwright の設定・`package.json` の `test:*` を足す・変える | [`docs/testing.md`](docs/testing.md) と、対応するテストのコメントとテスト名 |
+| E2E・VRT を手元で回す、落ちた原因を調べる | [`docs/testing.md`](docs/testing.md) |
+| 検査が緑であること(リンク切れの通知が無いことも)を、確かめた根拠にする | [`docs/testing.md`](docs/testing.md)「検査が見ていないもの」 |
 | 書体の subset を作り直す(`check:fonts` が落ちた) | [`public/fonts/README.md`](public/fonts/README.md) |
 
 ## データ層の鉄則
@@ -89,7 +90,7 @@ workflow と `node --test` のテスト(`test:lib`・`test:githooks`・`test:wor
 
 ## ビジュアルリグレッションテスト(VRT)
 
-`vrt.yml` が `main` と PR の両方をビルドし、同じ環境で撮り比べる(ADR 0003)。手元では `npm run vrt`。ベースライン PNG はコミットしない。
+`vrt.yml` が `main` と PR の両方をビルドし、同じ環境で撮り比べる(ADR 0003)。手元では `npm run vrt`(撮るのは手元の `dist/` だけ。`main` と比べる手順は `docs/testing.md`「VRT の補足」)。ベースライン PNG はコミットしない。
 
 - main 側は「main のコード × PR の `data/`」でビルドするので、`data/` の変更が波及しただけの赤は出ない(ビルドできなければ main の `data/` で撮り直し、summary と artifact 名に degraded と出る)。素の main と比べるときは、Actions から `workflow_dispatch` で
   `neutral: false` にする
