@@ -1,5 +1,5 @@
 /**
- * 別の窓で開くリンクがすべて `rel="noopener noreferrer"` を持つこと(AGENTS.md「セキュリティ」)。
+ * 別の窓で開くリンクがすべて `rel="noopener noreferrer"` を持つこと(CLAUDE.md「セキュリティ」)。
  *
  * ブラウザは使わず、ビルド済みの dist/ を linkedom で DOM にして見る。正規表現で開始タグを
  * 切り出すと、`data-rel` への誤一致・属性値の中の `>`・改行を挟むタグ・`rel` の重複で
