@@ -66,3 +66,21 @@
 
 > ９月24日に今年度の沖縄県最低賃金の改正を決定しました。本日、官報公示を行い、
 > 改正額は令和８年12月２日(水)から発効します。
+
+## 問い合わせ先の氏名の省略(2026-12-27)
+
+問い合わせ先の欄にあった担当者の氏名と直通の電話番号を、写しから省いた。氏名の所は「（氏名は省略）」、番号の所は「（番号は省略）」と書いてある。ほかの行は変えていない。
+
+| ファイル | 省いた行 | 省く前の写しの md5 | いまの写しの md5 |
+|---|---|---|---|
+| `mhlw_r8_zen_todofuken_toushin_press.html` | 569・571 | `a3a3cdb0af02b2b0a21b7436cb8a23e3` | `601fe3d55a504616078f92389ea22429` |
+| `okinawa_roudoukyoku_r8_saitei_chingin_press.txt` | 9・10・11 | `a8133965c4de89f2608c91a9566ea700` | `b13e617675e794f1ed63e5f5b1552fbf` |
+
+| 写し | 原本の取得先 | 原本の md5 | 控え |
+|---|---|---|---|
+| `mhlw_r8_zen_todofuken_toushin_press.html` | https://www.mhlw.go.jp/stf/newpage_75950.html | `a3a3cdb0af02b2b0a21b7436cb8a23e3` | https://web.archive.org/web/20261002023848id_/https://www.mhlw.go.jp/stf/newpage_75950.html |
+| `okinawa_roudoukyoku_r8_saitei_chingin_press.txt` | https://jsite.mhlw.go.jp/okinawa-roudoukyoku/content/contents/002840324.pdf | `c063444bb9f8dc0d7def69bc7d57d65c` | https://web.archive.org/web/20261008030733id_/https://jsite.mhlw.go.jp/okinawa-roudoukyoku/content/contents/002840324.pdf |
+
+- txt は、原本の PDF を `pdftotext -layout`(poppler 26.12.0)で書き出したもの。同じ書き出しをやり直すと「省く前の写し」と一致する
+- HTML は取得したページそのものなので、「原本の md5」と「省く前の写しの md5」は同じ値になる
+- 控えは、2026-12-27 に取った実体の md5 が「原本の md5」と一致した。インターネット・アーカイブの控えは gzip で届くことがあるので、`curl -L --compressed` で取る

@@ -32,6 +32,7 @@
     "granularity": "年度(単年)"
   },
   "spatial": {
+    "area": "全国",
     "level": "都道府県"
   },
   "updateFrequency": "年1回(就学援助実施状況等調査)",

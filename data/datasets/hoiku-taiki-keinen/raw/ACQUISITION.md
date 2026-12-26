@@ -22,7 +22,7 @@
 | H28 | houdou/0000135392.html(実体 timestamp=20230404193932) |
 
 - 年度インデックス: https://www.cfa.go.jp/policies/hoiku/torimatome (H20〜R7 の 4/1 時点リンク+旧 10/1 時点リンクを掲載)
-- **厚労省本体の原 URL は 404 確認済**(2026-07-23 実測: `www.mhlw.go.jp/stf/newpage_27446.html`=404、`/content/11922000/000979606.pdf`=404)。〜R4 の一次入手経路は WARP のみ。
+- **厚労省本体の公表ページと、`content/` の下のファイルは 404**(2026-07-23 実測: `www.mhlw.go.jp/stf/newpage_27446.html`=404、`/content/11922000/000979606.pdf`=404。2026-12-27 に、上の表の H28〜R4 のページと、下の直リンクのうち `content/` のもの全部で確認)。これらの入手経路は WARP。`file/…Hoikuka/` の下の 7 本(H27〜H29 の PDF 3 本・Excel 4 本)は、2026-12-27 の時点で厚労省の URL から取れ、md5 も §2・§10 と一致した。
 - WARP の実体 URL 形式: `https://warp.da.ndl.go.jp/<retrieval>/<timestamp>/<原URL>`(info:ndljp シェルページの iframe src から抽出)
 
 ### ファイル直リンク(取得済)
@@ -47,6 +47,8 @@
 - 厚労省 著作権・利用規約: https://www.mhlw.go.jp/chosakuken/index.html → `mhlw_chosakuken.html`
 
 ## 2. md5 一覧(`md5 -q`、2026-07-23)
+
+取得時の値。`*_torimatome_zentai.txt`(R7 を除く)と `mhlw_r3_shiryo_teisei.txt` は、2026-12-27 に氏名を省いたので、いまの md5 は §10 を見る。
 
 ```
 e04d2e05f34db3692f60729678549808  cfa_copyright_policy.html
@@ -127,7 +129,7 @@ f12a657ac2cb75b522287919bc7f2fb3  mhlw_r4_torimatome_zentai.pdf
 
 ## 4. 経年カバレッジ
 
-- 公表系列(4月1日時点)は **H20(2008)〜R7(2025)** まで年度インデックスにリンクあり。所管変更の境界: **〜R4=厚労省(WARP 退避のみ・原本 404)/R5〜=こども家庭庁(直取得可)**。
+- 公表系列(4月1日時点)は **H20(2008)〜R7(2025)** まで年度インデックスにリンクあり。所管変更の境界: **〜R4=厚労省(公表ページは 404。取得済みのファイル(§1・§7b)のうち、H27〜H29 の 7 本は厚労省の URL から取れ、ほかは WARP)/R5〜=こども家庭庁(直取得可)**。
 - 本取得で確保した年: **H28〜R7 の 10 年分(PDF+資料 Excel+申込者 Excel)+H27 申込者 Excel** → 市区町村別待機児童は H27〜R7 の 11 年分が手元にある。
 - 全国計の長期系列は R7 PDF p.6 の表で 2013(H25)〜2025(R7) を一括参照可(H25=22,741 → H29=26,081(ピーク) → R7=2,254)。
 - 未取得年(URL のみ・WARP シェル、pid=12862028 共通 prefix `https://warp.da.ndl.go.jp/info:ndljp/pid/12862028/www.mhlw.go.jp/`):
@@ -201,3 +203,39 @@ f12a657ac2cb75b522287919bc7f2fb3  mhlw_r4_torimatome_zentai.pdf
 - §3 の列位置表「待機児童列(合計ブロック)」は H27〜H31 の5年分が実測と 1 ずれている。独立パーサによる実測(0起点): **H27・H28=14 / H29=18 / H30・H31=15**(表の 13/17/14 は記載ズレ。R2〜R7=15 は一致)。ヘッダー行番号は全年一致。H30・H31 は R2〜R4 とシート構造が同一であることからも表側のズレと判断。実データ抽出はヘッダ文言による動的特定のため影響なし(外部錨と全一致)。
 - §3 の R7 年齢別ブロックは「0歳児・**1歳児・2歳児**・3歳以上児」の4ブロック(「1,2歳児」統合ブロックは存在しない)。最終列は BM ではなく **BL**(col 63)。R6 も同構成。
 - H29 の除外4類型は「新要領」(col 10-13)と「旧要領」(col 14-17)の2ブロック構成で、各市区町村はどちらか一方に記入(他方は「-」)。恒等式は両ブロックを中間列に含めて全行成立(新要領のみでは 113 行不成立)。
+
+## 10. 問い合わせ先の氏名の省略(2026-12-27)
+
+問い合わせ先の欄にあった担当者の氏名と直通の電話番号を、写しから省いた。氏名の所は「（氏名は省略）」、番号の所は「（番号は省略）」と書いてある。ほかの行は変えていない。
+
+| ファイル | 省いた行 | 省く前の写しの md5 | いまの写しの md5 |
+|---|---|---|---|
+| `cfa_r6_torimatome_zentai.txt` | 41・42・43 | `253886c4ab770c60c5011715580d827d` | `696ddb2e2437ce104d732b8cbec41f88` |
+| `cfa_r5_torimatome_zentai.txt` | 41・42・43 | `7a7f731fd16d41da944ccadf115e5c47` | `00af94c338d0b4c1f614105b261ef9cf` |
+| `mhlw_r4_torimatome_zentai.txt` | 5・6・8 | `25855de539baa4111ba678d60ee9ccad` | `5e632f775d2db690e2c6154192d17b79` |
+| `mhlw_r3_torimatome_zentai.txt` | 5・6・8 | `63949fc4b09b2ee568535c77440f3a86` | `28807abb8bf5f5c49c4145df403e9e13` |
+| `mhlw_r3_shiryo_teisei.txt` | 5・6・8・75・76・79 | `484fa45db0ffd35b98bd0881717be9fc` | `10af5cec0ff114dd637bb3ce39412b6b` |
+| `mhlw_r2_torimatome_zentai.txt` | 5・6・8 | `0d23f8da473e47a19ac1fde9075fdb35` | `92d584842601ec662e8bc021facc1885` |
+| `mhlw_h31_torimatome_zentai.txt` | 5・6・8 | `88225bb0dde4a7891e60d830ffaeed70` | `6b27dc5df53fa1ab06ed3049ffc4907a` |
+| `mhlw_h30_torimatome_zentai.txt` | 5・6・8 | `727a960aed9a871c27712283ecdc4f60` | `d83dcf1ef679b146db97475ef1889814` |
+| `mhlw_h29_torimatome_zentai.txt` | 5・6・8 | `fc9dcb9ebb801b07c4dab07283e53a6e` | `e2a149a92a1a74ff9212451ddd59c2b5` |
+| `mhlw_h28_torimatome_zentai.txt` | 5・6・8 | `9690cd39767bd15703b93c9955f842ed` | `223ce3f4f0769f4bbf69344d5ea2c065` |
+| `mhlw_h27_torimatome_zentai.txt` | 5・6・8 | `85e446b615ab7dd367e1cb5879fd6ae7` | `17b33cb2e7acd24f0e3a1c40eadb0f08` |
+
+| 写し | 原本の取得先 | 原本の md5 | 控え |
+|---|---|---|---|
+| `cfa_r6_torimatome_zentai.txt` | https://www.cfa.go.jp/assets/contents/node/basic_page/field_ref_resources/4ddf7d00-3f9a-4435-93a4-8e6c204db16c/82ad22fe/20240829_policies_hoiku_torimatome_r6_02.pdf | `5972d07b4d9e4bfd7b284281a2d848b8` | https://web.archive.org/web/20261028121740id_/https://www.cfa.go.jp/assets/contents/node/basic_page/field_ref_resources/4ddf7d00-3f9a-4435-93a4-8e6c204db16c/82ad22fe/20240829_policies_hoiku_torimatome_r6_02.pdf |
+| `cfa_r5_torimatome_zentai.txt` | https://www.cfa.go.jp/assets/contents/node/basic_page/field_ref_resources/f699fe5b-bf3d-46b1-8028-c5f450718d1a/7803b525/20230901_policies_hoiku_torimatome_r5_02.pdf | `8e06b8913a77870aa5fcf0fa3c879e35` | https://web.archive.org/web/20260723141931id_/https://www.cfa.go.jp/assets/contents/node/basic_page/field_ref_resources/f699fe5b-bf3d-46b1-8028-c5f450718d1a/7803b525/20230901_policies_hoiku_torimatome_r5_02.pdf |
+| `mhlw_r4_torimatome_zentai.txt` | https://www.mhlw.go.jp/content/11922000/000979606.pdf | `f12a657ac2cb75b522287919bc7f2fb3` | https://warp.da.ndl.go.jp/20230423/20230403154716/www.mhlw.go.jp/content/11922000/000979606.pdf |
+| `mhlw_r3_torimatome_zentai.txt` | https://www.mhlw.go.jp/content/11922000/000821949.pdf | `0cac7daf8da6e09dff3e152416b685e4` | https://warp.da.ndl.go.jp/20230423/20230404180254/www.mhlw.go.jp/content/11922000/000821949.pdf |
+| `mhlw_r3_shiryo_teisei.txt` | https://www.mhlw.go.jp/content/11922000/000841595.pdf | `739a4e7370a2f4074d9d19d6d385c205` | https://warp.da.ndl.go.jp/20230423/20230404180254/www.mhlw.go.jp/content/11922000/000841595.pdf |
+| `mhlw_r2_torimatome_zentai.txt` | https://www.mhlw.go.jp/content/11922000/000678692.pdf | `0b015b2a051501fa7ef52a2cd316c50d` | https://warp.da.ndl.go.jp/20230423/20230404180459/www.mhlw.go.jp/content/11922000/000678692.pdf |
+| `mhlw_h31_torimatome_zentai.txt` | https://www.mhlw.go.jp/content/11907000/000544879.pdf | `8d2025bc27ce41a9825f97017dbd3bf9` | https://warp.da.ndl.go.jp/20230423/20230404180622/www.mhlw.go.jp/content/11907000/000544879.pdf |
+| `mhlw_h30_torimatome_zentai.txt` | https://www.mhlw.go.jp/content/11907000/000350592.pdf | `43a4a664ff502d3b7c5ec0ddc233c24c` | https://warp.da.ndl.go.jp/20230423/20230404180750/www.mhlw.go.jp/content/11907000/000350592.pdf |
+| `mhlw_h29_torimatome_zentai.txt` | https://www.mhlw.go.jp/file/04-Houdouhappyou-11907000-Koyoukintoujidoukateikyoku-Hoikuka/0000176121.pdf | `6ada934566118c77c55d4ba8bf2769c7` | https://warp.da.ndl.go.jp/20230423/20230404180942/www.mhlw.go.jp/file/04-Houdouhappyou-11907000-Koyoukintoujidoukateikyoku-Hoikuka/0000176121.pdf |
+| `mhlw_h28_torimatome_zentai.txt` | https://www.mhlw.go.jp/file/04-Houdouhappyou-11907000-Koyoukintoujidoukateikyoku-Hoikuka/0000098603_2.pdf | `1fb98dbe8dcef160dd2edb35d820dddc` | https://warp.da.ndl.go.jp/20230423/20230404193932/www.mhlw.go.jp/file/04-Houdouhappyou-11907000-Koyoukintoujidoukateikyoku-Hoikuka/0000098603_2.pdf |
+| `mhlw_h27_torimatome_zentai.txt` | https://www.mhlw.go.jp/file/04-Houdouhappyou-11907000-Koyoukintoujidoukateikyoku-Hoikuka/0000098603.pdf | `655ab5743072f2d78c2038db214ee77c` | https://warp.da.ndl.go.jp/20230423/20230423040213/www.mhlw.go.jp/file/04-Houdouhappyou-11907000-Koyoukintoujidoukateikyoku-Hoikuka/0000098603.pdf |
+
+- txt は、原本の PDF を `pdftotext -layout`(poppler 26.12.0)で書き出したもの。同じ書き出しをやり直すと「省く前の写し」と一致する
+- 控えは、2026-12-27 に取った実体の md5 が「原本の md5」と一致した。インターネット・アーカイブの控えは gzip で届くことがあるので、`curl -L --compressed` で取る
+- 「原本の取得先」のうち厚生労働省の URL は、`content/` の下の 6 本(平成30年〜令和4年)が 404 になっている。`file/` の下の 3 本(平成27〜29年)は取れ、md5 も表と一致した(どちらも 2026-12-27)。9 本とも、控えは国立国会図書館 WARP にある

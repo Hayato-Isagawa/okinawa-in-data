@@ -2,6 +2,7 @@
  * 統計でみる市区町村のすがた2026 C経済基盤から課税対象所得(市町村別)を抽出。
  *
  * 入力: raw/sugata-c.xls(総務省統計局、旧 .xls 形式)
+ *   ファイルの情報に個人名が入っているため、リポには置かない。取得先と md5 は raw/ACQUISITION.md
  * 出力: data.csv(41市町村、コード昇順)
  *
  * 列マッピング(ヘッダ10行、実測で確認):
@@ -26,7 +27,13 @@ const datasetDir = path.resolve(
   "data/datasets/kazei-shotoku-okinawa-shichoson"
 );
 
-const rows = readSheetRows(path.join(datasetDir, "raw/sugata-c.xls"));
+const source = path.join(datasetDir, "raw/sugata-c.xls");
+if (!fs.existsSync(source)) {
+  throw new Error(
+    `原本が無い: ${source}\n次の URL から取得して置く(控えと md5 は raw/ACQUISITION.md): https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040463586&fileKind=0`
+  );
+}
+const rows = readSheetRows(source);
 const byCode = collectOkinawaRows(rows, 7);
 const munis = loadOkinawaMunicipalities();
 

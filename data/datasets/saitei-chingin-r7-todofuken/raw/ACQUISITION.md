@@ -379,3 +379,25 @@ e-Gov 法令検索の法令データは <https://laws.e-gov.go.jp/> のサイト
 5. **`r5_meyasu_seido_zenin_kyogikai_houkoku.pdf` は `pdftotext` が `Syntax Error: Can't get Fields array` を出す**
    (フォームフィールドの不整合)。**本文テキストの抽出自体は正常**(56KB、逐語照合に使用可)
 6. `.gitignore` は変更していない。raw/ 合計 3.3MB(うち PDF が約 1.8MB)。他データセットの前例にならい PDF を除外するかは収録時に判断すること
+
+## 問い合わせ先の氏名の省略(2026-12-27)
+
+問い合わせ先の欄にあった担当者の氏名と直通の電話番号を、写しから省いた。氏名の所は「（氏名は省略）」、番号の所は「（番号は省略）」と書いてある。ほかの行は変えていない。
+
+| ファイル | 省いた行 | 省く前の写しの md5 | いまの写しの md5 |
+|---|---|---|---|
+| `mhlw_r2_meyasu_press.html` | 561・562・563 | `ad6c05185a861020f41639eb7572530b` | `7445bd66376cc9d90e0504046abf9bc3` |
+| `mhlw_r7_meyasu_toushin_press.html` | 561・562・564 | `1c597fa733e2b69b69620a08d25f0408` | `b92c299686c6a232069c27940bfbfae9` |
+| `mhlw_r7_zen_todofuken_toushin_press.html` | 562・564 | `23e0472735bb42feec67e89fb75972ba` | `f2f6666fed8e1883a4dcf08ed8a6707b` |
+| `mhlw_r8_meyasu_toushin_press.html` | 561・562・564 | `e21ad4b52ab0caf6591dbc86e9a00274` | `127845457f18c40129a914b34b919fd5` |
+
+| 写し | 原本の取得先 | 原本の md5 | 控え |
+|---|---|---|---|
+| `mhlw_r2_meyasu_press.html` | https://www.mhlw.go.jp/stf/newpage_12604.html | `ad6c05185a861020f41639eb7572530b` | https://web.archive.org/web/20260803224630id_/https://www.mhlw.go.jp/stf/newpage_12604.html |
+| `mhlw_r7_meyasu_toushin_press.html` | https://www.mhlw.go.jp/stf/newpage_60788.html | `1c597fa733e2b69b69620a08d25f0408` | 無し(下の注) |
+| `mhlw_r7_zen_todofuken_toushin_press.html` | https://www.mhlw.go.jp/stf/newpage_63030.html | `23e0472735bb42feec67e89fb75972ba` | https://web.archive.org/web/20260817230726id_/https://www.mhlw.go.jp/stf/newpage_63030.html |
+| `mhlw_r8_meyasu_toushin_press.html` | https://www.mhlw.go.jp/stf/newpage_74920.html | `e21ad4b52ab0caf6591dbc86e9a00274` | https://web.archive.org/web/20260808102756id_/https://www.mhlw.go.jp/stf/newpage_74920.html |
+
+- HTML は取得したページそのものなので、「原本の md5」と「省く前の写しの md5」は同じ値になる
+- 控えは、2026-12-27 に取った実体の md5 が「原本の md5」と一致した。インターネット・アーカイブの控えは gzip で届くことがあるので、`curl -L --compressed` で取る
+- `mhlw_r7_meyasu_toushin_press.html` には、バイト一致する控えが無い。最も近い https://web.archive.org/web/20260511060448id_/https://www.mhlw.go.jp/stf/newpage_60788.html は、共通メニューのリンク 3 か所だけが違い、本文は同じ
