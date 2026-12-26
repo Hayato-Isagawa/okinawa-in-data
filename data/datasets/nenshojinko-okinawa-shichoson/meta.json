@@ -61,6 +61,6 @@
   "changelog": [
     { "date": "2026-07-05", "description": "初版作成(令和7年1月1日現在分)" }
   ],
-  "relatedDatasets": ["jinko-setai-okinawa-shichoson", "shugaku-enjo-r5-okinawa-shichoson"],
+  "relatedDatasets": ["jinko-setai-okinawa-shichoson", "shugaku-enjo-r6-okinawa-shichoson"],
   "status": "published"
 }
