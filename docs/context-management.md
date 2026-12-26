@@ -301,16 +301,16 @@ ADR は **不変** が原則。決定が覆ったら新規 ADR を起こし、�
 
 ### 圧縮直前の準備
 
-`.claude/hooks/pre-compact.sh` が自動的に以下を会話に dump する:
+`.claude/hooks/pre-compact.sh` が以下を要約への指示として渡す(10,000 文字を超えた分は切られる):
 
 - `.claude/state/active.md` の内容(現在のセッション状態)
 - git の uncommitted / staged / untracked ファイル一覧
 
-これにより、圧縮後のサマリにも必ず active.md への参照とファイル変更状態が含まれる。
+active.md への参照とファイル変更状態を圧縮後のサマリに残すための指示で、必ず残るとは限らない。active.md が長いと、後に出るファイル変更状態から先に切られる。
 
 ### 圧縮直後の復元
 
-`.claude/hooks/post-compact.sh` が「active.md を読み直せ」というリマインダーを出す。圧縮後は最初に `.claude/state/active.md` を読むことで、ファイル化されている決定と進行状態を復元できる。
+`.claude/hooks/post-compact.sh` が「active.md を読み直せ」というリマインダーを出す。自動の圧縮ではこの出力は Claude に届かないので、圧縮の後は自分で `.claude/state/active.md` を最初に読む。そうすれば、ファイル化されている決定と進行状態を復元できる。
 
 ## サブエージェント運用との連携
 
