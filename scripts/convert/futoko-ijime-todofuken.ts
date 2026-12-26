@@ -9,6 +9,7 @@
  *
  * 抽出規則:
  * - 行の同定はコード列(01〜47、全国=00)。参考行(前年度)はコードが無いため自然に除外
+ * - 表の年度は参考行で確かめる(PREVIOUS_YEAR)。表の題とシート名には年度が無い
  * - 列は見出しの文字で確かめる(FUTOKO_COLUMNS・IJIME_COLUMNS)。表の列は年度で動く —
  *   令和7年度のいじめの表は特別支援学校の内訳が 3 列増え、「計」と「1,000人当たり」が
  *   3 列右へ移った。令和6年度の列の位置のまま読むと、沖縄県は「6件・31.0」になり、整数と率の
@@ -88,6 +89,20 @@ function assertHeadings(
   }
 }
 
+/** 参考行に書かれた前年度。次の年度の表へ差し替えるときは、ここも 1 年進める */
+const PREVIOUS_YEAR = "令和6年度";
+
+function assertYear(file: string, rows: unknown[][]): void {
+  const years = rows
+    .map((row) => String(row[1] ?? "").trim())
+    .filter((name) => name.endsWith("年度"));
+  if (years.join("/") !== PREVIOUS_YEAR) {
+    throw new Error(
+      `${file}: 参考行の年度 "${years.join("/")}" ≠ "${PREVIOUS_YEAR}"`
+    );
+  }
+}
+
 function readRowsByCode(
   file: string,
   sheetName: string,
@@ -102,6 +117,7 @@ function readRowsByCode(
     header: 1,
     raw: true,
   });
+  assertYear(file, rows);
   const byCode = new Map<string, unknown[]>();
   for (const row of rows) {
     const code = String(row[0] ?? "").trim();
