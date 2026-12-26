@@ -62,6 +62,7 @@ data/datasets/jido-fuyo-teate-keinen/raw/*.pdf
 data/datasets/hoiku-taiki-keinen/raw/*.xlsx
 data/datasets/hoiku-taiki-keinen/raw/*.pdf
 data/datasets/hoiku-taiki-r7-okinawa-shichoson/raw/*.xlsx
+data/datasets/hoiku-taiki-r8-okinawa-shichoson/raw/*.xlsx
 # 社会生活基本調査の Excel/PDF(e-Stat・stat.go.jp から statInfId で
 # 再取得可能。監査痕跡は raw/ の抽出テキスト+ACQUISITION.md の md5 錨)
 data/datasets/suimin-jikan-keinen/raw/*.xlsx
@@ -82,12 +83,20 @@ data/datasets/katei-zosho-r7-todofuken/raw/*_25a.xlsx
 !data/datasets/katei-zosho-r7-todofuken/raw/47p_25a.xlsx
 !data/datasets/katei-zosho-r7-todofuken/raw/47m_25a.xlsx
 data/datasets/katei-zosho-r7-todofuken/raw/*.pdf
+data/datasets/katei-zosho-r8-todofuken/raw/*_26a.xlsx
+!data/datasets/katei-zosho-r8-todofuken/raw/47p_26a.xlsx
+!data/datasets/katei-zosho-r8-todofuken/raw/47m_26a.xlsx
 # 人口動態統計の年次 Excel・公表 PDF(mhlw.go.jp から再取得可能。監査痕跡は
 # raw/ACQUISITION.md の URL 対応表 + checksums.md5 + 抽出テキスト、および
 # raw/estat_4-5_tfr_crosscheck.md(e-Stat 表4-5 との突合値))
 data/datasets/jinko-dotai-r6-todofuken/raw/*.xls
 data/datasets/jinko-dotai-r6-todofuken/raw/*.xlsx
 data/datasets/jinko-dotai-r6-todofuken/raw/*.pdf
+data/datasets/jinko-dotai-r7-todofuken/raw/*.xlsx
+# 住民基本台帳の令和8年1月1日現在の Excel(ファイルの情報に個人名が入っているため置かない。
+# e-Stat から再取得可能。監査痕跡は raw/ACQUISITION.md の URL・md5 + 抽出テキスト)
+data/datasets/jinko-setai-okinawa-shichoson/raw/juki-2603.xlsx
+data/datasets/nenshojinko-okinawa-shichoson/raw/juki-2604.xlsx
 # 問題行動・不登校等調査(中途退学)の統計表 Excel・公表 PDF(e-Stat / mext.go.jp から
 # 再取得可能。監査痕跡は raw/ACQUISITION.md の statInfId + checksums.md5 + 抽出テキスト)
 data/datasets/chuto-taigaku-r6-todofuken/raw/*.xlsx

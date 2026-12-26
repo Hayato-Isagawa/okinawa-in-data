@@ -50,7 +50,7 @@ export const INDICATORS: Indicator[] = [
   },
   {
     key: "okinawa-nensho-ratio",
-    label: "年少人口割合(令和7年1月)",
+    label: "年少人口割合(令和8年1月)",
     tab: "okinawa",
     datasetId: "nenshojinko-okinawa-shichoson",
     column: "年少人口割合",
@@ -80,12 +80,12 @@ export const INDICATORS: Indicator[] = [
   },
   {
     key: "okinawa-hoiku-taiki",
-    label: "待機児童率(令和7年4月)",
+    label: "待機児童率(令和8年4月)",
     tab: "okinawa",
-    datasetId: "hoiku-taiki-r7-okinawa-shichoson",
+    datasetId: "hoiku-taiki-r8-okinawa-shichoson",
     column: "待機児童率",
     legendNote:
-      "申込者数の少ない町村では数人の違いで率が大きく動くため、実数(待機児童数)と合わせて読んでください。渡名喜村は申込者数0のため塗り分け対象外です。",
+      "申込者数の少ない町村では数人の違いで率が大きく動くため、実数(待機児童数)と合わせて読んでください。令和8年は与那国町(36人中11人)と伊平屋村(54人中9人)の率が大きく、ほかの市町村は待機児童がいてもほぼ同じ色になります。渡名喜村は申込者数0のため塗り分け対象外です。",
   },
   {
     key: "okinawa-heikin-jumyo-male",
@@ -251,15 +251,15 @@ export const INDICATORS: Indicator[] = [
   },
   {
     key: "national-shussho-ritsu",
-    label: "合計特殊出生率(令和6年)",
+    label: "合計特殊出生率(令和7年)",
     tab: "national",
-    datasetId: "jinko-dotai-r6-todofuken",
+    datasetId: "jinko-dotai-r7-todofuken",
     column: "合計特殊出生率",
     trend: {
       datasetId: "jinko-dotai-keinen",
       xColumn: "年",
       yColumns: ["合計特殊出生率_沖縄", "合計特殊出生率_全国"],
-      note: "合計特殊出生率は分母に用いる女性人口が年により異なります(2014年までの国勢調査年以外は女性の総人口、2016年以降は日本人女性人口、2015年・2020年は各歳別)。折れ線には算出方法の違いが含まれるため、年ごとの算出方法は出典の表の備考列で確認してください。",
+      note: "合計特殊出生率は分母に用いる女性人口が年により異なります(2014年までの国勢調査年以外は女性の総人口、2016年以降は日本人女性人口、2015年・2020年・2025年は各歳別)。折れ線には算出方法の違いが含まれるため、年ごとの算出方法は出典の表の備考列で確認してください。",
     },
   },
   {

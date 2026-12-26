@@ -90,12 +90,12 @@ export const PROFILE_SECTIONS: Array<{
       {
         datasetId: "jinko-setai-okinawa-shichoson",
         column: "出生者数",
-        label: "出生者数(令和6年)",
+        label: "出生者数(令和7年)",
       },
       {
         datasetId: "jinko-setai-okinawa-shichoson",
         column: "死亡者数",
-        label: "死亡者数(令和6年)",
+        label: "死亡者数(令和7年)",
       },
       {
         datasetId: "nenshojinko-okinawa-shichoson",

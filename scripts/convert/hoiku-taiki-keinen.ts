@@ -1,9 +1,10 @@
 /**
- * 保育所等関連状況取りまとめ — 待機児童数の推移 沖縄県・全国(平成27〜令和7年・各年4月1日時点)。
+ * 保育所等関連状況取りまとめ — 待機児童数の推移 沖縄県・全国(平成27〜令和8年・各年4月1日時点)。
  *
- * 入力: raw/ の各年「（参考）申込者の状況」Excel 11ファイル
+ * 入力: raw/ の各年「（参考）申込者の状況」Excel 12ファイル
+ *   (令和8年は単年データセット hoiku-taiki-r8-okinawa-shichoson の raw/ にある)
  *   (令和5年〜=こども家庭庁、〜令和4年=厚生労働省・国立国会図書館 WARP 保存)
- * 出力: data.csv(11行 × 待機児童数 沖縄県計/全国 + 備考)
+ * 出力: data.csv(12行 × 待機児童数 沖縄県計/全国 + 備考)
  *
  * 抽出規則:
  * - 沖縄県計 = 県内41市町村行の合算(このシートは全市区町村を列挙するため合算=県全体。
@@ -13,11 +14,11 @@
  *   広くなる見直し=断層)を付す
  * 検証(全年):
  * - lib/hoiku-taiki-excel が全市区町村行で恒等式 申込者数=Σ(内訳)+待機児童 を assert
- * - 全国値を令和7年公表 PDF p.6「待機児童数の推移」表と全11年突合
- * - 沖縄県計を各年公表 PDF の都道府県別表と全11年突合(平成27年は平成27年公表 PDF、
+ * - 全国値を令和8年公表 PDF p.6「待機児童数の推移」表と全12年突合
+ * - 沖縄県計を各年公表 PDF の都道府県別表と全12年突合(平成27年は平成27年公表 PDF、
  *   令和2・5年は翌年 PDF の前年列)
  * - 那覇市を独立取得時の読み取り値と突合
- * - 令和7年は単年データセット(hoiku-taiki-r7-okinawa-shichoson)の data.csv と接続 assert
+ * - 令和7・8年は単年データセット(hoiku-taiki-r7 / r8-okinawa-shichoson)の data.csv と接続 assert
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -134,6 +135,15 @@ const YEARS = [
     naha: 17,
     note: "",
   },
+  {
+    label: "令和8年",
+    file: "../../hoiku-taiki-r8-okinawa-shichoson/raw/cfa_r8_teiin_moshikomi.xlsx",
+    title: "令和8年4月1日",
+    oki: 78,
+    national: 2435,
+    naha: 15,
+    note: "",
+  },
 ];
 
 const muniNames = new Set(loadOkinawaMunicipalities().map((m) => m.name));
@@ -162,31 +172,35 @@ const out = YEARS.map((y) => {
   return [y.label, String(okiSum), String(national), y.note];
 });
 
-// 経年⇔単年の接続: 令和7年の沖縄県計 = 単年データセットの41市町村合算
-const tanenCsv = parseCsv(
-  fs.readFileSync(
-    path.resolve(
-      process.cwd(),
-      "data/datasets/hoiku-taiki-r7-okinawa-shichoson/data.csv"
-    ),
-    "utf-8"
-  )
-);
-const taikiCol = tanenCsv[0].indexOf("待機児童");
-if (taikiCol === -1) throw new Error("単年 data.csv に待機児童列が無い");
-const tanenSum = tanenCsv.slice(1).reduce((a, r) => a + Number(r[taikiCol]), 0);
-const r7 = out[out.length - 1];
-if (tanenSum !== Number(r7[1])) {
-  throw new Error(
-    `接続 assert 失敗: 単年合算 ${tanenSum} ≠ 経年 令和7年 ${r7[1]}`
+// 経年⇔単年の接続: 沖縄県計 = 単年データセットの41市町村合算
+for (const [label, id] of [
+  ["令和7年", "hoiku-taiki-r7-okinawa-shichoson"],
+  ["令和8年", "hoiku-taiki-r8-okinawa-shichoson"],
+]) {
+  const tanenCsv = parseCsv(
+    fs.readFileSync(
+      path.resolve(process.cwd(), `data/datasets/${id}/data.csv`),
+      "utf-8"
+    )
   );
+  const taikiCol = tanenCsv[0].indexOf("待機児童");
+  if (taikiCol === -1) throw new Error(`${id}: data.csv に待機児童列が無い`);
+  const tanenSum = tanenCsv
+    .slice(1)
+    .reduce((a, r) => a + Number(r[taikiCol]), 0);
+  const keinen = out.find((r) => r[0] === label);
+  if (tanenSum !== Number(keinen?.[1])) {
+    throw new Error(
+      `接続 assert 失敗: 単年合算 ${tanenSum} ≠ 経年 ${label} ${keinen?.[1]}`
+    );
+  }
 }
 
 fs.writeFileSync(
   path.join(datasetDir, "data.csv"),
   toCsv([["年", "待機児童数_沖縄", "待機児童数_全国", "備考"], ...out])
 );
-console.log(`書き出し: ${out.length} 行(平成27〜令和7年・各年4月1日時点)`);
+console.log(`書き出し: ${out.length} 行(平成27〜令和8年・各年4月1日時点)`);
 for (const r of out) {
   console.log(`${r[0]}: 沖縄${r[1]} 全国${r[2]}${r[3] ? " ※" + r[3] : ""}`);
 }
