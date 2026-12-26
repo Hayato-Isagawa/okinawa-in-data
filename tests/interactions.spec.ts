@@ -1182,12 +1182,12 @@ test.describe("トップの数字の章の図", () => {
     expect((await notes.textContent())!.trim()).toBe(unlisted[0]);
   });
 
-  test("5 教科の点の位置・値・表と、下回る教科の数は CSV に一致する", async ({
+  test("4 教科の点の位置・値・表と、下回る教科の数は CSV に一致する", async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    const lines = csv("gakuryoku-chosa-r7-todofuken");
+    const lines = csv("gakuryoku-chosa-r8-todofuken");
     const subjects = lines[0].slice(1);
     const okinawa = lines.find((l) => l[0] === "沖縄県")!;
     const national = lines.find((l) => l[0] === "全国（公立）")!;
@@ -1256,7 +1256,7 @@ test.describe("トップの数字の章の図", () => {
   });
 
   for (const width of [320, 390, 768, 1280]) {
-    test(`${width}px で、5 教科の値の札が図に収まり、互いに重ならない`, async ({
+    test(`${width}px で、4 教科の値の札が図に収まり、互いに重ならない`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 800 });
@@ -1296,7 +1296,7 @@ test.describe("トップの数字の章の図", () => {
     });
   }
 
-  test("5 教科の図は、動きを許す設定ではスクロールに合わせて現れ、点の位置はどこで止めても値の位置のまま", async ({
+  test("4 教科の図は、動きを許す設定ではスクロールに合わせて現れ、点の位置はどこで止めても値の位置のまま", async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -1313,7 +1313,7 @@ test.describe("トップの数字の章の図", () => {
           return `${el.classList[0]} ${el.classList[1] ?? ""} / ${s.animationName} / ${s.animationTimeline}`;
         })
       );
-    expect(animated.length).toBe(15);
+    expect(animated.length).toBe(12);
     for (const line of animated) {
       expect(line).toMatch(
         /^(subjects-dot subjects-dot-okinawa \/ subjects-pop|subjects-line  \/ subjects-fade|display-en subjects-value \/ subjects-fade) \/ --subjects$/
@@ -1372,7 +1372,7 @@ test.describe("トップの数字の章の図", () => {
       return out;
     });
     for (const { name, rows } of states) {
-      expect(rows.length, name).toBe(5);
+      expect(rows.length, name).toBe(4);
       for (const row of rows) {
         // 点の中心と線の両端は、どの位置でも値の位置(scale で縮んでも中心は動かない)
         expect(row.dotOff, name).toBeLessThan(0.005);
@@ -1388,7 +1388,7 @@ test.describe("トップの数字の章の図", () => {
     }
   });
 
-  test("動きを減らす設定と印刷では、5 教科の図は最初から最終の状態", async ({
+  test("動きを減らす設定と印刷では、4 教科の図は最初から最終の状態", async ({
     page,
   }) => {
     for (const media of [

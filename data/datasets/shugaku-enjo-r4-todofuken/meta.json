@@ -66,6 +66,6 @@
     { "date": "2026-07-05", "description": "初版作成(令和4年度分)" },
     { "date": "2026-11-02", "description": "利用規約の表記を、文部科学省の利用規約の改正(2026-08-17、準拠先が公共データ利用規約(第1.0版)に変更)に合わせて更新" }
   ],
-  "relatedDatasets": ["gakuryoku-chosa-r7-todofuken", "shugaku-enjo-keinen", "kodomo-chosa-konkyu-keinen", "shugaku-enjo-r5-okinawa-shichoson"],
+  "relatedDatasets": ["gakuryoku-chosa-r8-todofuken", "shugaku-enjo-keinen", "kodomo-chosa-konkyu-keinen", "shugaku-enjo-r5-okinawa-shichoson"],
   "status": "published"
 }

@@ -21,8 +21,8 @@ const datasets = getAllDatasets().filter(
   (d) => d.themes.includes("education") || d.themes.includes("poverty"),
 );
 
-// --- 可視化1: 学テ 沖縄県 vs 全国(公立) (gakuryoku-chosa-r7-todofuken) ---
-const GAKUTE_ID = "gakuryoku-chosa-r7-todofuken";
+// --- 可視化1: 学テ 沖縄県 vs 全国(公立) (gakuryoku-chosa-r8-todofuken) ---
+const GAKUTE_ID = "gakuryoku-chosa-r8-todofuken";
 const gakute = getDatasetRows(GAKUTE_ID);
 const subjects = gakute.header.slice(1); // 小学校国語〜中学校数学
 const compareTargets = ["全国（公立）", "沖縄県"];
@@ -68,11 +68,11 @@ const gakuteColumns = (width: number) =>
 const gakuteSvg = responsiveChartHtml({
   wide: gakuteColumns(640),
   mid: gakuteColumns(MID_CHART_WIDTH),
-  // 狭い幅では教科名 5 つが横に並ばないので、教科ごとの横棒にする。左の余白は教科名
+  // 狭い幅では教科名 4 つが横に並ばないので、教科ごとの横棒にする。左の余白は教科名
   // (最長 5 文字)の分
   narrow: renderPlotSvg({
     width: NARROW_CHART_WIDTH,
-    height: 388,
+    height: 325,
     marginLeft: 96,
     marginRight: 16,
     marginBottom: 52,
@@ -139,19 +139,19 @@ const pctCol = (name: string, description: string) => ({
   </p>
 
   <section aria-labelledby="gakute-heading" class="mt-12">
-    <h2 id="gakute-heading" class="text-2xl font-bold">学力: 沖縄県と全国の平均正答率(令和7年度)</h2>
+    <h2 id="gakute-heading" class="text-2xl font-bold">学力: 沖縄県と全国の平均正答率(令和8年度)</h2>
     <p class="mt-3">
-      令和7年度の全国学力・学習状況調査では、沖縄県の平均正答率は小・中いずれの教科でも全国(公立)平均を下回っています。差が最も大きいのは中学校数学(全国 48.3% に対し沖縄県 38%)です。
+      令和8年度の全国学力・学習状況調査では、小学校の国語・算数と中学校の国語・数学の4教科とも、沖縄県の平均正答率は全国(公立)平均を下回っています。差が最も大きいのは中学校数学(全国 57.0% に対し沖縄県 47%)です。問題の難しさは年度の間で厳密にはそろえられておらず、出題内容も異なるため、前の年度の正答率とは単純に比べられません。
     </p>
     <ChartFigure
       svg={gakuteSvg}
       title="沖縄県と全国(公立)の平均正答率"
-      caption="令和7年度 全国学力・学習状況調査の教科別平均正答率。沖縄県は整数、全国は小数第1位で公表されている。"
+      caption="令和8年度 全国学力・学習状況調査の教科別平均正答率。沖縄県は整数、全国は小数第1位で公表されている。"
       tableAnchor="#gakute-table"
     />
     <DataTable
       id="gakute-table"
-      caption="沖縄県と全国(公立)の平均正答率(令和7年度、%)"
+      caption="沖縄県と全国(公立)の平均正答率(令和8年度、%)"
       columns={[
         stringCol("区分", "全国(公立)・沖縄県"),
         ...subjects.map((s) => pctCol(s, `${s}の平均正答率`)),

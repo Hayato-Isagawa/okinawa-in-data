@@ -119,16 +119,16 @@ export const INDICATORS: Indicator[] = [
   },
   {
     key: "national-gakute-sho-kokugo",
-    label: "学力調査 小学校国語(令和7年度)",
+    label: "学力調査 小学校国語(令和8年度)",
     tab: "national",
-    datasetId: "gakuryoku-chosa-r7-todofuken",
+    datasetId: "gakuryoku-chosa-r8-todofuken",
     column: "小学校国語",
   },
   {
     key: "national-gakute-sho-sansu",
-    label: "学力調査 小学校算数(令和7年度)",
+    label: "学力調査 小学校算数(令和8年度)",
     tab: "national",
-    datasetId: "gakuryoku-chosa-r7-todofuken",
+    datasetId: "gakuryoku-chosa-r8-todofuken",
     column: "小学校算数",
   },
   {
@@ -140,16 +140,16 @@ export const INDICATORS: Indicator[] = [
   },
   {
     key: "national-gakute-chu-kokugo",
-    label: "学力調査 中学校国語(令和7年度)",
+    label: "学力調査 中学校国語(令和8年度)",
     tab: "national",
-    datasetId: "gakuryoku-chosa-r7-todofuken",
+    datasetId: "gakuryoku-chosa-r8-todofuken",
     column: "中学校国語",
   },
   {
     key: "national-gakute-chu-sugaku",
-    label: "学力調査 中学校数学(令和7年度)",
+    label: "学力調査 中学校数学(令和8年度)",
     tab: "national",
-    datasetId: "gakuryoku-chosa-r7-todofuken",
+    datasetId: "gakuryoku-chosa-r8-todofuken",
     column: "中学校数学",
   },
   {
@@ -178,7 +178,7 @@ export const INDICATORS: Indicator[] = [
   },
   {
     key: "national-futoko",
-    label: "不登校 小中1,000人当たり(令和6年度)",
+    label: "不登校 小中1,000人当たり(令和7年度)",
     tab: "national",
     datasetId: "futoko-ijime-todofuken",
     column: "1000人当たり不登校児童生徒数(小中計)",

@@ -3,7 +3,8 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
 /**
  * 用語集: サイトで使う統計・制度用語を「平易な説明+一次資料の定義」で解説する。
- * 定義の逐語引用は e-Gov 法令 API・各府省の公表資料から取得・照合済み(2026-07-06)。
+ * 定義の逐語引用は e-Gov 法令 API・各府省の公表資料から取得・照合済み(2026-07-06。
+ * 不登校の調査の注記は 2026-12-25)。
  * 平易な説明は本サイトの編集文であり、正確な定義は各引用・出典を参照。
  */
 const terms = [
@@ -149,9 +150,12 @@ const terms = [
   <section id="futoko" class="mt-10">
     <h2 class="text-xl font-bold">不登校</h2>
     <p class="mt-2">
-      文部科学省の調査(児童生徒の問題行動・不登校等生徒指導上の諸課題に関する調査)では、<strong>年度間に30日以上欠席</strong>した児童生徒のうち、何らかの心理的・情緒的・身体的・社会的な要因や背景により登校しない(したくてもできない)状態にある人を指し、<strong>病気や経済的理由による欠席は除きます</strong>(同調査結果の注記(注4)による。原本
-      PDF の技術的制約により、この項目は逐語引用でなく照合済みの要約で示しています)。
+      文部科学省の調査(児童生徒の問題行動・不登校等生徒指導上の諸課題に関する調査)では、<strong>年度間に30日以上欠席</strong>した児童生徒のうち、何らかの心理的・情緒的・身体的・社会的な要因や背景により登校しない(したくてもできない)状態にある人を指し、<strong>病気や経済的理由による欠席は除きます</strong>。
     </p>
+    <blockquote class="mt-3 border-l-4 py-1 pl-4 text-sm" style="border-color: var(--color-line); color: var(--color-sub);">
+      「不登校」には，何らかの心理的，情緒的，身体的，あるいは社会的要因・背景により，児童生徒が登校しないあるいはしたくともできない状況にある者（ただし，「病気」や「経済的理由」による者を除く。）を計上。
+      <span class="mt-1 block text-xs">— 文部科学省「令和7年度児童生徒の問題行動・不登校等生徒指導上の諸課題に関する調査 <a href="https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040534220&fileKind=0" class="link-underline" style="color: var(--color-accent);" rel="noopener noreferrer" target="_blank">表(4-1)の Excel</a>」(注3)③(2026年12月25日取得)</span>
+    </blockquote>
     <blockquote class="mt-3 border-l-4 py-1 pl-4 text-sm" style="border-color: var(--color-line); color: var(--color-sub);">
       「不登校」　「病気」や「経済的理由」以外の何かしらの理由で、登校しない（できない）ことにより長期欠席した者。
       <span class="mt-1 block text-xs">— 文部科学省「<a href="https://www.mext.go.jp/b_menu/toukei/chousa01/kihon/yougo/1288105.htm" class="link-underline" style="color: var(--color-accent);" rel="noopener noreferrer" target="_blank">学校基本調査 用語の解説</a>」(類似の定義を持つ別調査の用語解説。2026年7月6日取得)</span>
@@ -176,6 +180,6 @@ const terms = [
   </section>
 
   <p class="mt-12 text-sm" style="color: var(--color-sub);">
-    定義の引用は e-Gov 法令検索・各府省の公表資料から取得し、原文と照合しています(2026年7月6日)。用語の追加リクエストや誤りの指摘は「<a href="/about/" class="link-underline" style="color: var(--color-accent);">このサイトについて</a>」をご覧ください。
+    定義の引用は e-Gov 法令検索・各府省の公表資料から取得し、原文と照合しています(2026年7月6日。不登校の調査の引用は2026年12月25日)。用語の追加リクエストや誤りの指摘は「<a href="/about/" class="link-underline" style="color: var(--color-accent);">このサイトについて</a>」をご覧ください。
   </p>
 </BaseLayout>
