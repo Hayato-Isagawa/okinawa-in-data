@@ -17,7 +17,7 @@
 
 **Node の版・`package.json` の `packageManager`・Cloudflare のビルド変数 `NODE_VERSION` のどれかを変えるときは、先に
 [`docs/node-upgrade.md`](docs/node-upgrade.md) を読む**(版上げをやめるとき、プレビューか `main` のビルドが落ちたとき、途中から引き継ぐとき、Worker Previews に切り替えるときも)。
-`.tool-versions` を上げても、Cloudflare のビルドの版は変わらない。同じ文書の手順 1 から手順 2 の確認までの間は、手で `main` に入れない。
+`.tool-versions` を上げても、Cloudflare のビルドの版は変わらない。同じ文書の手順 1 から手順 2 の確認まで(やめるときは、元の版に戻したのを確かめるまで)の間は、手で `main` に入れない。
 
 ## 文書の置き場
 
@@ -35,7 +35,7 @@
 
 - `data/` はサイト実装から独立したデータ資産。1データセット = `data/datasets/<id>/`(meta.json + data.csv + data.json + raw/ + notes.md)
 - メタデータは `data/schema/dataset-meta.ts` の Zod スキーマが単一ソース。検証は `npm run check:data`
-- **数値の転記は一次資料と逐語照合するまで `status: "published"` にしない**。取得は `curl` + `pdftotext -layout`、WebFetch は概要把握のみ(逐語確認に使わない)
+- **数値の転記は一次資料と逐語照合するまで `status: "published"` にしない**。`draft` が 1 件でもあると E2E(`datasets.spec.ts`)が赤になるので、照合を終えて `published` にしてからマージする。取得は `curl` + `pdftotext -layout`、WebFetch は概要把握のみ(逐語確認に使わない)
 - `raw/` には pdftotext の生テキストを監査証跡として保存。変換の判断(セル結合の解釈・欠損の扱い)は notes.md に記録。
   出典の規約で本文を再配布できない、または再配布できるか確認できていないもの(`kodomo-chosa-konkyu-keinen`・`ses-gakuryoku-hogosha-chosa`)は生テキストをリポに入れず、
   `raw/README.md` に理由と原本の取得先を書く(`npm run check:data` は published の `raw/` が空でないことを求める。ADR 0007)
@@ -57,7 +57,7 @@ npm run dev -- --background
 - clone 後に 1 回 `npm run prepare` で `.githooks/` を有効にする(`.npmrc` の `ignore-scripts=true` で `npm install` / `npm ci` は `prepare` を走らせない。README「セットアップ」)
 - コミット前チェック: `npm run lint`(oxlint)+ `npm run format:check`(oxfmt。対象外は `.oxfmtrc.json` の `ignorePatterns`。ADR 0004)+ `npm run check`(astro check)+ `npm run check:data` + `npm run build` + `npm run check:fonts`
 - 書体は使う字に絞った subset を自サイトから配る(ADR 0011)。新しい漢字を含む文言やデータを足すと `npm run check:fonts` が落ちうる
-- 見た目に効く変更(`src/layouts` / `components` / `styles` / `pages` / `lib` / `data`)は `npm run vrt` も回す。
+- 見た目に効く変更(`src/layouts` / `components` / `styles` / `pages` / `lib` / `data` / `assets` と `astro.config.*`)は `npm run vrt` も回す。
   **依存の更新も見た目に効く**ので `package.json` / `package-lock.json` も VRT の起動条件に入れてある(ADR 0003)
 - コミットはユーザーの明示指示または承認を得てから行う
 - ユーザー向けの変化がある PR では changelog ページを同時更新する
@@ -102,7 +102,7 @@ workflow と `node --test` のテスト(`test:lib`・`test:githooks`・`test:wor
 
 ## セキュリティ
 
-- 静的優先。クライアント JS は必要な island に限定
+- 静的優先。クライアント JS は、要る部品の `<script>` に限る(React の `client:` は 2026-12 時点で使っていない)
 - CSP は `public/_headers` で管理。script-src を緩める変更は理由を ADR に残す
 - 外部リンクは `rel="noopener noreferrer"`。`set:html` を使う場合はエスケープを確認
 - SheetJS(`xlsx`)は npm レジストリの版ではなく、公式 CDN 配布の 0.20.3 を `package.json` で指定する。
