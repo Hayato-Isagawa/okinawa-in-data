@@ -23,6 +23,7 @@ const blockOf = (over: Partial<QuestionBlock> = {}): QuestionBlock => ({
 });
 
 const fileOf = (blocks: QuestionBlock[]): ShitsumonFile => ({
+  year: "令和8年度",
   area: "沖縄県",
   grade: "小学校",
   blocks,

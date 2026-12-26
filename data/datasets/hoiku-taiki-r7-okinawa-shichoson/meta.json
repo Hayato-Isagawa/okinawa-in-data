@@ -38,7 +38,7 @@
     "area": "沖縄県"
   },
   "updateFrequency": "年1回(毎年4月1日時点、例年8月末〜9月頃公表)",
-  "nextExpectedUpdate": "令和8年4月1日時点分の公表後(2026年8月末〜9月頃)",
+  "nextExpectedUpdate": "令和8年4月1日時点の結果は公表済みで、「保育所等の申込者数・待機児童数 沖縄県内市町村別(令和8年4月1日時点)」に収録しています",
   "readingGuide": "「待機児童」は、保育所等の利用申込者のうち、実際に利用している人と「除外4類型」(特定の保育園等のみ希望・求職活動を休止・育児休業中で復職の確認ができない・地方単独事業を利用)を除いた数です。待機児童が0人でも、特定の園を希望して入れていない人などは除外類型として存在し得るため、「保育の希望が全て満たされている」ことまでは意味しません。待機児童率は申込者数に対する待機児童の割合で、人口規模の異なる市町村を比べるときは実数(待機児童数)と合わせて読んでください。申込者数が少ない町村では数人の違いで率が大きく動きます。",
   "files": [
     {
@@ -77,8 +77,9 @@
   ],
   "changelog": [
     { "date": "2026-07-23", "description": "初版作成(令和7年4月1日時点・検証中)" },
-    { "date": "2026-07-24", "description": "独立再照合ゲート通過により正式公開(published)に昇格。出典にアーカイブリンクを追加" }
+    { "date": "2026-07-24", "description": "独立再照合ゲート通過により正式公開(published)に昇格。出典にアーカイブリンクを追加" },
+    { "date": "2026-12-26", "description": "令和8年4月1日時点のデータセットの公開に合わせて、次の更新の案内と関連データセットを追加(収録値は変更なし)" }
   ],
-  "relatedDatasets": ["hoiku-taiki-keinen", "nenshojinko-okinawa-shichoson", "jinko-setai-okinawa-shichoson"],
+  "relatedDatasets": ["hoiku-taiki-r8-okinawa-shichoson", "hoiku-taiki-keinen", "nenshojinko-okinawa-shichoson", "jinko-setai-okinawa-shichoson"],
   "status": "published"
 }

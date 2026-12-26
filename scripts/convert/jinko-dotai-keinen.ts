@@ -1,13 +1,14 @@
 /**
- * 合計特殊出生率と離婚率の推移(沖縄県 vs 全国、2005〜2024年)の変換。
+ * 合計特殊出生率と離婚率の推移(沖縄県 vs 全国、2005〜2025年)の変換。
  *
  * 入力: raw/mhlw_toukeihyo_2005.xls 〜 2023.xlsx + raw/mhlw_r06_toukeihyo.xlsx(2024)
+ *       + jinko-dotai-r7-todofuken/raw/mhlw_r07_toukeihyo.xlsx(2025)
  *       各年の「人口動態総覧(率), 都道府県別」表(シート名・列位置は年により異なる)
- * 出力: data.csv(20年 × 沖縄/全国 × 合計特殊出生率・離婚率 + 備考)
+ * 出力: data.csv(21年 × 沖縄/全国 × 合計特殊出生率・離婚率 + 備考)
  *
  * 検証:
- * - 合計特殊出生率の全 40 値(20年 × 2地域)を e-Stat 表4-5(再集計反映済み)と全数突合
- * - 2024 年の 4 値が単年データセット jinko-dotai-r6-todofuken の同年値と一致(系列接続)
+ * - 合計特殊出生率の全 42 値(21年 × 2地域)を e-Stat 表4-5(再集計反映済み)と全数突合
+ * - 2024・2025 年の 4 値ずつが単年データセット jinko-dotai-r6 / r7-todofuken の同年値と一致(系列接続)
  * - 各年の表が期待年であることをパーサが assert(2010・2011 に前年の値が入った
  *   「(注釈変更案)」シートが同梱されているため)
  */
@@ -27,7 +28,16 @@ const rawDir = path.resolve(
 );
 
 const START = 2005;
-const END = 2024;
+const END = 2025;
+
+// 単年データセットのある年(原本の場所と、系列の接続を確かめる相手)
+const SINGLE_YEAR: Record<number, { id: string; file: string }> = {
+  2024: { id: "jinko-dotai-r6-todofuken", file: "mhlw_r06_toukeihyo.xlsx" },
+  2025: {
+    id: "jinko-dotai-r7-todofuken",
+    file: "../../jinko-dotai-r7-todofuken/raw/mhlw_r07_toukeihyo.xlsx",
+  },
+};
 
 /** 人口動態統計の年次表記(2019 年は令和元年) */
 function wareki(year: number): string {
@@ -50,8 +60,10 @@ function tfrNote(year: number): string {
   return "5歳階級別の日本人女性人口";
 }
 
-// e-Stat 表4-5 の全国・沖縄県(raw/estat_4-5_tfr_crosscheck.md の転記)
+// e-Stat 表4-5 の全国・沖縄県(2024 年までは raw/estat_4-5_tfr_crosscheck.md の転記。
+// 2025 年は jinko-dotai-r7-todofuken/raw/estat_4-5_tfr_000040525844.csv)
 const ESTAT_TFR: Record<number, { 全国: string; 沖縄県: string }> = {
+  2025: { 全国: "1.14", 沖縄県: "1.52" },
   2024: { 全国: "1.15", 沖縄県: "1.54" },
   2023: { 全国: "1.20", 沖縄県: "1.60" },
   2022: { 全国: "1.26", 沖縄県: "1.70" },
@@ -79,14 +91,13 @@ let crosschecked = 0;
 
 for (let year = START; year <= END; year++) {
   const file =
-    year === END
-      ? "mhlw_r06_toukeihyo.xlsx"
-      : (fs
-          .readdirSync(rawDir)
-          .find((n) => n.startsWith(`mhlw_toukeihyo_${year}.`)) ??
-        (() => {
-          throw new Error(`原本が見つからない: ${year}`);
-        })());
+    SINGLE_YEAR[year]?.file ??
+    fs
+      .readdirSync(rawDir)
+      .find((n) => n.startsWith(`mhlw_toukeihyo_${year}.`)) ??
+    (() => {
+      throw new Error(`原本が見つからない: ${year}`);
+    })();
   const table = readSoranRitsu(path.join(rawDir, file), year);
   const oki = table.values.get("沖縄県")!;
   const zen = table.values.get("全国")!;
@@ -116,33 +127,32 @@ for (let year = START; year <= END; year++) {
   ]);
 }
 
-// 単年データセットとの系列接続(2024 年)
-const singleYear = parseCsv(
-  fs.readFileSync(
-    path.resolve(
-      process.cwd(),
-      "data/datasets/jinko-dotai-r6-todofuken/data.csv"
-    ),
-    "utf-8"
-  )
-);
-const syHeader = singleYear[0];
-const syRow = (area: string) => singleYear.find((r) => r[0] === area)!;
-const syGet = (area: string, col: string) => syRow(area)[syHeader.indexOf(col)];
-const last = rows[rows.length - 1];
-const connections: Array<[string, string, string]> = [
-  ["沖縄県 合計特殊出生率", last[1], syGet("沖縄県", "合計特殊出生率")],
-  ["全国 合計特殊出生率", last[2], syGet("全国", "合計特殊出生率")],
-  ["沖縄県 離婚率", last[3], syGet("沖縄県", "離婚率")],
-  ["全国 離婚率", last[4], syGet("全国", "離婚率")],
-];
-for (const [label, keinen, single] of connections) {
-  if (keinen !== single) {
+// 単年データセットとの系列接続
+let connected = 0;
+for (const [year, { id }] of Object.entries(SINGLE_YEAR)) {
+  const csv = parseCsv(
+    fs.readFileSync(
+      path.resolve(process.cwd(), `data/datasets/${id}/data.csv`),
+      "utf-8"
+    )
+  );
+  const get = (area: string, col: string) =>
+    csv.find((r) => r[0] === area)![csv[0].indexOf(col)];
+  const row = rows.find((r) => r[0] === wareki(Number(year)))!;
+  const want = [
+    get("沖縄県", "合計特殊出生率"),
+    get("全国", "合計特殊出生率"),
+    get("沖縄県", "離婚率"),
+    get("全国", "離婚率"),
+  ];
+  if (row.slice(1, 5).join(",") !== want.join(",")) {
     throw new Error(
-      `単年データセットとの接続不一致: ${label} 経年=${keinen} ≠ 単年=${single}`
+      `単年データセットとの接続不一致: ${year} 経年=[${row.slice(1, 5)}] ≠ ${id}=[${want}]`
     );
   }
+  connected += want.length;
 }
+const last = rows[rows.length - 1];
 
 const header = [
   "年",
@@ -155,9 +165,9 @@ const header = [
 fs.writeFileSync(path.join(datasetDir, "data.csv"), toCsv([header, ...rows]));
 console.log(`書き出し: ${rows.length} 行(${wareki(START)}〜${wareki(END)})`);
 console.log(
-  `e-Stat 4-5 突合: ${crosschecked} 値一致(合計特殊出生率・20年 × 2地域)`
+  `e-Stat 4-5 突合: ${crosschecked} 値一致(合計特殊出生率・21年 × 2地域)`
 );
-console.log(`単年データセットとの接続: ${connections.length}/4 一致`);
+console.log(`単年データセットとの接続: ${connected} 値一致`);
 console.log(
   `沖縄 合計特殊出生率 ${rows[0][1]}(${rows[0][0]})→ ${last[1]}(${last[0]})/ 全国 ${rows[0][2]} → ${last[2]}`
 );

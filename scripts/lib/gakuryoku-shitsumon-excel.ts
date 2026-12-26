@@ -1,7 +1,7 @@
 /**
  * 全国学力・学習状況調査 児童生徒質問調査「回答結果集計」Excel の共通パーサ。
  *
- * 都道府県版(NN[p|m]_25a.xlsx)は質問ごとに
+ * 都道府県版(NN[p|m]_25a.xlsx。数字は年度の西暦下 2 桁)は質問ごとに
  *   1段目=児童生徒数 / 2段目=都道府県(公立)の割合 / 空行 / 4段目=全国(公立)の割合
  * の4行ブロック、全国版(25[p|m]_402.xlsx)は
  *   1段目=児童生徒数 / 2段目=割合
@@ -27,6 +27,8 @@ export interface QuestionBlock {
 }
 
 export interface ShitsumonFile {
+  /** 1 行目の題にある年度(「令和8年度」) */
+  year: string;
   /** 「沖縄県」等。全国版は「全国」 */
   area: string;
   grade: "小学校" | "中学校";
@@ -97,6 +99,12 @@ export function readShitsumonFile(
     raw: false,
   }) as unknown[][];
 
+  const title = norm(rows[0]?.[0]).replace(/[０-９]/g, (c) =>
+    String.fromCharCode(c.charCodeAt(0) - 0xfee0)
+  );
+  const year = title.match(/^(.+年度)全国学力・学習状況調査$/)?.[1];
+  if (!year) throw new Error(`題が想定外: ${filePath} "${title}"`);
+
   // 見出し(B3)から対象地域と学年を同定する
   const heading = norm(rows[2]?.[1]);
   const m = heading.match(/^(.+)－(児童|生徒)（公立）$/);
@@ -148,7 +156,7 @@ export function readShitsumonFile(
   }
   if (blocks.length === 0)
     throw new Error(`質問ブロックが見つからない: ${filePath}`);
-  return { area, grade, blocks };
+  return { year, area, grade, blocks };
 }
 
 /** 質問事項の前方一致で質問ブロックを1件特定する(0件・複数件は例外) */
