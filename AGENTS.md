@@ -90,7 +90,7 @@ workflow と `node --test` のテスト(`test:lib`・`test:githooks`・`test:wor
 
 ## ビジュアルリグレッションテスト(VRT)
 
-`vrt.yml` が `main` と PR の両方をビルドし、同じ環境で撮り比べる(ADR 0003)。手元では `npm run vrt`(撮るのは手元の `dist/` だけ。`main` と比べる手順は `docs/testing.md`「VRT の補足」)。ベースライン PNG はコミットしない。
+`vrt.yml` が `main` と PR の両方をビルドし、同じ環境で撮り比べる(ADR 0003)。手元では `npm run vrt`(手元の `dist/` を、前に手元で撮った画像と比べる。`main` と比べる手順は `docs/testing.md`「VRT の補足」)。ベースライン PNG はコミットしない。
 
 - main 側は「main のコード × PR の `data/`」でビルドするので、`data/` の変更が波及しただけの赤は出ない(ビルドできなければ main の `data/` で撮り直し、summary と artifact 名に degraded と出る)。素の main と比べるときは、Actions から `workflow_dispatch` で
   `neutral: false` にする

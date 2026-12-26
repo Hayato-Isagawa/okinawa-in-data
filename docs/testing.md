@@ -40,28 +40,39 @@
 
 ## 検査が見ていないもの
 
-緑でも、次は確かめたことにならない。
+### 緑でも確かめたことにならないもの
 
 - **Safari と Firefox で動くこと** — WebKit のビルドは Safari そのものではなく、CI(Linux)のものは macOS のものとも別なので、通ることは Safari で動くことの保証ではない。Firefox は回していない(StatCounter で全端末の約 3%、2026-11)
-- **計測のスクリプトを差し替えたテストでの、CSP の `connect-src`** — 送信が起きないので見なくなる。見るのは、本物を読む `explore.spec.ts` の CSP のテストだけ
 - **WebKit でだけ崩れる a11y** — 全ページを axe にかける `a11y.spec.ts` は Chromium でしか回さない。WebKit で axe にかけるのは、トップ(`map-chapter.spec.ts`)と `/search/`(`search.spec.ts`)だけ
-- **立体地図の描いた絵** — E2E は DOM で見る(地図の章の範囲の検査だけは、島の色の画素の外接矩形を測る)。VRT は地図を覆うか、隠すか、WebGL を止めて撮る
 - **地図の章の、最初の指標以外での名前の札** — `map-chapter.spec.ts` の名前の札のテストが見るのは最初の指標だけ。置く所が無い札は出さないので、ほかの指標と小さな画面では出ないことがある
-- **`/explore/` でスクリプトが届かないとき** — 押せないボタンと空の枠が残り、代替の説明は出ない。指標の選択欄は押せる状態で配る(スクリプトが届いた時点の値を読むので、先に変えても効く)
 - **実行時に JS が作るリンクの `rel`** — `external-links.spec.ts` はビルドした HTML と `maps/*.svg` だけを見る
 - **`DataTable.astro` の `data-pagefind-ignore`** — データセットとテーマのページの表で外れても、`search.spec.ts` は見ていない
 - **トップに新しく足した「検証中」の印と注記の色** — `grounds.spec.ts` が測るのは、ソースから形を読む 7 種だけ(数字の章の札と注記・データセットのカード・地図の出典の最初と切り替え後・地図の経年の図・地図の章の出典)
 - **取り下げたデータセットが外れていること** — `datasets.spec.ts` で見られるのは、取り下げ中のものが実在するときだけ(ローダーの除外は `src/lib/__tests__/datasets.test.ts` が見る)
 - **折れ線の縦軸の、数字の幅の広い字(Geneva・ヒラギノの 0.67 文字分)での桁の多い正の値** — `chart.test.ts` は Verdana の字幅で測る
-- **`check:fonts` の、dist 全体を集める部分と下限** — `font-glyphs.test.ts` は部品だけを見る
 - **`link-check.yml` の、`npm ci` / build が固まった回と、手動・`concurrency` で取り消された回** — 通知されず、run の結果に残るだけ
-- **action の SHA の中身** — auto-merge(`dependabot/fetch-metadata`)と zizmor(`zizmor-action`)のテストは `uses:` の形だけを見る。同じ action の古い SHA への差し替えは通る
-- **写しと本体を同じ変更で両方書き換える形** — `dependabot-auto-merge.yml` のマージの本体は写しと比べているので、両方を変えると通る。PR の差分で見る
-- **`dependabot-auto-merge.yml` の、3 回目からの check の取得の URL** — 完全一致で見るテストは 1 本で、見るのは最初の 2 回の取得だけ
 - **`!!` を既定と同じ `tag:yaml.org,2002:` で宣言し直す `%TAG`** — `ambiguousYaml` は拾わない
 - **GitHub 側での YAML の読み** — `scripts/__tests__/workflow-yaml.mjs` の `ambiguousYaml` が拾う書き方で GitHub の挙動が変わるかは、actions/runner と YamlDotNet 5.3.0 のソースを読んで確かめただけで、実行はしていない(経緯は Hayato-Isagawa/edu-evidence#868)
 
+### そのテストは見ないが、ほかの検査が一部を止めるもの
+
+テストごとの限界と、それを止める検査を組で書く。
+
+- **CSP の `connect-src`** — 計測のスクリプトを差し替えたテストでは送信が起きないので、送信先(`https://cloudflareinsights.com`)の許可を見ない。送信先は、本物を読む `explore.spec.ts` の CSP のテストが見る。`'self'` は、差し替えたままの `hero.spec.ts`・`map-chapter.spec.ts`・`search.spec.ts` が、CSP を付けて同じオリジンから取得するテストで見る
+- **立体地図の描いた絵** — E2E は主に DOM で見る。画素を見るのは、地図の章の範囲の検査(島の色の画素の外接矩形)と、トップの冒頭の描画の文脈が戻った後の検査(地の色以外の画素があること)で、絵が正しいかは見ない。VRT は地図を覆うか、隠すか、WebGL を止めて撮る
+- **`/explore/` でスクリプトが届かないとき** — 押せないボタンと空の枠が残り、代替の説明は出ない。`explore.spec.ts` は、届くまでボタンが押せないことと、届く前後で地図の下の要素が動かないことを見る。届かないままの画面で読み手に説明が無いことは、赤にならない。指標の選択欄は押せる状態で配る(スクリプトが届いた時点の値を読むので、先に変えても効く)
+- **`check:fonts` の、dist 全体を集める部分と下限** — `font-glyphs.test.ts` は部品だけを見る。集める字かファイルが大きく減れば `check:fonts` 自身の下限で落ちるが、下限を割らない欠けは通る
+- **action の SHA の中身** — auto-merge(`dependabot/fetch-metadata`)と zizmor(`zizmor-action`)のテストは `uses:` の形だけを見るので、同じ action の古い SHA への差し替えは通る。版のコメントを残して SHA だけを替えた形は、CI の zizmor が指摘する(zizmor 1.33.1 のソースで確かめ、実行はしていない)。コメントも古い版に揃えた形は、この指摘に掛からない
+- **`dependabot-auto-merge.yml` のマージの本体** — 挙動のテストは、与える入力で結果が変わる書き換えを止める。与えない入力でだけ効く書き換え(3 回目からの check の取得の URL を変えるなど。URL を完全一致で見るテストは、最初の 2 回の取得を見る)は、写しとの照合が止める。写しも同じに変えると照合は通るので、PR の差分で見る
+
 ## VRT の補足
 
-- ローカルで撮り比べるときは `main` と PR の 2 ビルドを用意し、`VRT_DIST` を差し替えて 2 回走らせる
+- ローカルで撮り比べるときは `main` と PR の 2 ビルドを用意し、`VRT_DIST` を差し替えて 2 回走らせる。1 回目で `main` の画像を保存し、2 回目で PR と比べる
+
+  ```
+  VRT_DIST=<main の dist> npm run vrt -- --update-snapshots=all
+  VRT_DIST=<PR の dist> npm run vrt
+  ```
+
+  1 回目の `--update-snapshots=all` を省くと、前に撮った画像が残っているときはそれと比べ、`main` と違っても緑になりうる。画像が無いときは、保存したうえで赤になる。`=all` を付けないと、差が `maxDiffPixels` 以内の古い画像は書き直されない
 - 比率で判定していたころの記録: 同一ビルド同士の撮り比べは差分 0(当時の 13 本 × 2 幅=26 件が閾値 0 で全通過)。一方 `h2` の `letter-spacing` を 0.06em 変える実験では、ファミリー既定だった 0.01 だと 26 件中 2 件しか落ちない(0.001 では 12 件)。その後比率そのものをやめた(ADR 0003)
