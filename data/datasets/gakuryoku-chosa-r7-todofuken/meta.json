@@ -42,6 +42,7 @@
     "granularity": "年度(単年)"
   },
   "spatial": {
+    "area": "全国",
     "level": "都道府県"
   },
   "updateFrequency": "年1回(調査は毎年4月実施)",

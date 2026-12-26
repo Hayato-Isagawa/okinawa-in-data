@@ -454,3 +454,18 @@ CC BY 互換であることはデジタル庁の規約本文(`digitalcho_public_
 5. **未届出者の扱い・カバレッジ率の記述は一次資料に見当たらなかった**。「悉皆か否か」は「届出義務にもとづく行政記録である」以上のことを一次記述から言えない。**推測を書かないこと**
 6. **archiveUrl(web.archive.org)は未取得**。収録時に別途スナップショットを取る必要がある
 7. `.gitignore` は変更していない。raw/ 合計 約 5.5MB(うち PDF 5 本で約 3.4MB)。他データセットの前例にならい PDF を除外するかは収録時に判断すること(監査痕跡は本 ACQUISITION.md の statInfId/URL + `checksums.md5` + 抽出テキスト + Excel/CSV で担保できる)
+
+## 問い合わせ先の氏名の省略(2026-12-27)
+
+問い合わせ先の欄にあった担当者の氏名と直通の電話番号を、写しから省いた。氏名の所は「（氏名は省略）」、番号の所は「（番号は省略）」と書いてある。ほかの行は変えていない。
+
+| ファイル | 省いた行 | 省く前の写しの md5 | いまの写しの md5 |
+|---|---|---|---|
+| `r6_mhlw_houdou.txt` | 6・7・11 | `077c88bdeeb98a8a0761e35f07d2d533` | `47f91fb1385ccb45d729f198fb800365` |
+
+| 写し | 原本の取得先 | 原本の md5 | 控え |
+|---|---|---|---|
+| `r6_mhlw_houdou.txt` | https://www.mhlw.go.jp/toukei/saikin/hw/ishi/24/dl/R06_2houdou.pdf | `c50c8c04a47ea203f83311590f8e098c` | https://web.archive.org/web/20261213123511id_/https://www.mhlw.go.jp/toukei/saikin/hw/ishi/24/dl/R06_2houdou.pdf |
+
+- txt は、原本の PDF を `pdftotext -layout`(poppler 26.12.0)で書き出したもの。同じ書き出しをやり直すと「省く前の写し」と一致する
+- 控えは、2026-12-27 に取った実体の md5 が「原本の md5」と一致した。インターネット・アーカイブの控えは gzip で届くことがあるので、`curl -L --compressed` で取る

@@ -5,6 +5,7 @@
  * 入力:
  *   raw/r7_futoko_todofuken.xlsx(表(4-15) 都道府県別 不登校児童生徒数、シート「小中長欠(4-15-1)」)
  *   raw/r7_ijime_ninchi_todofuken.xlsx(表(2-12) 都道府県別 いじめの認知件数、シート「いじめ(2-12-1)」)
+ *   ファイルの情報に個人名が入っているため、リポには置かない。取得先と md5 は raw/ACQUISITION.md
  * 出力: data.csv(47都道府県+全国、48行)
  *
  * 抽出規則:
@@ -105,11 +106,18 @@ function assertYear(file: string, rows: unknown[][]): void {
 
 function readRowsByCode(
   file: string,
+  statInfId: string,
   sheetName: string,
   headerRows: number[],
   columns: Record<string, Column>
 ): Map<string, unknown[]> {
-  const wb = XLSX.read(fs.readFileSync(path.join(datasetDir, "raw", file)));
+  const source = path.join(datasetDir, "raw", file);
+  if (!fs.existsSync(source)) {
+    throw new Error(
+      `原本が無い: ${source}\n次の URL から取得して置く(控えと md5 は raw/ACQUISITION.md): https://www.e-stat.go.jp/stat-search/file-download?statInfId=${statInfId}&fileKind=0`
+    );
+  }
+  const wb = XLSX.read(fs.readFileSync(source));
   const ws = wb.Sheets[sheetName];
   if (!ws) throw new Error(`${file}: シート "${sheetName}" がありません`);
   assertHeadings(file, ws, headerRows, columns);
@@ -161,12 +169,14 @@ function asRate(v: unknown, label: string): string {
 
 const futoko = readRowsByCode(
   "r7_futoko_todofuken.xlsx",
+  "000040534274",
   "小中長欠(4-15-1)",
   FUTOKO_HEADER_ROWS,
   FUTOKO_COLUMNS
 );
 const ijime = readRowsByCode(
   "r7_ijime_ninchi_todofuken.xlsx",
+  "000040534191",
   "いじめ(2-12-1)",
   IJIME_HEADER_ROWS,
   IJIME_COLUMNS

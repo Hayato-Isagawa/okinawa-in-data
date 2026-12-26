@@ -241,3 +241,22 @@ PDL1.0 原文の出典記載例は規約原文ページ URL の併記まで求�
   data/datasets/seimeihyo-r2-okinawa-shichoson/raw/*.pdf
   ```
   監査痕跡は本 ACQUISITION.md の URL 規則 + `checksums.md5` + 抽出テキスト(`*.txt`)+ 規約 HTML で担保できる。
+
+## 問い合わせ先の氏名の省略(2026-12-27)
+
+問い合わせ先の欄にあった担当者の氏名と直通の電話番号を、写しから省いた。氏名の所は「（氏名は省略）」、番号の所は「（番号は省略）」と書いてある。ほかの行は変えていない。
+
+| ファイル | 省いた行 | 省く前の写しの md5 | いまの写しの md5 |
+|---|---|---|---|
+| `mhlw_ckts20_08_houdou_happyo.txt` | 6・7・10 | `51731b6b00f4f83288fa0dd3a41da791` | `e0a395229d7ee68f8d1afb5dfab16200` |
+| `mhlw_ckts20_09_gaikyoban.txt` | 4・5・8 | `2ff38a35613bbfa16d49438532a65501` | `73d4b69e407c4d9246ac7f6102c13703` |
+| `xref_mhlw_23th_10_houdou_happyo.txt` | 6・7・10 | `2c1e075e484b34387887429341039689` | `1d5e76cb8db196c3229fc34bf4b337f6` |
+
+| 写し | 原本の取得先 | 原本の md5 | 控え |
+|---|---|---|---|
+| `mhlw_ckts20_08_houdou_happyo.txt` | https://www.mhlw.go.jp/toukei/saikin/hw/life/ckts20/dl/ckts20-08.pdf | `218a8d064fd083b8c18fba3cfecd75dc` | https://web.archive.org/web/20260519104809id_/https://www.mhlw.go.jp/toukei/saikin/hw/life/ckts20/dl/ckts20-08.pdf |
+| `mhlw_ckts20_09_gaikyoban.txt` | https://www.mhlw.go.jp/toukei/saikin/hw/life/ckts20/dl/ckts20-09.pdf | `6e807b1641236b9c451b4aea15fbfe60` | https://web.archive.org/web/20260319000919id_/https://www.mhlw.go.jp/toukei/saikin/hw/life/ckts20/dl/ckts20-09.pdf |
+| `xref_mhlw_23th_10_houdou_happyo.txt` | https://www.mhlw.go.jp/toukei/saikin/hw/life/23th/dl/23th-10.pdf | `7bc15f9be203f21f14a23dfec841230d` | https://web.archive.org/web/20260319181810id_/https://www.mhlw.go.jp/toukei/saikin/hw/life/23th/dl/23th-10.pdf |
+
+- txt は、原本の PDF を `pdftotext -layout`(poppler 26.12.0)で書き出したもの。同じ書き出しをやり直すと「省く前の写し」と一致する
+- 控えは、2026-12-27 に取った実体の md5 が「原本の md5」と一致した。インターネット・アーカイブの控えは gzip で届くことがあるので、`curl -L --compressed` で取る

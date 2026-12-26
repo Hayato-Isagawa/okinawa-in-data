@@ -97,6 +97,13 @@ data/datasets/jinko-dotai-r7-todofuken/raw/*.xlsx
 # e-Stat から再取得可能。監査痕跡は raw/ACQUISITION.md の URL・md5 + 抽出テキスト)
 data/datasets/jinko-setai-okinawa-shichoson/raw/juki-2603.xlsx
 data/datasets/nenshojinko-okinawa-shichoson/raw/juki-2604.xlsx
+# 同じ理由で置かない Excel(e-Stat から再取得可能。監査痕跡は raw/ACQUISITION.md の URL・md5 + 抽出テキスト)
+data/datasets/jinko-setai-okinawa-shichoson/raw/juki-2503.xlsx
+data/datasets/nenshojinko-okinawa-shichoson/raw/juki-2504.xlsx
+data/datasets/gakko-jido-okinawa-shichoson/raw/sugata-e.xls
+data/datasets/kazei-shotoku-okinawa-shichoson/raw/sugata-c.xls
+data/datasets/futoko-ijime-todofuken/raw/*.xlsx
+data/datasets/seikatsu-hogo-todofuken/raw/r6_kekka_gaiyo_data.xlsx
 # 国勢調査の不詳補完値の Excel(ファイルの情報に個人名が入っているため置かない。
 # e-Stat から再取得可能。監査痕跡は raw/ACQUISITION.md の URL・md5 + 抽出テキスト)
 data/datasets/boshi-fushi-setai-okinawa-shichoson/raw/wb*.xlsx

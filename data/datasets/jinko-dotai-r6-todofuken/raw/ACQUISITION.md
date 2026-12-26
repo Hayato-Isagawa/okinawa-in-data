@@ -335,3 +335,20 @@ gather 時に「スクリプト経由では取得不可」と判断された e-S
 - 都道府県名の列: 0 列目(多く)/ 1 列目(2023 年)
 - 指標の列位置: 早期新生児死亡率の有無などで 1 列ずれる
 - 列名の表記: 「自然増加率」(2000 年代)→「自然増減率」(定義は同じ)
+
+## 問い合わせ先の氏名の省略(2026-12-27)
+
+問い合わせ先の欄にあった担当者の氏名と直通の電話番号を、写しから省いた。氏名の所は「（氏名は省略）」、番号の所は「（番号は省略）」と書いてある。ほかの行は変えていない。
+
+| ファイル | 省いた行 | 省く前の写しの md5 | いまの写しの md5 |
+|---|---|---|---|
+| `mhlw_r06_houdou_happyo.txt` | 7・8・13 | `fcb84d18fa30ed57daccc6e79071222f` | `50ba4b45eaaccbb95550e7865076e41b` |
+| `mhlw_r06_gaikyou.txt` | 4・5・10 | `1d99de0a3740beb51382b70dfdd5c459` | `9f9a26154f3a5844bbd3a5eabbcd33a5` |
+
+| 写し | 原本の取得先 | 原本の md5 | 控え |
+|---|---|---|---|
+| `mhlw_r06_houdou_happyo.txt` | https://www.mhlw.go.jp/toukei/saikin/hw/jinkou/kakutei24/dl/14_houdouR06.pdf | `049e4424fb1f7fc4511d32e0c63874ae` | https://web.archive.org/web/20261105182258id_/https://www.mhlw.go.jp/toukei/saikin/hw/jinkou/kakutei24/dl/14_houdouR06.pdf |
+| `mhlw_r06_gaikyou.txt` | https://www.mhlw.go.jp/toukei/saikin/hw/jinkou/kakutei24/dl/15_gaikyouR06.pdf | `5eb2753ddd6123fa76b866c4c679cde9` | https://web.archive.org/web/20261123142544id_/https://www.mhlw.go.jp/toukei/saikin/hw/jinkou/kakutei24/dl/15_gaikyouR06.pdf |
+
+- txt は、原本の PDF を `pdftotext -layout`(poppler 26.12.0)で書き出したもの。同じ書き出しをやり直すと「省く前の写し」と一致する
+- 控えは、2026-12-27 に取った実体の md5 が「原本の md5」と一致した。インターネット・アーカイブの控えは gzip で届くことがあるので、`curl -L --compressed` で取る

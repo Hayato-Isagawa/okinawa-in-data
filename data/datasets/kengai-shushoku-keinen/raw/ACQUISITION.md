@@ -80,7 +80,7 @@
 ### 公表資料・規約
 | 内容 | URL | ファイル | md5 |
 |---|---|---|---|
-| 文科省 R7 学校基本統計(確定値)公表資料 PDF | https://www.mext.go.jp/content/20260327-mxt_chousa01-000048552_10.pdf | mext_r7_kakuteichi_kohyo.pdf / .txt | d8585bed81e518f5af330fcc57e0625c / a135624e58a45420ef73710795d5921c |
+| 文科省 R7 学校基本統計(確定値)公表資料 PDF | https://www.mext.go.jp/content/20260327-mxt_chousa01-000048552_10.pdf | mext_r7_kakuteichi_kohyo.pdf / .txt | d8585bed81e518f5af330fcc57e0625c / a135624e58a45420ef73710795d5921c(txt は氏名を省く前の値。いまの値は §10) |
 | 文科省 学校基本調査 用語の解説 | https://www.mext.go.jp/b_menu/toukei/chousa01/kihon/yougo/1288105.htm | mext_gakkihon_yogo.html | 81fcbff1a3ec534ffa8a2bb7ea046262 |
 | e-Stat 利用規約 | https://www.e-stat.go.jp/terms-of-use | estat_terms_of_use.html | 1b6b33a8b1f570b5fd6ffcc0c7828798 |
 
@@ -174,3 +174,18 @@
 ## 9. 追記: 令和8年3月卒(2026-12-26 取得)
 
 - `mext_kengai_2026_hyo295_000040547627.xlsx`(statInfId 000040547627、e-Stat 公開 2026-12-16、md5 `b205b4f264ea6cb7a45bb40555518cc4`)。詳細は `../../kengai-shushoku-r8-todofuken/raw/ACQUISITION.md`
+
+## 10. 問い合わせ先の氏名の省略(2026-12-27)
+
+問い合わせ先の欄にあった担当者の氏名を、写しから省いた。氏名の所は「（氏名は省略）」と書いてある。ほかの行は変えていない。
+
+| ファイル | 省いた行 | 省く前の写しの md5 | いまの写しの md5 |
+|---|---|---|---|
+| `mext_r7_kakuteichi_kohyo.txt` | 36・37・38・39 | `a135624e58a45420ef73710795d5921c` | `c31e2a7e07762f560f92478004816102` |
+
+| 写し | 原本の取得先 | 原本の md5 | 控え |
+|---|---|---|---|
+| `mext_r7_kakuteichi_kohyo.txt` | https://www.mext.go.jp/content/20260327-mxt_chousa01-000048552_10.pdf | `d8585bed81e518f5af330fcc57e0625c` | https://web.archive.org/web/20261024085306id_/https://www.mext.go.jp/content/20260327-mxt_chousa01-000048552_10.pdf |
+
+- txt は、原本の PDF を `pdftotext -layout`(poppler 26.12.0)で書き出したもの。同じ書き出しをやり直すと「省く前の写し」と一致する
+- 控えは、2026-12-27 に取った実体の md5 が「原本の md5」と一致した。インターネット・アーカイブの控えは gzip で届くことがあるので、`curl -L --compressed` で取る
