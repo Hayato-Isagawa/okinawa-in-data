@@ -1,61 +1,125 @@
 {
   "id": "boshi-fushi-setai-okinawa-shichoson",
-  "title": "母子世帯・父子世帯数 沖縄県内市町村別(2020年国勢調査)",
-  "description": "令和2年国勢調査(人口等基本集計)から、沖縄県内41市町村の母子世帯数・父子世帯数(狭義と「他の世帯員がいる世帯を含む」の両方)と一般世帯数、一般世帯に占める母子世帯の割合を収録したデータセットです。ひとり親世帯の地域差を確認できます。",
+  "title": "母子世帯・父子世帯数 沖縄県内市町村別(2025年国勢調査)",
+  "description": "令和7年国勢調査(人口等基本集計)から、沖縄県内41市町村の母子世帯数・父子世帯数(狭義と「他の世帯員がいる世帯を含む」の両方)と一般世帯数、一般世帯に占める母子世帯の割合を、同じ方法で集計した2020年の値とあわせて収録したデータセットです。値は、答えが無いなどで「不詳」になった項目を統計局が推計で補った「不詳補完値」で、2025年は補う前の「原数値」も載せています。ひとり親世帯の地域差を確認できます。",
   "themes": ["poverty", "population"],
   "tags": ["国勢調査", "ひとり親世帯"],
   "sources": [
     {
       "publisher": "総務省統計局",
-      "title": "令和2年国勢調査 人口等基本集計 第36-1表 母子・父子世帯の種類，子供の数・年齢別一般世帯数(母子世帯)－全国，都道府県，市区町村",
-      "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000032142682&fileKind=0",
-      "retrievedAt": "2026-07-06",
+      "title": "令和7年国勢調査 人口等基本集計 【不詳補完値】第41-1表 母子・父子世帯の種類、子供の数・年齢別一般世帯数(母子世帯)－全国、都道府県、市区町村",
+      "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040506824&fileKind=0",
+      "archiveUrl": "https://web.archive.org/web/20261226133810/https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040506824&fileKind=0",
+      "retrievedAt": "2026-12-26",
       "format": "xlsx",
-      "permalinkNote": "statInfId は e-Stat の収録替えで変わることがあります。失効時は e-Stat で「令和2年国勢調査 人口等基本集計」を検索してください。"
+      "permalinkNote": "statInfId は e-Stat の収録替えで変わることがあります。失効時は e-Stat で「令和7年国勢調査 人口等基本集計 不詳補完値」を検索してください。"
     },
     {
       "publisher": "総務省統計局",
-      "title": "令和2年国勢調査 人口等基本集計 第39-1表 母子・父子世帯の種類，子供の数・年齢別一般世帯数(父子世帯)－全国，都道府県，市区町村",
-      "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000032142690&fileKind=0",
-      "archiveUrl": "https://web.archive.org/web/20260713001957/https://www.e-stat.go.jp/stat-search/file-download?statInfId=000032142690&fileKind=0",
-      "retrievedAt": "2026-07-06",
+      "title": "令和7年国勢調査 人口等基本集計 【不詳補完値】第44-1表 母子・父子世帯の種類、子供の数・年齢別一般世帯数(父子世帯)－全国、都道府県、市区町村",
+      "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040506832&fileKind=0",
+      "archiveUrl": "https://web.archive.org/web/20261226133822/https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040506832&fileKind=0",
+      "retrievedAt": "2026-12-26",
       "format": "xlsx",
-      "permalinkNote": "失効時は e-Stat で同集計を検索してください。"
+      "permalinkNote": "失効時は e-Stat で「令和7年国勢調査 人口等基本集計 不詳補完値」を検索してください。"
     },
     {
       "publisher": "総務省統計局",
-      "title": "令和2年国勢調査 人口等基本集計 第10表 世帯の家族類型，世帯人員の人数別一般世帯数－全国，都道府県，市区町村",
-      "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000032142501&fileKind=0",
-      "archiveUrl": "https://web.archive.org/web/20260712234235/https://www.e-stat.go.jp/stat-search/file-download?statInfId=000032142501&fileKind=0",
-      "retrievedAt": "2026-07-06",
+      "title": "令和7年国勢調査 人口等基本集計 【不詳補完値】第10表 世帯の家族類型、世帯人員の人数別一般世帯数－全国、都道府県、市区町村",
+      "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040506690&fileKind=0",
+      "archiveUrl": "https://web.archive.org/web/20261226133854/https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040506690&fileKind=0",
+      "retrievedAt": "2026-12-26",
       "format": "xlsx",
-      "permalinkNote": "一般世帯数(割合の分母)の出典。失効時は e-Stat で同集計を検索してください。"
+      "permalinkNote": "一般世帯数(割合の分母)の出典。失効時は e-Stat で「令和7年国勢調査 人口等基本集計 不詳補完値」を検索してください。"
     },
     {
       "publisher": "総務省統計局",
-      "title": "令和2年国勢調査 国勢調査の結果で用いる用語の解説(母子世帯・父子世帯の定義)",
-      "url": "https://www.stat.go.jp/data/kokusei/2020/kekka/pdf/ug_03.pdf",
-      "archiveUrl": "https://web.archive.org/web/20260216105809/https://www.stat.go.jp/data/kokusei/2020/kekka/pdf/ug_03.pdf",
-      "retrievedAt": "2026-07-06",
+      "title": "令和2年国勢調査 人口等基本集計 【不詳補完値】第36-1表 母子・父子世帯の種類，子供の数・年齢別一般世帯数(母子世帯)－全国，都道府県，市区町村",
+      "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040318004&fileKind=0",
+      "archiveUrl": "https://web.archive.org/web/20261226133906/https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040318004&fileKind=0",
+      "retrievedAt": "2026-12-26",
+      "format": "xlsx",
+      "permalinkNote": "2020年の不詳補完値(2025年と同じ方法でさかのぼって集計したもの)の出典。失効時は e-Stat で「令和2年国勢調査 人口等基本集計 不詳補完値」を検索してください。"
+    },
+    {
+      "publisher": "総務省統計局",
+      "title": "令和2年国勢調査 人口等基本集計 【不詳補完値】第39-1表 母子・父子世帯の種類，子供の数・年齢別一般世帯数(父子世帯)－全国，都道府県，市区町村",
+      "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040318012&fileKind=0",
+      "archiveUrl": "https://web.archive.org/web/20261226133919/https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040318012&fileKind=0",
+      "retrievedAt": "2026-12-26",
+      "format": "xlsx",
+      "permalinkNote": "2020年の不詳補完値(2025年と同じ方法でさかのぼって集計したもの)の出典。失効時は e-Stat で「令和2年国勢調査 人口等基本集計 不詳補完値」を検索してください。"
+    },
+    {
+      "publisher": "総務省統計局",
+      "title": "令和2年国勢調査 人口等基本集計 【不詳補完値】第10表 世帯の家族類型，世帯人員の人数別一般世帯数－全国，都道府県，市区町村",
+      "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040317881&fileKind=0",
+      "archiveUrl": "https://web.archive.org/web/20261226133932/https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040317881&fileKind=0",
+      "retrievedAt": "2026-12-26",
+      "format": "xlsx",
+      "permalinkNote": "2020年の不詳補完値(2025年と同じ方法でさかのぼって集計したもの)で、一般世帯数(割合の分母)の出典。失効時は e-Stat で「令和2年国勢調査 人口等基本集計 不詳補完値」を検索してください。"
+    },
+    {
+      "publisher": "総務省統計局",
+      "title": "令和7年国勢調査 人口等基本集計 【原数値】第41-1表 母子・父子世帯の種類、子供の数・年齢別一般世帯数(母子世帯)－全国、都道府県、市区町村",
+      "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040506596&fileKind=0",
+      "archiveUrl": "https://web.archive.org/web/20261226133655/https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040506596&fileKind=0",
+      "retrievedAt": "2026-12-26",
+      "format": "xlsx",
+      "permalinkNote": "2025年の原数値(補う前の値)の出典。失効時は e-Stat で「令和7年国勢調査 人口等基本集計」を検索してください。"
+    },
+    {
+      "publisher": "総務省統計局",
+      "title": "令和7年国勢調査 人口等基本集計 【原数値】第44-1表 母子・父子世帯の種類、子供の数・年齢別一般世帯数(父子世帯)－全国、都道府県、市区町村",
+      "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040506604&fileKind=0",
+      "archiveUrl": "https://web.archive.org/web/20261226133747/https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040506604&fileKind=0",
+      "retrievedAt": "2026-12-26",
+      "format": "xlsx",
+      "permalinkNote": "2025年の原数値(補う前の値)の出典。失効時は e-Stat で「令和7年国勢調査 人口等基本集計」を検索してください。"
+    },
+    {
+      "publisher": "総務省統計局",
+      "title": "令和7年国勢調査 人口等基本集計 【原数値】第10表 世帯の家族類型、世帯人員の人数別一般世帯数－全国、都道府県、市区町村",
+      "url": "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040506462&fileKind=0",
+      "archiveUrl": "https://web.archive.org/web/20261226133757/https://www.e-stat.go.jp/stat-search/file-download?statInfId=000040506462&fileKind=0",
+      "retrievedAt": "2026-12-26",
+      "format": "xlsx",
+      "permalinkNote": "一般世帯数が不詳補完値と同じことの確認に使いました。失効時は e-Stat で「令和7年国勢調査 人口等基本集計」を検索してください。"
+    },
+    {
+      "publisher": "総務省統計局",
+      "title": "令和7年国勢調査 国勢調査の結果で用いる用語の解説(母子世帯・父子世帯の定義)",
+      "url": "https://www.stat.go.jp/data/kokusei/2025/kekka/pdf/ug_03.pdf",
+      "archiveUrl": "https://web.archive.org/web/20260610025818/https://www.stat.go.jp/data/kokusei/2025/kekka/pdf/ug_03.pdf",
+      "retrievedAt": "2026-12-26",
       "format": "pdf",
-      "permalinkNote": "定義の参照資料。総務省統計局サイトの利用規約(https://www.stat.go.jp/info/riyou.html、政府標準利用規約準拠)の適用。"
+      "permalinkNote": "定義の参照資料(27ページ)。総務省統計局サイトの利用規約(https://www.stat.go.jp/info/riyou.html、政府標準利用規約準拠)の適用。"
+    },
+    {
+      "publisher": "総務省統計局",
+      "title": "令和7年国勢調査 人口等基本集計結果 結果の概要(令和7年国勢調査に関する不詳補完値について)",
+      "url": "https://www.stat.go.jp/data/kokusei/2025/kekka/pdf/outline_01.pdf",
+      "archiveUrl": "https://web.archive.org/web/20261118005311/https://www.stat.go.jp/data/kokusei/2025/kekka/pdf/outline_01.pdf",
+      "retrievedAt": "2026-12-26",
+      "format": "pdf",
+      "permalinkNote": "不詳補完値の説明の参照資料(54ページ)。"
     }
   ],
   "license": {
     "name": "e-Stat 利用規約(政府標準利用規約準拠・CC BY 互換)",
     "url": "https://www.e-stat.go.jp/terms-of-use",
     "confirmedAt": "2026-07-06",
-    "note": "統計表3本は e-Stat 提供。用語解説 PDF のみ総務省統計局サイト(同じく政府標準利用規約準拠)からの取得。"
+    "note": "統計表9本は e-Stat 提供。用語の解説と結果の概要の PDF は総務省統計局サイト(同じく政府標準利用規約準拠)からの取得。"
   },
   "conversion": {
-    "method": "各表の市区町村行(地域名「47xxx_名称」)から団体コードで41市町村を同定して抽出。母子・父子とも狭義(1_)と「他の世帯員がいる世帯を含む」(2_)の両区分の総数を収録。一般世帯数は第10表の世帯人員「0_総数」行。「-」(該当数字がないもの)は 0 として収録。母子世帯割合(%)=母子世帯数(狭義)÷一般世帯数×100 を小数第2位で四捨五入(サイト導出値)",
+    "method": "各表の市区町村行(地域名「47xxx_名称」)から団体コードで41市町村を同定して抽出。2025年は第41-1表(母子)・第44-1表(父子)・第10表(一般世帯数)、2020年は第36-1表・第39-1表・第10表の、どちらも不詳補完値。母子・父子とも狭義(1_)と「他の世帯員がいる世帯を含む」(2_)の両区分の総数を収録し、2025年は狭義の「(再掲)子18歳未満」(R1_)と、原数値の両区分も収録。一般世帯数は第10表の世帯人員「0_総数」行(2025年は原数値の表でも41市町村とも同じ値)。「-」(該当数字がないもの)は 0 として収録。母子世帯割合(%)=母子世帯数(狭義)÷一般世帯数×100 を小数第2位で四捨五入(サイト導出値)",
     "script": "scripts/convert/boshi-fushi-setai-okinawa-shichoson.ts",
-    "verification": "那覇市(母子2,721・父子266・一般世帯144,011)・石垣市・北大東村・与那国町の全収録値を取得時の独立読取(行番号付き逐語)と照合済み(2026-07-06)。41市町村の合計が同表の沖縄県値(母子13,575・父子1,651・一般世帯613,294 ほか全列)と一致することを変換時 assert(網羅性と転記の同時検証)。導出割合は変換時に式から直接計算",
-    "convertedAt": "2026-07-06"
+    "verification": "表の題(不詳補完値・原数値の別と調査年を含む)・列見出し・単位が使うはずの表のものであることと、41市町村の合計が同じ表の沖縄県の値と一致すること(収録した全区分。母子17,294・父子2,140・一般世帯653,611 ほか)を、変換時に機械検証。2025年の一般世帯数が、不詳補完値と原数値の表で41市町村とも同じことも機械検証。変換とは別の作業として、変換スクリプトと記録を読まずに、別の実装(Python)で原本から引き直し、全820セルが一致(2026-12-26)",
+    "convertedAt": "2026-12-26"
   },
   "temporal": {
     "coverageStart": "2020年10月",
-    "coverageEnd": "2020年10月",
+    "coverageEnd": "2025年10月",
     "granularity": "調査回(5年ごと)"
   },
   "spatial": {
@@ -63,7 +127,7 @@
     "area": "沖縄県"
   },
   "updateFrequency": "5年ごと(国勢調査)",
-  "readingGuide": "国勢調査の「母子世帯」「父子世帯」は、未婚・死別または離別の親と、その未婚の20歳未満の子供のみから成る一般世帯を指します(狭義)。祖父母などが同居する世帯は「他の世帯員がいる世帯を含む」の列に含まれます。母子世帯割合は一般世帯全体に対する狭義の母子世帯の割合です。分母の一般世帯数は国勢調査(2020年10月)の値で、市町村ページの「世帯数」(住民基本台帳・令和8年1月)とは定義も時点も異なるため一致しません。世帯数が1桁の小さな町村では、1世帯の増減で割合や県内順位が大きく動く点にも注意してください。",
+  "readingGuide": "値は、答えが無いなどで「不詳」になった項目を統計局が推計で補った「不詳補完値」です。前にこのページで公開していた2020年の値は補う前の「原数値」だったので、いまの値と比べて「増えた」とは読めません(沖縄県の2020年の母子世帯は、原数値で13,575世帯、不詳補完値で17,466世帯です)。この表の2020年と2025年の値は同じ方法で補ったものなので、比べられます(沖縄県の母子世帯は17,466世帯から17,294世帯)。補った分の大きさは市町村で違い、2025年の母子世帯数では沖縄市と読谷村で約4割を占め、15町村では0です。国勢調査の「母子世帯」「父子世帯」は、未婚・死別または離別の親と、その未婚の20歳未満の子供のみから成る一般世帯を指します(狭義)。祖父母などが同居する世帯は「他の世帯員がいる世帯を含む」の列に含まれます。母子世帯割合は一般世帯全体に対する狭義の母子世帯の割合です。分母の一般世帯数は国勢調査の値で、市町村ページの「世帯数」(住民基本台帳・令和8年1月)とは定義も時点も異なるため一致しません。世帯数が1桁の小さな町村では、1世帯の増減で割合や県内順位が大きく動く点にも注意してください。",
   "files": [
     {
       "path": "data.csv",
@@ -82,59 +146,139 @@
           "description": "全国地方公共団体コードの先頭5桁"
         },
         {
-          "name": "母子世帯数",
+          "name": "2025年の母子世帯数",
           "type": "integer",
           "unit": "世帯",
-          "description": "未婚・死別・離別の女親と未婚の20歳未満の子供のみから成る一般世帯(狭義)"
+          "description": "未婚・死別・離別の女親と未婚の20歳未満の子供のみから成る一般世帯(狭義)。2025年10月1日現在の不詳補完値"
         },
         {
-          "name": "父子世帯数",
+          "name": "2025年の父子世帯数",
           "type": "integer",
           "unit": "世帯",
-          "description": "未婚・死別・離別の男親と未婚の20歳未満の子供のみから成る一般世帯(狭義)"
+          "description": "未婚・死別・離別の男親と未婚の20歳未満の子供のみから成る一般世帯(狭義)。2025年10月1日現在の不詳補完値"
         },
         {
-          "name": "母子世帯数(他の世帯員がいる世帯を含む)",
+          "name": "2025年の一般世帯数",
           "type": "integer",
           "unit": "世帯",
-          "description": "狭義の母子世帯に、他の世帯員(祖父母など)が同居する世帯を含めた数"
+          "description": "一般世帯の総数(割合の分母)。2025年10月1日現在"
         },
         {
-          "name": "父子世帯数(他の世帯員がいる世帯を含む)",
-          "type": "integer",
-          "unit": "世帯",
-          "description": "狭義の父子世帯に、他の世帯員が同居する世帯を含めた数"
-        },
-        {
-          "name": "一般世帯数",
-          "type": "integer",
-          "unit": "世帯",
-          "description": "一般世帯の総数(割合の分母)"
-        },
-        {
-          "name": "母子世帯割合",
+          "name": "2025年の母子世帯割合",
           "type": "number",
           "unit": "%",
-          "description": "母子世帯数(狭義)÷一般世帯数×100(小数第2位で四捨五入したサイト導出値)"
+          "description": "2025年の母子世帯数(狭義)÷2025年の一般世帯数×100(小数第2位で四捨五入したサイト導出値)"
+        },
+        {
+          "name": "2020年の母子世帯数",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "未婚・死別・離別の女親と未婚の20歳未満の子供のみから成る一般世帯(狭義)。2020年10月1日現在の不詳補完値"
+        },
+        {
+          "name": "2020年の父子世帯数",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "未婚・死別・離別の男親と未婚の20歳未満の子供のみから成る一般世帯(狭義)。2020年10月1日現在の不詳補完値"
+        },
+        {
+          "name": "2020年の一般世帯数",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "一般世帯の総数(割合の分母)。2020年10月1日現在"
+        },
+        {
+          "name": "2020年の母子世帯割合",
+          "type": "number",
+          "unit": "%",
+          "description": "2020年の母子世帯数(狭義)÷2020年の一般世帯数×100(小数第2位で四捨五入したサイト導出値)"
+        },
+        {
+          "name": "2025年の母子世帯数(他の世帯員がいる世帯を含む)",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "狭義の母子世帯に、他の世帯員(祖父母など)が同居する世帯を含めた数。2025年10月1日現在の不詳補完値"
+        },
+        {
+          "name": "2025年の父子世帯数(他の世帯員がいる世帯を含む)",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "狭義の父子世帯に、他の世帯員(祖父母など)が同居する世帯を含めた数。2025年10月1日現在の不詳補完値"
+        },
+        {
+          "name": "2020年の母子世帯数(他の世帯員がいる世帯を含む)",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "狭義の母子世帯に、他の世帯員(祖父母など)が同居する世帯を含めた数。2020年10月1日現在の不詳補完値"
+        },
+        {
+          "name": "2020年の父子世帯数(他の世帯員がいる世帯を含む)",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "狭義の父子世帯に、他の世帯員(祖父母など)が同居する世帯を含めた数。2020年10月1日現在の不詳補完値"
+        },
+        {
+          "name": "2025年の母子世帯数(子が全員18歳未満)",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "狭義の母子世帯のうち、最年長の子も18歳未満の世帯(原表の「(再掲)母子世帯(子18歳未満)」)。18歳以上の子もいる世帯は入らない。不詳補完値"
+        },
+        {
+          "name": "2025年の父子世帯数(子が全員18歳未満)",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "狭義の父子世帯のうち、最年長の子も18歳未満の世帯(原表の「(再掲)父子世帯(子18歳未満)」)。18歳以上の子もいる世帯は入らない。不詳補完値"
+        },
+        {
+          "name": "2025年の母子世帯数(原数値)",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "狭義の母子世帯の、不詳を補う前の値"
+        },
+        {
+          "name": "2025年の父子世帯数(原数値)",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "狭義の父子世帯の、不詳を補う前の値"
+        },
+        {
+          "name": "2025年の母子世帯数(原数値・他の世帯員がいる世帯を含む)",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "他の世帯員が同居する世帯を含めた母子世帯の、不詳を補う前の値"
+        },
+        {
+          "name": "2025年の父子世帯数(原数値・他の世帯員がいる世帯を含む)",
+          "type": "integer",
+          "unit": "世帯",
+          "description": "他の世帯員が同居する世帯を含めた父子世帯の、不詳を補う前の値"
         }
       ]
     }
   ],
   "map": {
-    "column": "母子世帯割合",
-    "note": "地図は一般世帯に占める母子世帯(狭義)の割合で塗り分け。"
+    "column": "2025年の母子世帯割合",
+    "note": "地図は一般世帯に占める母子世帯(狭義)の割合で塗り分け。値は不詳補完値(不詳の項目を統計局が推計で補った値)で、前に公開していた2020年の原数値の地図とは比べられません。"
   },
   "caveats": [
-    "2020年10月1日現在の値です(国勢調査は5年ごと)。",
-    "原表の「-」(該当数字がないもの)は 0 として収録しています(例: 北大東村の父子世帯)。",
-    "母子世帯割合は本サイトの導出値です(式は conversion.method 参照)。原資料には割合の掲載はありません。",
+    "2025年の列は2025年10月1日現在、2020年の列は2020年10月1日現在の値です(国勢調査は5年ごと)。",
+    "列の名前に「原数値」と付いたもの以外は、不詳補完値です。統計局は不詳補完値を参考表として公表しており、補った後も不詳が一部残る場合があるとしています。",
+    "前にこのページで公開していた2020年の値(原数値)は、不詳補完値に差し替えました。2020年の原数値は、e-Stat の令和2年国勢調査 人口等基本集計 第36-1表・第39-1表で見られます。",
+    "補った分の大きさは市町村で違います。2025年の母子世帯数(狭義)のうち補った分は、読谷村が43%、沖縄市が42%、嘉手納町と北谷町が32%、那覇市が28%で、15町村は0です。",
+    "「子が全員18歳未満」の列は、最年長の子も18歳未満の世帯の数で、2025年の母子世帯数・父子世帯数の内数です(原表の区分名は「(再掲)母子世帯(子18歳未満)」「(再掲)父子世帯(子18歳未満)」)。上の子が18歳以上で下の子が18歳未満の世帯は入りません。2020年の市町村別の表にこの区分は無く、2020年とは比べられません。",
+    "原表の「-」(該当数字がないもの)は 0 として収録しています(2025年は粟国村と渡名喜村、2020年は粟国村・渡名喜村・北大東村の父子世帯)。",
+    "母子世帯割合は本サイトの導出値です(式は「変換方法」参照)。原資料には割合の掲載はありません。",
     "第10表の家族類型「女親と子供から成る世帯」(子の年齢制限なし)は別概念であり、本データセットの母子世帯とは一致しません。",
-    "statInfId は e-Stat の収録替えで変わることがあります(permalinkNote 参照)。"
+    "statInfId は e-Stat の収録替えで変わることがあります(出典の注記参照)。"
   ],
   "changelog": [
     {
       "date": "2026-07-06",
       "description": "初版(令和2年国勢調査)"
+    },
+    {
+      "date": "2026-12-26",
+      "description": "2025年(令和7年)国勢調査に更新。2020年の値も、原数値から、2025年と同じ方法の不詳補完値に差し替え、2025年の原数値と「子が全員18歳未満」の列を追加。列の名前に調査年を付けた"
     }
   ],
   "relatedDatasets": ["jinko-setai-okinawa-shichoson", "kodomo-chosa-konkyu-keinen"],

@@ -122,9 +122,10 @@ function municipalLead(
   const order = sortRateClasses(values);
   const counts = new Map<string, number>();
   for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
-  const [mode, modeCount] = [...counts.entries()].sort(
-    (a, b) => b[1] - a[1]
-  )[0];
+  const modeCount = Math.max(...counts.values());
+  // 同数で並ぶ値は、小さい順に全部挙げる
+  const modes = [...new Set(order)].filter((v) => counts.get(v) === modeCount);
+  const modeNote = `(${modes.length > 1 ? "それぞれ" : ""}${modeCount}市町村)`;
   const lo = order[0];
   const hi = order[order.length - 1];
   const tail = "県全体の一つの数字では見えない、県内の違いが分かります。";
@@ -133,12 +134,14 @@ function municipalLead(
   // 実数の列に「回答」「階級」を使うと、調査の回答区分のように読めてしまう
   // (平均寿命や課税対象所得は回答ではない)
   if (!values.every((v) => /^-?\d+(\.\d+)?$/.test(v))) {
-    return `${rows.length}市町村は「${lo}」から「${hi}」までの階級に分かれ、最も多いのは「${mode}」(${modeCount}市町村)です。${tail}`;
+    return `${rows.length}市町村は「${lo}」から「${hi}」までの階級に分かれ、最も多いのは${modes.map((v) => `「${v}」`).join("と")}${modeNote}です。${tail}`;
   }
   const unit = unitOf(meta, col);
   // 同じ値が1市町村ずつしかない列(課税対象所得など)では最頻値に意味がない
   const modePart =
-    modeCount > 1 ? `、最も多いのは${mode}${unit}(${modeCount}市町村)` : "";
+    modeCount > 1
+      ? `、最も多いのは${modes.map((v) => `${v}${unit}`).join("と")}${modeNote}`
+      : "";
   return `${rows.length}市町村の${col}は${lo}${unit}から${hi}${unit}まで幅があり${modePart}です。${tail}`;
 }
 

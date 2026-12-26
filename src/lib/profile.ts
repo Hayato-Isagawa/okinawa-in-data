@@ -110,14 +110,14 @@ export const PROFILE_SECTIONS: Array<{
       },
       {
         datasetId: "boshi-fushi-setai-okinawa-shichoson",
-        column: "母子世帯数",
-        label: "母子世帯数(2020年国勢調査)",
+        column: "2025年の母子世帯数",
+        label: "母子世帯数(2025年国勢調査・不詳補完値)",
         glossary: "boshi-fushi-setai",
       },
       {
         datasetId: "boshi-fushi-setai-okinawa-shichoson",
-        column: "母子世帯割合",
-        label: "母子世帯割合(2020年国勢調査)",
+        column: "2025年の母子世帯割合",
+        label: "母子世帯割合(2025年国勢調査・不詳補完値)",
         glossary: "boshi-fushi-setai",
       },
     ],

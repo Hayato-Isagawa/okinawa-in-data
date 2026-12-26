@@ -4,7 +4,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 /**
  * 用語集: サイトで使う統計・制度用語を「平易な説明+一次資料の定義」で解説する。
  * 定義の逐語引用は e-Gov 法令 API・各府省の公表資料から取得・照合済み(2026-07-06。
- * 不登校の調査の注記は 2026-12-25)。
+ * 不登校の調査の注記は 2026-12-25、国勢調査の用語は 2026-12-26)。
  * 平易な説明は本サイトの編集文であり、正確な定義は各引用・出典を参照。
  */
 const terms = [
@@ -129,7 +129,7 @@ const terms = [
     </p>
     <blockquote class="mt-3 border-l-4 py-1 pl-4 text-sm" style="border-color: var(--color-line); color: var(--color-sub);">
       一般世帯　ア　住居と生計を共にしている人の集まり又は一戸を構えて住んでいる単身者(以下略。間借り・下宿や寮の単身者を含む)
-      <span class="mt-1 block text-xs">— 総務省統計局 令和2年国勢調査「<a href="https://www.stat.go.jp/data/kokusei/2020/kekka/pdf/ug_03.pdf" class="link-underline" style="color: var(--color-accent);" rel="noopener noreferrer" target="_blank">用語の解説</a>」(読点は原文では「，」。略は当サイト)</span>
+      <span class="mt-1 block text-xs">— 総務省統計局 令和7年国勢調査「<a href="https://www.stat.go.jp/data/kokusei/2025/kekka/pdf/ug_03.pdf" class="link-underline" style="color: var(--color-accent);" rel="noopener noreferrer" target="_blank">用語の解説</a>」(略は当サイト)</span>
     </blockquote>
   </section>
 
@@ -138,9 +138,12 @@ const terms = [
     <p class="mt-2">
       国勢調査では、未婚・死別または離別したお母さん(お父さん)と、未婚の20歳未満の子どもだけで暮らす<a href="#ippan-setai" class="term-link">一般世帯</a>を指します(狭義)。祖父母などが同居している場合は「他の世帯員がいる世帯を含む」という別の区分に集計されます。当サイトのデータセットには両方を収録しています。
     </p>
+    <p class="mt-2">
+      当サイトの母子世帯・父子世帯の値は、「原数値」と書いた列を除いて、答えが無いなどで「不詳」になった項目を統計局が推計で補った<strong>不詳補完値</strong>です。補う前の値は<strong>原数値</strong>と呼ばれ、沖縄県全体の母子世帯・父子世帯の数は、原数値のほうが少なくなっています。<strong>原数値と不詳補完値は、比べても世帯の増減は分かりません。</strong>
+    </p>
     <blockquote class="mt-3 border-l-4 py-1 pl-4 text-sm" style="border-color: var(--color-line); color: var(--color-sub);">
-      母子世帯　未婚，死別又は離別の女親と，その未婚の20歳未満の子供のみから成る一般世帯をいいます。
-      <span class="mt-1 block text-xs">— 総務省統計局 令和2年国勢調査「<a href="https://www.stat.go.jp/data/kokusei/2020/kekka/pdf/ug_03.pdf" class="link-underline" style="color: var(--color-accent);" rel="noopener noreferrer" target="_blank">用語の解説</a>」(父子世帯は「女親」を「男親」に読み替えた同型の定義)</span>
+      母子世帯　未婚、死別又は離別の女親と、その未婚の20歳未満の子供のみから成る一般世帯をいいます。
+      <span class="mt-1 block text-xs">— 総務省統計局 令和7年国勢調査「<a href="https://www.stat.go.jp/data/kokusei/2025/kekka/pdf/ug_03.pdf" class="link-underline" style="color: var(--color-accent);" rel="noopener noreferrer" target="_blank">用語の解説</a>」(父子世帯は「女親」を「男親」に読み替えた同型の定義)</span>
     </blockquote>
     <p class="mt-2 text-sm" style="color: var(--color-sub);">
       関連データ: <a href="/datasets/boshi-fushi-setai-okinawa-shichoson/" class="link-underline" style="color: var(--color-accent);">母子世帯・父子世帯数 市町村別</a>
@@ -180,6 +183,6 @@ const terms = [
   </section>
 
   <p class="mt-12 text-sm" style="color: var(--color-sub);">
-    定義の引用は e-Gov 法令検索・各府省の公表資料から取得し、原文と照合しています(2026年7月6日。不登校の調査の引用は2026年12月25日、就学援助率の階級値の引用は2026年12月26日)。用語の追加リクエストや誤りの指摘は「<a href="/about/" class="link-underline" style="color: var(--color-accent);">このサイトについて</a>」をご覧ください。
+    定義の引用は e-Gov 法令検索・各府省の公表資料から取得し、原文と照合しています(2026年7月6日。不登校の調査の引用は2026年12月25日、就学援助率の階級値と、国勢調査の用語の引用は2026年12月26日)。用語の追加リクエストや誤りの指摘は「<a href="/about/" class="link-underline" style="color: var(--color-accent);">このサイトについて</a>」をご覧ください。
   </p>
 </BaseLayout>

@@ -97,6 +97,10 @@ data/datasets/jinko-dotai-r7-todofuken/raw/*.xlsx
 # e-Stat から再取得可能。監査痕跡は raw/ACQUISITION.md の URL・md5 + 抽出テキスト)
 data/datasets/jinko-setai-okinawa-shichoson/raw/juki-2603.xlsx
 data/datasets/nenshojinko-okinawa-shichoson/raw/juki-2604.xlsx
+# 国勢調査の不詳補完値の Excel(ファイルの情報に個人名が入っているため置かない。
+# e-Stat から再取得可能。監査痕跡は raw/ACQUISITION.md の URL・md5 + 抽出テキスト)
+data/datasets/boshi-fushi-setai-okinawa-shichoson/raw/wb*.xlsx
+data/datasets/boshi-fushi-setai-okinawa-shichoson/raw/swb*.xlsx
 # 問題行動・不登校等調査(中途退学)の統計表 Excel・公表 PDF(e-Stat / mext.go.jp から
 # 再取得可能。監査痕跡は raw/ACQUISITION.md の statInfId + checksums.md5 + 抽出テキスト)
 data/datasets/chuto-taigaku-r6-todofuken/raw/*.xlsx
