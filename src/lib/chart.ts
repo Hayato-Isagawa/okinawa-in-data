@@ -504,23 +504,41 @@ export function renderBarRankingSvg(params: {
         ? 14
         : WIDE_FONT_SIZE;
 
+  const chartWidth = width ?? 680;
+  const marginLeft = topN ? 118 : 84;
+  // 棒の右の値の分。文字が 14px 以上の図(幅 680 と狭い幅の上位 N の図)は、値の文字が
+  // 長くなるので 54 にする。いちばん長い値の札がそれより広いときは、札の幅の見積もりに
+  // 0.5 字(札の左の 4px と、フォントによる幅の違いの分)を足した分まで広げる。広げる幅は
+  // 字数で決めるので、広げた版どうしでは右の余白を文字の大きさで割った値がそろい、広げない
+  // 版はそれより大きい
+  const marginRight = Math.max(
+    topN && fontSize >= 14 ? 54 : 44,
+    Math.max(
+      ...sorted.map(
+        (d) => estimateNumberWidth(d.display ?? String(d.value), 1) + 0.5
+      )
+    ) * fontSize
+  );
+
+  // 値の札が基準線をまたぐ行は、札を基準線の右へ出す(棒の右端に置くと、破線が数字に重なる)。
+  // 棒の長さと基準線の位置は変えない。横軸の範囲は Plot の既定(0 と、棒・基準線の値)と同じ
+  const labelGap = 4;
+  const xValues = [0, reference?.value ?? 0, ...sorted.map((d) => d.value)];
+  const pxPerValue =
+    (chartWidth - marginLeft - marginRight) /
+    (Math.max(...xValues) - Math.min(...xValues));
+  const crossesReference = (d: { value: number; display?: string }) =>
+    reference !== undefined &&
+    d.value < reference.value &&
+    (reference.value - d.value) * pxPerValue <
+      labelGap * 2 +
+        estimateNumberWidth(d.display ?? String(d.value), fontSize);
+
   return renderPlotSvg({
-    width: width ?? 680,
+    width: chartWidth,
     height: height + (narrow && topN ? 8 : 0),
-    marginLeft: topN ? 118 : 84,
-    // 棒の右の値の分。文字が 14px 以上の図(幅 680 と狭い幅の上位 N の図)は、値の文字が
-    // 長くなるので 54 にする。いちばん長い値の札がそれより広いときは、札の幅の見積もりに
-    // 0.5 字(札の左の 4px と、フォントによる幅の違いの分)を足した分まで広げる。広げる幅は
-    // 字数で決めるので、広げた版どうしでは右の余白を文字の大きさで割った値がそろい、広げない
-    // 版はそれより大きい
-    marginRight: Math.max(
-      topN && fontSize >= 14 ? 54 : 44,
-      Math.max(
-        ...sorted.map(
-          (d) => estimateNumberWidth(d.display ?? String(d.value), 1) + 0.5
-        )
-      ) * fontSize
-    ),
+    marginLeft,
+    marginRight,
     marginBottom: 44 + (narrow && topN ? 8 : 0),
     style: {
       fontSize: `${fontSize}px`,
@@ -541,11 +559,12 @@ export function renderBarRankingSvg(params: {
       }),
       Plot.text(sorted, {
         y: "label",
-        x: "value",
+        x: (d: { value: number; display?: string }) =>
+          crossesReference(d) ? reference!.value : d.value,
         text: (d: { value: number; display?: string }) =>
           d.display ?? String(d.value),
         textAnchor: "start",
-        dx: 4,
+        dx: labelGap,
         fill: "#4a6572",
       }),
       ...(reference

@@ -858,13 +858,9 @@ test.describe("トップの代表数値の棒", () => {
       let midway = 0;
       let dotSettled = 0;
       let dotEarly = 0;
-      const wrong: string[] = [];
-      for (let y = 0; y < document.documentElement.scrollHeight; y += 40) {
-        // ページは滑らかにスクロールするので、即時で動かす(そうしないと、着く前の位置で測る)
-        scrollTo({ top: y, behavior: "instant" });
-        await new Promise((r) =>
-          requestAnimationFrame(() => requestAnimationFrame(r))
-        );
+      /** いまの位置での食い違い */
+      const judge = (y: number) => {
+        const wrong: string[] = [];
         const max = document.documentElement.scrollHeight - innerHeight;
         if (Math.abs(scrollY - Math.min(y, max)) > 1) {
           wrong.push(`y=${y}: スクロール位置が ${scrollY}`);
@@ -929,6 +925,22 @@ test.describe("トップの代表数値の棒", () => {
           if (Math.max(...marks) > 0.3)
             wrong.push(`y=${y}: 下端で点が ${marks}`);
         }
+        return wrong;
+      };
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
+      const wrong: string[] = [];
+      for (let y = 0; y < document.documentElement.scrollHeight; y += 40) {
+        // ページは滑らかにスクロールするので、即時で動かす(そうしないと、着く前の位置で測る)
+        scrollTo({ top: y, behavior: "instant" });
+        // 時間のほとんどは描画待ち(手元の Chromium は 1 コマ 40〜90ms、2026-12)。値は次のコマで
+        // そろうが、まれに 1 コマ遅れるので、食い違ったときだけもう 1 コマ待って判定し直す
+        await frame();
+        let found = judge(y);
+        if (found.length > 0) {
+          await frame();
+          found = judge(y);
+        }
+        wrong.push(...found);
       }
       return { compared, settled, early, midway, dotSettled, dotEarly, wrong };
     });
@@ -2196,6 +2208,120 @@ test.describe("図の文字", () => {
       expect(c.labels, `幅 ${c.width} の ${top} の図の札`).toContain(top);
       expect(c.cut, `幅 ${c.width} の ${top} の図で切れた札`).toEqual([]);
     });
+  });
+
+  test("ランキングの破線が値の札に重ならず、またがない札は棒の右端に付く(全ページと仮のデータ)", async ({
+    page,
+  }) => {
+    const measure = () =>
+      page.locator("svg:has(g[stroke='#b45309'] line)").evaluateAll((els) =>
+        els
+          .filter((el) => el.getBoundingClientRect().width > 0)
+          .map((el) => {
+            const svg = el as SVGSVGElement;
+            const scale =
+              svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+            const rule = svg
+              .querySelector("g[stroke='#b45309'] line")!
+              .getBoundingClientRect();
+            const x = rule.left + rule.width / 2;
+            const bars = [...svg.querySelectorAll("rect")].map((b) =>
+              b.getBoundingClientRect()
+            );
+            return [
+              ...svg.querySelectorAll('g[text-anchor="start"] > text'),
+            ].map((t) => {
+              const r = t.getBoundingClientRect();
+              const middle = (r.top + r.bottom) / 2;
+              const bar = bars.find(
+                (b) => b.top <= middle && middle <= b.bottom
+              )!;
+              return {
+                text: t.textContent!,
+                // 破線の太さは 1.5
+                overlaps:
+                  r.left < x + 0.75 * scale && r.right > x - 0.75 * scale,
+                // 札が棒の右端に付いているか(離れた幅を、図の中の px で)
+                gap: (r.left - bar.right) / scale,
+                width: r.width / scale,
+                barToRule: (x - bar.right) / scale,
+              };
+            });
+          })
+      );
+    type Labels = Awaited<ReturnType<typeof measure>>[number];
+    const check = (labels: Labels, where: string) => {
+      expect(labels.length, `${where} の値の札`).toBeGreaterThan(0);
+      expect(
+        labels.filter((l) => l.overlaps).map((l) => l.text),
+        `${where} で破線が重なった値`
+      ).toEqual([]);
+      // 破線の右へ出すのは、棒の右端に置くとまたぐ札だけ。札の幅は字数から見積もるので、
+      // 半分の余裕を見て、それより遠い札が棒から離れていないことを見る
+      const far = labels.filter(
+        (l) => l.barToRule < 0 || l.barToRule > 8 + l.width * 1.5
+      );
+      expect(
+        far.filter((l) => Math.abs(l.gap - 4) > 1.5).map((l) => l.text),
+        `${where} で棒から離れた値`
+      ).toEqual([]);
+      return labels.filter((l) => l.barToRule > 0 && l.gap > l.barToRule)
+        .length;
+    };
+
+    // 値が基準の前後に細かく並ぶ仮のデータ。いまのデータに無い近さと、版ごとの違いを見る
+    const versions = [
+      undefined,
+      MID_CHART_WIDTH,
+      NARROW_CHART_WIDTH,
+      FULL_CHART_WIDTH,
+    ];
+    const national = 1000;
+    const svgs = [0.004, 0.02].flatMap((step) =>
+      versions.map((width) =>
+        renderBarRankingSvg({
+          entries: Array.from({ length: 47 }, (_, i) => ({
+            name: i === 46 ? "沖縄県" : `県${i}`,
+            value: Math.round(national * (1.01 - i * step)),
+          })),
+          highlight: "沖縄県",
+          valueLabel: "値",
+          topN: 10,
+          reference: { label: "全国", value: national },
+          width,
+        })
+      )
+    );
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.setContent(svgs.map((s) => `<div>${s}</div>`).join(""));
+    const samples = await measure();
+    expect(samples).toHaveLength(svgs.length);
+    samples.forEach((labels, i) => {
+      // またぐ札が 1 つも無いデータでは、上の検査が空回りする
+      expect(
+        check(labels, `仮のデータの ${i} 番目の図`),
+        `${i} 番目の図で破線の右へ出した札`
+      ).toBeGreaterThan(0);
+    });
+
+    const dist = "dist";
+    const pages = readdirSync(dist, { recursive: true, encoding: "utf8" })
+      .filter(
+        (f) =>
+          f.endsWith("/index.html") &&
+          readFileSync(`${dist}/${f}`, "utf8").includes('— ランキング"')
+      )
+      .map((f) => `/${f.replace(/index\.html$/, "")}`);
+    expect(pages.length, "ランキングのあるページ").toBeGreaterThan(1);
+    for (const path of pages) {
+      await page.goto(path);
+      for (const width of [320, 390, 520, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const charts = await measure();
+        expect(charts, `${path} の ${width}px の図の数`).toHaveLength(1);
+        check(charts[0], `${path} の ${width}px`);
+      }
+    }
   });
 
   test("図の文字が、図の左右の端で切れず、互いに重ならない(図のある全ページとトップの経年の図)", async ({
