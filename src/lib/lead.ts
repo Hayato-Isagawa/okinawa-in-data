@@ -85,22 +85,8 @@ function prefectureLead(
     `で、47都道府県の中で高い方から${rank}番目です。`,
   ];
 
-  // 数値列すべてで沖縄が基準(全国)を同方向に上回る/下回る場合は一言添える
   if (reference) {
-    const numericCols = numericColumns(meta);
-    const compare = numericCols.map((c) => {
-      const i = header.indexOf(c);
-      return Number(okinawa[i]) - Number(reference[i]);
-    });
-    if (numericCols.length > 1 && compare.every((d) => d < 0)) {
-      parts.push(
-        `収録した${numericCols.length}指標すべてで${refLabel(reference[0])}を下回っています。`
-      );
-    } else if (numericCols.length > 1 && compare.every((d) => d > 0)) {
-      parts.push(
-        `収録した${numericCols.length}指標すべてで${refLabel(reference[0])}を上回っています。`
-      );
-    }
+    parts.push(allColumnsNote(meta, header, rows, okinawa, reference));
   }
   return parts.filter(Boolean).join("");
 }
@@ -171,6 +157,58 @@ function trendLead(
   const direction = diff < 0 ? "低下" : diff > 0 ? "上昇" : "横ばい";
   const yearize = (s: string) => (/^\d{4}$/.test(s) ? `${s}年` : s);
   return `${subject}は${yearize(first[0])}の${first[colIdx]}${unit}から${yearize(last[0])}の${last[colIdx]}${unit}へと${direction}しています。比較にあたっての注意は「利用上の注意」を参照してください。`;
+}
+
+/**
+ * 数値列すべてで沖縄が基準(全国)を同じ向きに上回る/下回るときの一言。言えないときは空文字。
+ * 列は指標とは限らない(年度・曜日と性別・教科で分けた列もある)ので「指標」とは数えない
+ */
+function allColumnsNote(
+  meta: DatasetMeta,
+  header: string[],
+  rows: string[][],
+  okinawa: string[],
+  reference: string[]
+): string {
+  const columns = numericColumns(meta);
+  const counted = countColumns(columns);
+  if (columns.length < 2 || counted === null) return "";
+  const prefSet = new Set<string>(PREFECTURES);
+  const directions = columns.map((c) => {
+    const i = header.indexOf(c);
+    // 空欄は Number("") が 0 になり、下回っていると読めてしまう
+    if (okinawa[i] === "" || reference[i] === "") return 0;
+    const base = Number(reference[i]);
+    // 実数の列の全国の行は合計で、平均として比べられない。平均なら都道府県の最小と最大の間にある
+    const values = rows
+      .filter((r) => prefSet.has(r[0]) && r[i] !== "")
+      .map((r) => Number(r[i]));
+    if (base < Math.min(...values) || base > Math.max(...values)) return 0;
+    return Math.sign(Number(okinawa[i]) - base);
+  });
+  const verb = directions.every((d) => d < 0)
+    ? "下回って"
+    : directions.every((d) => d > 0)
+      ? "上回って"
+      : null;
+  if (verb === null) return "";
+  return `収録した${counted}すべてで${refLabel(reference[0])}を${verb}います。`;
+}
+
+/**
+ * 数値列の数え方。全部が年度(年)の列なら「13年度分」、年月を含まない列なら「5項目」。
+ * 年月らしい列が混ざる・読めない書き方のときは、数え方が決まらないので null
+ */
+function countColumns(columns: string[]): string | null {
+  const names = columns.map((c) => c.normalize("NFKC"));
+  for (const unit of ["年度", "年"]) {
+    const year = new RegExp(
+      `^(?:(?:昭和|平成|令和)(?:元|\\d{1,2})|\\d{4})${unit}$`
+    );
+    if (names.every((n) => year.test(n))) return `${columns.length}${unit}分`;
+  }
+  if (names.some((n) => /年|月(?!曜)|\d{4}|[SHR]\d/i.test(n))) return null;
+  return `${columns.length}項目`;
 }
 
 function numericColumns(meta: DatasetMeta): string[] {
