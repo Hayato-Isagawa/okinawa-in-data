@@ -91,7 +91,16 @@ const hrefs = escapeLd(Object.fromEntries(first.rows.map((r) => [r.name, r.href]
       indicators.map((i, n) => (
         <div data-map-ind={i.key} class:list={["map-ind", { "map-off": n !== 0 }]}>
           <div class="map-legend" data-map-legend>
-            {i.kind === "num" ? (
+            {i.steps ? (
+              <ul class="map-steps">
+                {i.steps.map((s, k) => (
+                  <li>
+                    <span class="map-swatch" style={`background: ${rampColor(k / (i.steps!.length - 1))}`} />
+                    {s}
+                  </li>
+                ))}
+              </ul>
+            ) : i.kind === "num" ? (
               <>
                 <div class="map-ramp" aria-hidden="true" />
                 <p class="map-ramp-values">

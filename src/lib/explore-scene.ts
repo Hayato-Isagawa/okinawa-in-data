@@ -10,7 +10,8 @@ import path from "node:path";
 import { getDataset, getDatasetRows } from "./datasets";
 import { areaHrefByName } from "./areas";
 import { INDICATORS, type Indicator } from "./indicators";
-import { sortRateClasses } from "./map";
+import { NO_DATA_GRAY, sortRateClasses } from "./map";
+import { zeroScaleOf } from "./map-scale";
 import { POPULAR_INDICATOR_KEYS } from "../data/popular";
 
 type Pt = [number, number];
@@ -185,6 +186,25 @@ export function buildExplore(): {
       for (const [name, v] of Object.entries(values)) {
         colors[name] = BLUES5[Math.min(4, Math.floor((v - min) / step))];
       }
+      let legend = BLUES5.map((color, k) => ({
+        color,
+        label: `${fmt(min + step * k)}〜${fmt(min + step * (k + 1))}`,
+      }));
+      // 0 の段を持つ塗り分けは、平面の地図(map.ts)と同じ段・色・凡例にする
+      const scale = zeroScaleOf(
+        meta,
+        i.column,
+        areas.map((a) => cells.get(a.name) ?? "")
+      );
+      if (scale) {
+        for (const { name } of areas) {
+          colors[name] =
+            name in values ? BLUES5[scale.indexOf(values[name])] : NO_DATA_GRAY;
+        }
+        legend = scale.labels.map((label, k) => ({ label, color: BLUES5[k] }));
+        if (nums.length < areas.length)
+          legend.push({ label: "データなし", color: NO_DATA_GRAY });
+      }
       const indicator: ExploreIndicator = {
         key: i.key,
         label: i.label,
@@ -198,10 +218,7 @@ export function buildExplore(): {
         values,
         display,
         colors,
-        legend: BLUES5.map((color, k) => ({
-          color,
-          label: `${fmt(min + step * k)}〜${fmt(min + step * (k + 1))}`,
-        })),
+        legend,
         // 行は CSV の並びで、CSV に無い市町村は末尾に「データなし」で足す
         rows: [
           ...rows.map((row) => row[0]).filter((name) => hrefs.has(name)),
@@ -388,12 +405,14 @@ export interface MapIndicator {
   kind: "num" | "class";
   /** 値の表記(数値は CSV のセルの表記、階級は階級名)。値の無い市町村は含まない */
   display: Record<string, string>;
-  /** 色の位置(0〜1)。数値は県内の最小〜最大、階級は小さい順の並びの位置 */
+  /** 色の位置(0〜1)。数値は県内の最小〜最大(steps があれば段の位置)、階級は小さい順の並びの位置 */
   t: Record<string, number>;
   /** 高さの比(値 ÷ 最大値)。数値の指標だけ */
   ratio: Record<string, number>;
   /** 凡例: 数値は最小と最大の表記の 2 つ、階級は小さい順の階級名 */
   legend: string[];
+  /** 数値を段で塗るとき(meta.json の map.breaks)の、段の凡例。無ければ連続した色 */
+  steps?: string[];
   /** 最大(いちばん大きい階級)と最小の市町村 */
   hi: string[];
   lo: string[];
@@ -421,6 +440,7 @@ function buildMapIndicator(
   const t: Record<string, number> = {};
   const ratio: Record<string, number> = {};
   let legend: string[];
+  let steps: string[] | undefined;
   let rank: (name: string) => number;
   const kind = heightless(column) ? "class" : "num";
   if (kind === "class") {
@@ -436,11 +456,17 @@ function buildMapIndicator(
     const nums = [...values.values()];
     const min = Math.min(...nums);
     const max = Math.max(...nums);
+    const scale = zeroScaleOf(meta, i.column, [...cells.values()]);
+    steps = scale?.labels;
     for (const [name, cell] of cells) {
       const v = values.get(name)!;
       // 小数は CSV の表記のまま(末尾の 0 を落とさない)。整数だけ桁区切りを付ける(buildExplore と同じ)
       display[name] = cell.includes(".") ? cell : v.toLocaleString("ja-JP");
-      t[name] = max > min ? (v - min) / (max - min) : 0.5;
+      t[name] = scale
+        ? scale.indexOf(v) / (scale.labels.length - 1)
+        : max > min
+          ? (v - min) / (max - min)
+          : 0.5;
       ratio[name] = Math.round((v / max) * 10000) / 10000;
     }
     const nameOf = (v: number) => [...values].find(([, x]) => x === v)![0];
@@ -463,6 +489,7 @@ function buildMapIndicator(
     t,
     ratio,
     legend,
+    steps,
     hi: at(Math.max(...ranks)),
     lo: at(Math.min(...ranks)),
     // 行は CSV の並びで、CSV に値の無い市町村は末尾に「データなし」で足す

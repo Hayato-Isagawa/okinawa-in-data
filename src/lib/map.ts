@@ -14,6 +14,7 @@ import * as topojson from "topojson-client";
 import type { Topology, GeometryCollection } from "topojson-specification";
 import * as Plot from "@observablehq/plot";
 import { NARROW_FONT_SIZE, renderPlotSvg } from "./chart";
+import type { ZeroScale } from "./map-scale";
 
 type PrefProps = { N03_001: string };
 
@@ -185,6 +186,9 @@ const BLUES9 = [
   "#08306b",
 ];
 
+/** 0 の段を持つ塗り分け(map-scale.ts)で、値の無い市町村に使う色 */
+export const NO_DATA_GRAY = "#8b979c";
+
 function bluesRamp(n: number): string[] {
   if (n <= 1) return [BLUES9[4]];
   return Array.from(
@@ -319,9 +323,18 @@ export function renderOkinawaMunicipalityMapSvg(params: {
   baseInfoByName?: Map<string, string>;
   /** 凡例の下に添える注記(出典由来の階級表記の説明など) */
   legendNote?: string;
+  /** values を 5 等分せず、0 とそれより大きい値の段で塗るとき(meta.json の map.breaks) */
+  scale?: ZeroScale;
 }): string {
-  const { classes, values, label, hrefByName, baseInfoByName, legendNote } =
-    params;
+  const {
+    classes,
+    values,
+    label,
+    hrefByName,
+    baseInfoByName,
+    legendNote,
+    scale: zeroScale,
+  } = params;
   const fc = getOkinawaMunicipalities();
 
   // ホバー時のツールチップ(svg <title>)。「那覇市: 25%未満\n人口 …」形式
@@ -353,6 +366,16 @@ export function renderOkinawaMunicipalityMapSvg(params: {
     legendColors = colors;
     colorFor = (name) =>
       colors[classOrder.indexOf(classes.get(name) ?? "")] ?? "#e8eef1";
+  } else if (values && zeroScale) {
+    // 0 の段の色が「データなし」の色とほぼ同じなので、値の無い市町村は灰色で塗り、凡例にも出す
+    const ramp = bluesRamp(zeroScale.labels.length);
+    const missing = fc.features.some((f) => !values.has(f.properties.name));
+    legendLabels = [...zeroScale.labels, ...(missing ? ["データなし"] : [])];
+    legendColors = [...ramp, ...(missing ? [NO_DATA_GRAY] : [])];
+    colorFor = (name) =>
+      values.has(name)
+        ? ramp[zeroScale.indexOf(values.get(name)!)]
+        : NO_DATA_GRAY;
   } else if (values) {
     const scale = quantizeScale([...values.values()]);
     legendLabels = scale.labels;

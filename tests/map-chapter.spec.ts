@@ -15,6 +15,7 @@ import type { Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, blockBeacon } from "./fixtures";
 import { tabKey } from "./keys";
+import { breaksOf, expectedSteps, stepsContaining } from "./map-steps";
 import { SIDE_QUERY } from "../src/lib/map-regions";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -410,12 +411,29 @@ test("地図の島を押して離すと選び、ドラッグでは選ばない�
   await expect(readout.locator("b")).toHaveCount(0);
 });
 
-test("凡例の両端は指標の最小と最大の値で、階級の指標は CSV の階級をすべて持ち、欠けた市町村があれば「データなし」の見本がある", async ({
+test("凡例の両端は指標の最小と最大の値で、段で塗る指標は meta.json の区切りと 0 の段を持ち、階級の指標は CSV の階級をすべて持ち、欠けた市町村があれば「データなし」の見本がある", async ({
   page,
 }) => {
   await page.goto("/");
+  const scene = (await (await page.request.get("/hero/scene.json")).json()) as {
+    indicators: Array<{ key: string; t: Record<string, number> }>;
+  };
+  let stepped = 0;
   for (const key of indicatorKeys) {
     const block = page.locator(`[data-map-ind="${key}"]`);
+    const table = await page.locator(`#map-${key}-values`).evaluate((el) => ({
+      dataset: (el as HTMLElement).dataset.dataset!,
+      column: (el as HTMLElement).dataset.column!,
+      unit:
+        /^値\((.+)\)$/.exec(
+          el.querySelectorAll("thead th")[1].textContent!.trim()
+        )?.[1] ?? "",
+    }));
+    const breaks = breaksOf(table.dataset, table.column);
+    const steps = (await block.locator(".map-steps li").allTextContents()).map(
+      (s) => s.trim()
+    );
+    expect(steps.length > 0, `${key} の段の凡例`).toBe(breaks !== undefined);
     const values = await page
       .locator(`#map-${key}-values tbody td.num`)
       .allTextContents();
@@ -423,6 +441,31 @@ test("凡例の両端は指標の最小と最大の値で、階級の指標は C
     const classes = await block.locator(".map-classes li").allTextContents();
     if (classes.length) {
       expect(new Set(classes.map((c) => c.trim()))).toEqual(new Set(valued));
+    } else if (breaks) {
+      stepped += 1;
+      const cell = csvOf(table.dataset, table.column);
+      const max = valued.reduce((a, b) => (Number(b) > Number(a) ? b : a));
+      expect(steps).toEqual(expectedSteps(breaks, max, table.unit));
+      await expect(block.locator(".map-ramp-values")).toHaveCount(0);
+      // どの市町村も、凡例の文字が示す段の色の位置(0〜1)で塗る。値の無い市町村は位置を持たない
+      const { t } = scene.indicators.find((i) => i.key === key)!;
+      for (const name of municipalities) {
+        const v = cell(name);
+        if (v === "") {
+          expect(t[name], name).toBeUndefined();
+          continue;
+        }
+        expect(
+          stepsContaining(steps, Number(v)).map((k) => k / (steps.length - 1)),
+          `${name} ${v}`
+        ).toEqual([t[name]]);
+      }
+      const swatches = await block
+        .locator(".map-steps .map-swatch")
+        .evaluateAll((els) =>
+          els.map((el) => getComputedStyle(el).backgroundColor)
+        );
+      expect(new Set(swatches).size).toBe(steps.length);
     } else {
       const nums = valued.map((v) => Number(v.replace(/,/g, "")));
       const ends = await block
@@ -446,6 +489,7 @@ test("凡例の両端は指標の最小と最大の値で、階級の指標は C
       values.length > valued.length ? 1 : 0
     );
   }
+  expect(stepped, "段で塗る指標").toBeGreaterThan(0);
 });
 
 test("「全体」を選んだまま 860px 以下へ縮むと本島へ移り、「全体」にあったフォーカスが「本島」へ移る", async ({

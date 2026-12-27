@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { test, expect, blockBeacon, useRealBeacon } from "./fixtures";
 import { tabKey } from "./keys";
+import { breaksOf, expectedSteps, stepsContaining } from "./map-steps";
 import { systemHighlightRatio, textOnFillRatios } from "./forced-text";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -177,6 +178,64 @@ test("どの指標の表も、行が県内の全市町村で、値が CSV のセ
   }
 });
 
+/** 段で塗る指標: 凡例が区切り・0 の段・最大値と合い、どの市町村も凡例の文字が示す段の色で塗る */
+async function expectSteps(page: Page, key: string, breaks: number[]) {
+  const items = await page
+    .locator(`${shown} .explore-swatch`)
+    .evaluateAll((els) =>
+      els.map((el) => ({
+        label: el.parentElement!.textContent!.trim(),
+        color: getComputedStyle(el).backgroundColor,
+      }))
+    );
+  const rows = await page.locator(`${shown} tbody tr`).evaluateAll((trs) =>
+    trs.map((tr) => ({
+      name: tr.children[0].textContent!.trim(),
+      value: tr.children[1].textContent!.trim(),
+    }))
+  );
+  const unit =
+    (await page.locator(`${shown} thead th`).nth(1).textContent())!.match(
+      /\((.+)\)/
+    )?.[1] ?? "";
+  const valued = rows.filter((r) => r.value !== "データなし");
+  const max = valued
+    .map((r) => r.value)
+    .reduce((a, b) => (Number(b) > Number(a) ? b : a));
+  const missing = rows.length > valued.length;
+  expect(items.map((i) => i.label)).toEqual([
+    ...expectedSteps(breaks, max, unit),
+    ...(missing ? ["データなし"] : []),
+  ]);
+  expect(new Set(items.map((i) => i.color)).size).toBe(items.length);
+  const colors = await page.locator("#explore-scene").evaluate((el, k) => {
+    const scene = JSON.parse(el.textContent!) as {
+      indicators: { key: string; colors: Record<string, string> }[];
+    };
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    const out = Object.entries(
+      scene.indicators.find((i) => i.key === k)!.colors
+    ).map(([name, c]) => {
+      probe.style.backgroundColor = c;
+      return [name, getComputedStyle(probe).backgroundColor];
+    });
+    probe.remove();
+    return Object.fromEntries(out) as Record<string, string>;
+  }, key);
+  const steps = items.slice(0, breaks.length + 2);
+  for (const { name, value } of rows) {
+    const expected =
+      value === "データなし"
+        ? [items[items.length - 1].color]
+        : stepsContaining(
+            steps.map((s) => s.label),
+            Number(value)
+          ).map((k) => steps[k].color);
+    expect(expected, `${name} ${value}`).toEqual([colors[name]]);
+  }
+}
+
 test("指標を切り替えると、凡例・注記・出典・表がその指標のものになる", async ({
   page,
 }) => {
@@ -185,7 +244,17 @@ test("指標を切り替えると、凡例・注記・出典・表がその指�
     .locator("#explore-indicator option")
     .evaluateAll((els) => els.map((el) => (el as HTMLOptionElement).value));
   expect(options.length).toBeGreaterThan(1);
-  for (const key of [options[options.length - 1], options[0]]) {
+  // 段で塗る指標(meta.json の map.breaks)も見る
+  const tables = await page
+    .locator("[data-explore-table]")
+    .evaluateAll((els) =>
+      els.map((el) => ({ ...(el as HTMLElement).dataset }))
+    );
+  const stepped = tables
+    .filter((t) => breaksOf(t.dataset!, t.column!))
+    .map((t) => t.exploreTable!);
+  expect(stepped.length).toBeGreaterThan(0);
+  for (const key of [options[options.length - 1], ...stepped, options[0]]) {
     await page.selectOption("#explore-indicator", key);
     const panels = await page
       .locator("[data-explore-panel]")
@@ -217,6 +286,14 @@ test("指標を切り替えると、凡例・注記・出典・表がその指�
     await expect(page.locator(`${shown}`).nth(1)).toContainText(
       `出典: ${meta.sources[0].publisher}`
     );
+    const column = (await page
+      .locator(`${shown} [data-explore-table]`)
+      .getAttribute("data-column"))!;
+    const breaks = breaksOf(dataset!, column);
+    if (breaks) {
+      await expectSteps(page, key, breaks);
+      continue;
+    }
     // 凡例は 5 階級で、範囲がつながっていて、表の最小と最大を覆う
     const legend = await page
       .locator(`${shown} .explore-swatch`)

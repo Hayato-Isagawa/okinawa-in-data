@@ -117,6 +117,16 @@ export const datasetMetaSchema = z.object({
        * ように単独では意味の通らないデータセットで指定する
        */
       label: z.string().min(1).optional(),
+      /**
+       * 0 の市町村を 1 つの段にし、0 より大きい値をこの区切りで分けて塗る(小さい順。
+       * 区切りの値は上の段に入る)。値が 0 と 1〜2 の外れ値に偏り、5 等分では読めない
+       * 市町村のデータセットで指定する。色は 5 段なので、区切りは 3 つ
+       */
+      breaks: z
+        .array(z.number().positive())
+        .length(3)
+        .refine((b) => b.every((v, i) => i === 0 || v > b[i - 1]), "小さい順")
+        .optional(),
     })
     .optional(),
   caveats: z.array(z.string()).default([]),
