@@ -16,6 +16,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { test, expect, blockBeacon } from "./fixtures";
 import { tabKey } from "./keys";
 import { breaksOf, expectedSteps, stepsContaining } from "./map-steps";
+import { rampColor } from "../src/lib/hero-view";
 import { SIDE_QUERY } from "../src/lib/map-regions";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -418,9 +419,18 @@ test("凡例の両端は指標の最小と最大の値で、段で塗る指標�
   const scene = (await (await page.request.get("/hero/scene.json")).json()) as {
     indicators: Array<{ key: string; t: Record<string, number> }>;
   };
+  // 島の色は、位置 t を rampColor に通した色(hero-map.ts)。見本の色をこれと比べる
+  const rgb = (hex: string) =>
+    `rgb(${[1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16)).join(", ")})`;
   let stepped = 0;
   for (const key of indicatorKeys) {
     const block = page.locator(`[data-map-ind="${key}"]`);
+    const { t } = scene.indicators.find((i) => i.key === key)!;
+    const swatches = await block
+      .locator("li .map-swatch")
+      .evaluateAll((els) =>
+        els.map((el) => getComputedStyle(el).backgroundColor)
+      );
     const table = await page.locator(`#map-${key}-values`).evaluate((el) => ({
       dataset: (el as HTMLElement).dataset.dataset!,
       column: (el as HTMLElement).dataset.column!,
@@ -441,6 +451,14 @@ test("凡例の両端は指標の最小と最大の値で、段で塗る指標�
     const classes = await block.locator(".map-classes li").allTextContents();
     if (classes.length) {
       expect(new Set(classes.map((c) => c.trim()))).toEqual(new Set(valued));
+      expect(new Set(swatches).size).toBe(classes.length);
+      const cell = csvOf(table.dataset, table.column);
+      for (const name of municipalities.filter((n) => cell(n) !== "")) {
+        const k = classes.findIndex((c) => c.trim() === cell(name));
+        expect(swatches[k], `${key}: ${name} ${cell(name)}`).toBe(
+          rgb(rampColor(t[name]))
+        );
+      }
     } else if (breaks) {
       stepped += 1;
       const cell = csvOf(table.dataset, table.column);
@@ -448,7 +466,6 @@ test("凡例の両端は指標の最小と最大の値で、段で塗る指標�
       expect(steps).toEqual(expectedSteps(breaks, max, table.unit));
       await expect(block.locator(".map-ramp-values")).toHaveCount(0);
       // どの市町村も、凡例の文字が示す段の色の位置(0〜1)で塗る。値の無い市町村は位置を持たない
-      const { t } = scene.indicators.find((i) => i.key === key)!;
       for (const name of municipalities) {
         const v = cell(name);
         if (v === "") {
@@ -460,11 +477,10 @@ test("凡例の両端は指標の最小と最大の値で、段で塗る指標�
           `${name} ${v}`
         ).toEqual([t[name]]);
       }
-      const swatches = await block
-        .locator(".map-steps .map-swatch")
-        .evaluateAll((els) =>
-          els.map((el) => getComputedStyle(el).backgroundColor)
-        );
+      // 見本の色は、その段の位置の島の色
+      expect(swatches).toEqual(
+        steps.map((_, k) => rgb(rampColor(k / (steps.length - 1))))
+      );
       expect(new Set(swatches).size).toBe(steps.length);
     } else {
       const nums = valued.map((v) => Number(v.replace(/,/g, "")));

@@ -52,6 +52,12 @@ test("凡例は 0 の段から順に並び、最大値は CSV の表記のまま
     "0.3%以上 1%未満",
     "1%以上(最大16.60%)",
   ]);
+  // 最大値がいちばん上の区切りに届かなければ、最大値を書かない(ちょうどなら書く)
+  const top = (...cells: string[]) =>
+    zeroScaleOf(metaWith([0.1, 0.3, 1]), "率", cells)!.labels.at(-1);
+  assert.equal(top("0.00", "0.68", "0.05"), "1%以上");
+  assert.equal(top("0.00", "0.00"), "1%以上");
+  assert.equal(top("0.00", "1.00"), "1%以上(最大1.00%)");
 });
 
 test("区切りの無いデータセットと、地図の列でない列には使わない", () => {
@@ -96,7 +102,17 @@ test("平面の地図で、0・区切りちょうど・欠測の市町村がそ�
     ["石垣市", "糸満市", "那覇市", "浦添市", "宜野湾市", "名護市"].map(of),
     ["#f7fbff", "#c6dbef", "#6baed6", "#2171b5", "#08306b", NO_DATA_GRAY]
   );
-  assert.match(html, /データなし/);
+  const legend = [
+    ...html.matchAll(/background:(#[0-9a-f]{6});[^>]*><\/span>([^<]+)</g),
+  ].map(([, color, label]) => [label, color]);
+  assert.deepEqual(legend, [
+    ["0%", "#f7fbff"],
+    ["0.1%未満(0%を除く)", "#c6dbef"],
+    ["0.1%以上 0.3%未満", "#6baed6"],
+    ["0.3%以上 1%未満", "#2171b5"],
+    ["1%以上(最大1.00%)", "#08306b"],
+    ["データなし", NO_DATA_GRAY],
+  ]);
   // 欠測が無ければ、凡例に「データなし」を出さない
   cells.set("名護市", "0.00");
   assert.doesNotMatch(fills(cells).html, /データなし/);

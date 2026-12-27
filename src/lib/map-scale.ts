@@ -1,7 +1,7 @@
 /**
  * 0 を 1 つの段にし、0 より大きい値を決めた区切りで分ける塗り分け。meta.json の map.breaks を持つ
- * データセットだけが使う(持たないものは、値の範囲を 5 等分する)。平面の地図(map.ts)・/explore/・
- * トップの地図の章(explore-scene.ts)が同じ段を使い、地図どうしで色の意味をそろえる
+ * データセットだけが使い、平面の地図(map.ts)・/explore/・トップの地図の章(explore-scene.ts)が同じ段で塗って、
+ * 地図どうしで色の意味をそろえる
  */
 import type { DatasetMeta } from "../../data/schema/dataset-meta";
 
@@ -38,7 +38,10 @@ export function zeroScaleOf(
       u(0),
       `${u(breaks[0])}未満(${u(0)}を除く)`,
       ...breaks.slice(1).map((b, i) => `${u(breaks[i])}以上 ${u(b)}未満`),
-      `${u(breaks[last])}以上(最大${u(max)})`,
+      // いちばん上の段に入る値が無い年に「1%以上(最大0.68%)」と書かない
+      Number(max) >= breaks[last]
+        ? `${u(breaks[last])}以上(最大${u(max)})`
+        : `${u(breaks[last])}以上`,
     ],
     indexOf: (v) => (v === 0 ? 0 : 1 + breaks.filter((b) => v >= b).length),
   };

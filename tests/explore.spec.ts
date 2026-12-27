@@ -11,7 +11,12 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { test, expect, blockBeacon, useRealBeacon } from "./fixtures";
 import { tabKey } from "./keys";
-import { breaksOf, expectedSteps, stepsContaining } from "./map-steps";
+import {
+  breaksOf,
+  expectedSteps,
+  rangesContaining,
+  stepsContaining,
+} from "./map-steps";
 import { systemHighlightRatio, textOnFillRatios } from "./forced-text";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -178,16 +183,36 @@ test("どの指標の表も、行が県内の全市町村で、値が CSV のセ
   }
 });
 
+/** 出ている凡例の、文字と見本の色 */
+const legendItems = (page: Page) =>
+  page.locator(`${shown} .explore-swatch`).evaluateAll((els) =>
+    els.map((el) => ({
+      label: el.parentElement!.textContent!.trim(),
+      color: getComputedStyle(el).backgroundColor,
+    }))
+  );
+
+/** 地図の市町村の塗り(getComputedStyle の表記) */
+const fillsOf = (page: Page, key: string) =>
+  page.locator("#explore-scene").evaluate((el, k) => {
+    const scene = JSON.parse(el.textContent!) as {
+      indicators: { key: string; colors: Record<string, string> }[];
+    };
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    const out = Object.entries(
+      scene.indicators.find((i) => i.key === k)!.colors
+    ).map(([name, c]) => {
+      probe.style.backgroundColor = c;
+      return [name, getComputedStyle(probe).backgroundColor];
+    });
+    probe.remove();
+    return Object.fromEntries(out) as Record<string, string>;
+  }, key);
+
 /** 段で塗る指標: 凡例が区切り・0 の段・最大値と合い、どの市町村も凡例の文字が示す段の色で塗る */
 async function expectSteps(page: Page, key: string, breaks: number[]) {
-  const items = await page
-    .locator(`${shown} .explore-swatch`)
-    .evaluateAll((els) =>
-      els.map((el) => ({
-        label: el.parentElement!.textContent!.trim(),
-        color: getComputedStyle(el).backgroundColor,
-      }))
-    );
+  const items = await legendItems(page);
   const rows = await page.locator(`${shown} tbody tr`).evaluateAll((trs) =>
     trs.map((tr) => ({
       name: tr.children[0].textContent!.trim(),
@@ -208,21 +233,7 @@ async function expectSteps(page: Page, key: string, breaks: number[]) {
     ...(missing ? ["データなし"] : []),
   ]);
   expect(new Set(items.map((i) => i.color)).size).toBe(items.length);
-  const colors = await page.locator("#explore-scene").evaluate((el, k) => {
-    const scene = JSON.parse(el.textContent!) as {
-      indicators: { key: string; colors: Record<string, string> }[];
-    };
-    const probe = document.createElement("span");
-    document.body.append(probe);
-    const out = Object.entries(
-      scene.indicators.find((i) => i.key === k)!.colors
-    ).map(([name, c]) => {
-      probe.style.backgroundColor = c;
-      return [name, getComputedStyle(probe).backgroundColor];
-    });
-    probe.remove();
-    return Object.fromEntries(out) as Record<string, string>;
-  }, key);
+  const colors = await fillsOf(page, key);
   const steps = items.slice(0, breaks.length + 2);
   for (const { name, value } of rows) {
     const expected =
@@ -316,6 +327,25 @@ test("指標を切り替えると、凡例・注記・出典・表がその指�
     expect(Math.abs(num(legend[4][1]) - Math.max(...values))).toBeLessThan(
       0.051
     );
+    // どの市町村も、値の入る範囲の見本の色で塗る
+    const items = await legendItems(page);
+    expect(new Set(items.map((i) => i.color)).size).toBe(5);
+    const fills = await fillsOf(page, key);
+    const rows = await page
+      .locator(`${shown} tbody tr`)
+      .evaluateAll((trs) =>
+        trs.map((tr) => [...tr.children].map((c) => c.textContent!.trim()))
+      );
+    for (const [name, value] of rows) {
+      if (value === "データなし") continue;
+      expect(
+        rangesContaining(
+          items.map((i) => i.label),
+          num(value)
+        ).map((k) => items[k].color),
+        `${key}: ${name} ${value}`
+      ).toContain(fills[name]);
+    }
   }
   // 注記のある指標では、その注記が出る(indicators.ts の legendNote)
   const source = fs.readFileSync(
