@@ -674,7 +674,7 @@ test("描画の文脈が失われたら絵に戻し、戻ったら描き直し�
       "data-on",
       "true"
     );
-  // 描き直した canvas に、島がある(canvas に替わる 0.4 秒の遷移が終わってから撮る)
+  // 描き直した canvas が見えていて、島がある
   await expect(page.locator("#hero-canvas")).toHaveCSS("opacity", "1");
   expect((await islandBox(page)).n, "島の画素").toBeGreaterThan(200);
 });

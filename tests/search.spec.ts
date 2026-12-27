@@ -139,7 +139,7 @@ for (const { region, term } of areaIgnored) {
 // 索引を引く上のテストが見るのは市町村ページの表だけなので、ほかのページの表は、属性の付き方を全ページで見る
 test("どのページの表も、data-pagefind-ignore の中にある", () => {
   const dist = path.join(ROOT, "dist");
-  let tables = 0;
+  const places = new Set<string>();
   const indexed: string[] = [];
   for (const file of fs.readdirSync(dist, { recursive: true }).map(String)) {
     if (!file.endsWith(".html")) continue;
@@ -147,11 +147,20 @@ test("どのページの表も、data-pagefind-ignore の中にある", () => {
       fs.readFileSync(path.join(dist, file), "utf8")
     );
     for (const table of document.querySelectorAll("table")) {
-      tables++;
+      places.add(file.split(path.sep)[0]);
       if (!table.closest("[data-pagefind-ignore]")) indexed.push(file);
     }
   }
-  expect(tables, "dist に表が無い").toBeGreaterThan(100);
+  // 表の 6 割は市町村ページにあるので、表の数では、ほかのページが走査から外れても気づけない
+  expect([...places], "表があるはずのページが走査に入っていない").toEqual(
+    expect.arrayContaining([
+      "index.html",
+      "area",
+      "datasets",
+      "explore",
+      "themes",
+    ])
+  );
   expect(indexed).toEqual([]);
 });
 

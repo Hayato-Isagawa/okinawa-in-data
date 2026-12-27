@@ -17,7 +17,7 @@
 
 **Node の版・`package.json` の `packageManager`・Cloudflare のビルド変数 `NODE_VERSION` のどれかを変えるときは、先に
 [`docs/node-upgrade.md`](docs/node-upgrade.md) を読む**(版上げをやめるとき、プレビューか `main` のビルドが落ちたとき、途中から引き継ぐとき、Worker Previews に切り替えるときも)。
-`.tool-versions` を上げても、Cloudflare のビルドの版は変わらない。同じ文書の手順 1 から手順 2 の確認まで(やめるときは、元の版に戻したのを確かめるまで)の間は、手で `main` に入れない。
+`.tool-versions` を上げても、Cloudflare のビルドの版は変わらない。同じ文書の手順 1 から手順 2 の確認まで(元の版に戻したときは、戻ったのを API で確かめるまで)の間は、手で `main` に入れない。
 
 ## 文書の置き場
 

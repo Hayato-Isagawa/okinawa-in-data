@@ -12,6 +12,7 @@
 //
 // そこで実行結果そのものを検査する。TAP の集計行を読み、
 // pass が下限を割るか、skip / todo が 1 件でもあれば落とす。
+// 時間切れのテストは `# fail` に入らず `# cancelled` に入るので、別に見る。
 //
 // `--exact` を付けると、pass が <min-pass> より多くても落とす。テストを足して数を上げ忘れると、
 // 後でその分のテストが消えても気づけないため(test:githooks は下限 10 のまま 15 件に増えていた)。
@@ -69,6 +70,7 @@ function main() {
 
   const pass = count("pass");
   const fail = count("fail");
+  const cancelled = count("cancelled");
   const skipped = count("skipped");
   const todo = count("todo");
 
@@ -79,6 +81,7 @@ function main() {
 
   const problems = [];
   if (fail > 0) problems.push(`${fail} 件が失敗`);
+  if (cancelled) problems.push(`${cancelled} 件が時間切れなどで打ち切られた`);
   if (pass < minPass)
     problems.push(`pass ${pass} 件が下限 ${minPass} を下回る`);
   if (exact && pass > minPass)

@@ -12,8 +12,9 @@ name: E2E Tests
 # a11y.spec.ts と search.spec.ts は読み込み時に dist/ を走査し、dist/ が無ければどちらも ENOENT で落ちる。
 # dist/ が空なら search は dist/area の走査が ENOENT で落ち、a11y は 0 件になる(単独で回すと
 # "No tests found" で落ちる)。external-links.spec.ts はテストの中で dist/ を走査し、HTML が無ければ
-# 落ちる。datasets.spec.ts は data/ から対象を作り、公開範囲のテストは dist/datasets/・dist/data/・sitemap も走査する
-# (dist/ が無ければ ENOENT で落ちる)。
+# 落ちる。search.spec.ts と interactions.spec.ts にも、テストの中で dist/ 全体を走査するものがある。
+# datasets.spec.ts は data/ から対象を作り、公開範囲のテストは dist/datasets/・dist/data/・sitemap と、
+# 全ページの HTML と maps/*.svg も走査する(dist/ が無ければ ENOENT で落ちる)。
 
 # **main への push では回さない(反対意見と公開後の見直しは ADR 0006)。**
 # 実測で push[main] だけが捕まえた失敗は全期間 0 件だった。2026-08-21 に月の
