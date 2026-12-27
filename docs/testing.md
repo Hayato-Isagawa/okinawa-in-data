@@ -4,7 +4,7 @@
 
 ## E2E の回し方
 
-- `a11y.spec.ts` と `search.spec.ts` は読み込み時に `dist/` を走査し(無ければ ENOENT で落ちる)、`external-links.spec.ts`・`interactions.spec.ts`・`search.spec.ts` にはテストの中で `dist/` 全体を走査するものがあり、`headers.spec.ts` は `dist/_headers` を読む。`datasets.spec.ts` は `data/` から対象を作り、公開範囲のテストは `dist/datasets/`・`dist/data/`・sitemap と、リンクを見るために全ページの HTML と `maps/*.svg` も走査する。external-links と headers 以外は、`scripts/serve-dist.mjs` が配る `dist/` をブラウザで開く
+- `a11y.spec.ts` と `search.spec.ts` は読み込み時に `dist/` を走査し(無ければ ENOENT で落ちる)、`flat-map.spec.ts` は読み込み時に `dist/index.html`、テストの中で市町村の地図のページと `dist/maps/` を読み(無ければ同じく落ちる)、`external-links.spec.ts`・`interactions.spec.ts`・`search.spec.ts` にはテストの中で `dist/` 全体を走査するものがあり、`headers.spec.ts` は `dist/_headers` を読む。`datasets.spec.ts` は `data/` から対象を作り、公開範囲のテストは `dist/datasets/`・`dist/data/`・sitemap と、リンクを見るために全ページの HTML と `maps/*.svg` も走査する。external-links・flat-map・headers 以外は、`scripts/serve-dist.mjs` が配る `dist/` をブラウザで開く
 - 同じポートに残っているサーバーは使わず、ポートが埋まっていれば起動の時点で止まる(E2E と VRT の両方)
 - spec が読むパスはリポのルートから解決するので、別のディレクトリから `-c playwright.config.ts` で起動しても同じ対象を見る。config を渡さないと webServer・globalSetup・`forbidOnly` が効かない
 
