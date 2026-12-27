@@ -28,6 +28,7 @@ import {
   renderPrefectureMapSvg,
   renderOkinawaMunicipalityMapSvg,
 } from "../../../lib/map";
+import { zeroScaleOf } from "../../../lib/map-scale";
 import { PREFECTURES } from "../../../../scripts/lib/prefectures";
 import { findReferenceRow, generateLead, refLabel } from "../../../lib/lead";
 import { areaHrefByName } from "../../../lib/areas";
@@ -158,7 +159,8 @@ if (meta.map) {
       for (const row of municipalRows) {
         if (row[colIdx] !== "") values.set(row[0], Number(row[colIdx]));
       }
-      mapSvg = renderOkinawaMunicipalityMapSvg({ values, label: mapLabel, hrefByName, baseInfoByName });
+      const scale = zeroScaleOf(meta, mapCol, municipalRows.map((row) => row[colIdx]));
+      mapSvg = renderOkinawaMunicipalityMapSvg({ values, label: mapLabel, hrefByName, baseInfoByName, scale });
     }
   } else {
     const values = new Map<string, number>();
@@ -208,7 +210,9 @@ if (meta.map) {
     meta.spatial.level === "市町村"
       ? csvFile.columns.find((c) => c.name === mapCol)?.type === "string"
         ? `${mapCol}の市町村別の塗り分け(一次資料の回答階級のまま)。`
-        : `${mapCol}の市町村別の値(値の範囲を5等分した色分け)。`
+        : meta.map.breaks
+          ? `${mapCol}の市町村別の値(0${unit ?? ""}の市町村を分け、残りを${meta.map.breaks.map((b) => `${b}${unit ?? ""}`).join("・")}で区切った色分け)。`
+          : `${mapCol}の市町村別の値(値の範囲を5等分した色分け)。`
       : `${mapCol}の都道府県別の値(値の範囲を5等分した色分け。沖縄県を枠線で強調)。`,
     meta.map.note,
     GEO_ATTRIBUTION,

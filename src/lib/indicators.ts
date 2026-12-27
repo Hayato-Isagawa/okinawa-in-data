@@ -15,6 +15,7 @@ import {
   responsiveChartHtml,
 } from "./chart";
 import { REFERENCE_ROW_NAMES, refLabel } from "./lead";
+import { zeroScaleOf } from "./map-scale";
 import { addPhraseBreaks } from "./phrase-breaks";
 import { PREFECTURES } from "../../scripts/lib/prefectures";
 
@@ -87,7 +88,7 @@ export const INDICATORS: Indicator[] = [
     datasetId: "hoiku-taiki-r8-okinawa-shichoson",
     column: "待機児童率",
     legendNote:
-      "申込者数の少ない町村では数人の違いで率が大きく動くため、実数(待機児童数)と合わせて読んでください。令和8年は与那国町(36人中11人)と伊平屋村(54人中9人)の率が大きく、ほかの市町村は待機児童がいてもほぼ同じ色になります。渡名喜村は申込者数0のため塗り分け対象外です。",
+      "申込者数の少ない町村では数人の違いで率が大きく動くため、実数(待機児童数)と合わせて読んでください。令和8年は与那国町(36人中11人)と伊平屋村(54人中9人)の率が大きく、待機児童のいるほかの市町村はいずれも1%未満です。人数は那覇市の15人が最も多く、率が高いほど人数が多いわけではありません。色の区切り(0.1%・0.3%・1%)は当サイトが決めたもので、公的な基準ではありません。1%未満の市町村の待機児童は1〜15人で、数人の増減で色が変わる市町村があります。渡名喜村は申込者数0のため塗り分け対象外です。",
   },
   {
     key: "okinawa-heikin-jumyo-male",
@@ -350,6 +351,11 @@ export function renderIndicatorSvg(indicator: Indicator): string {
         hrefByName,
         baseInfoByName,
         legendNote: indicator.legendNote,
+        scale: zeroScaleOf(
+          meta,
+          indicator.column,
+          municipalRows.map((row) => row[colIdx])
+        ),
       })
     );
   }

@@ -91,7 +91,7 @@ function prefectureLead(
   return parts.filter(Boolean).join("");
 }
 
-/** 市町村データ: 値(または階級)の幅と、同じ値が最も多い市町村数 */
+/** 市町村データ: 値(または階級)の幅と、同じ値(または階級)の市町村数。市町村数は、値のある市町村だけを数える */
 function municipalLead(
   meta: DatasetMeta,
   header: string[],
@@ -120,15 +120,15 @@ function municipalLead(
   // 実数の列に「回答」「階級」を使うと、調査の回答区分のように読めてしまう
   // (平均寿命や課税対象所得は回答ではない)
   if (!values.every((v) => /^-?\d+(\.\d+)?$/.test(v))) {
-    return `${rows.length}市町村は「${lo}」から「${hi}」までの階級に分かれ、最も多いのは${modes.map((v) => `「${v}」`).join("と")}${modeNote}です。${tail}`;
+    return `${values.length}市町村は「${lo}」から「${hi}」までの階級に分かれ、最も多いのは${modes.map((v) => `「${v}」`).join("と")}${modeNote}です。${tail}`;
   }
   const unit = unitOf(meta, col);
-  // 同じ値が1市町村ずつしかない列(課税対象所得など)では最頻値に意味がない
-  const modePart =
-    modeCount > 1
-      ? `、最も多いのは${modes.map((v) => `${v}${unit}`).join("と")}${modeNote}`
-      : "";
-  return `${rows.length}市町村の${col}は${lo}${unit}から${hi}${unit}まで幅があり${modePart}です。${tail}`;
+  // 数値の列では、同じ値の市町村が半分を超えるときだけ、その値と市町村数を添える(待機児童率の 0.00% など)。
+  // 少数の一致は、丸めた値がたまたま並んだだけなので書かない
+  const range = `${values.length}市町村の${col}は${lo}${unit}から${hi}${unit}まで幅があり`;
+  return modeCount * 2 > values.length
+    ? `${range}、半分以上の${modeCount}市町村が${modes[0]}${unit}です。${tail}`
+    : `${range}ます。${tail}`;
 }
 
 /** 県単位の経年データ: 最初と最後の比較 */
