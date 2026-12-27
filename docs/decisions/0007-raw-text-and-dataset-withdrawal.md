@@ -39,7 +39,9 @@
 - 取り下げで自動的に外れるのは、ローダーを通る出力だけ。次は取り下げるときに手で外す(2026-07-13 も、KeyFigures のカード・テーマページの図・6 つのデータセットの `relatedDatasets` を外した)
   - `getDataset(id)` で id を直接引く箇所(KeyFigures・MapExplorer など): 見つからないとビルドが落ちる
   - 他のデータセットの `meta.json` の `relatedDatasets`: `npm run check:data` は meta.json の有無を見ずにディレクトリ名で照合するので通り、ビルドも通る。関連データセットのリンクが 404 になる
+    - (2026-12-27 追記)いまの `check:data` は、`meta.json` の無いデータセット(取り下げ中と準備中)を指す `relatedDatasets` をエラーにする。外し忘れると赤になる
   - ページ本文から直接張ったリンク(例: `src/pages/themes/education-poverty.astro`): 404 になる
+    - (2026-12-27 追記)外し忘れると、E2E(`tests/datasets.spec.ts`)が赤になる
 - 取り下げ中のデータセットが外れていることを E2E(`tests/datasets.spec.ts`)で見られるのは、取り下げ中のものが実在するときだけ。ローダーの除外そのものは `src/lib/__tests__/datasets.test.ts` が一時ディレクトリで見ている
 
 ## 撤回 / 再検討の条件

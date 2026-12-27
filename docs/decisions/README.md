@@ -45,7 +45,7 @@
 - [0004. lint と整形に oxlint / oxfmt を採用する(edu-evidence ADR 0037 ミラー)](0004-oxlint-and-oxfmt.md)
 - [0005. サイト内検索に Pagefind を採用し、CSP に 'wasm-unsafe-eval' を足す](0005-pagefind-site-search-and-wasm-csp.md)
 - [0006. build.yml と e2e.yml は PR でだけ回し、main への push では回さない](0006-ci-on-pull-requests-only.md)
-- [0007. 本文を再配布できないデータセットは生テキストを入れず、取り下げは meta.json のリネームで行う](0007-raw-text-and-dataset-withdrawal.md)
+- [0007. 本文を再配布できないデータセットは生テキストを入れず、取り下げは meta.json のリネームで行う](0007-raw-text-and-dataset-withdrawal.md)(手で外し忘れたときに止まる検査は 2026-12-27 の追記で訂正)
 - [0008. 本文と出典のリンクは平常時も下線とアクセント色で示す](0008-underline-body-links.md)
 - [0009. 立体地図のページに限り、WebGL(three.js)をクライアントで動かす](0009-webgl-explore-page.md)(トップページについては 0010 で一部を上書き)
 - [0010. トップページでも WebGL(three.js)の立体の沖縄を動かす](0010-webgl-top-page.md)

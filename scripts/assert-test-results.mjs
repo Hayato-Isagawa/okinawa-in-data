@@ -12,8 +12,12 @@
 //
 // そこで実行結果そのものを検査する。TAP の集計行を読み、
 // pass が下限を割るか、skip / todo が 1 件でもあれば落とす。
+// 時間切れのテストは `# fail` に入らず `# cancelled` に入るので、別に見る。
 //
-// 使い方: node scripts/assert-test-results.mjs <min-pass> "<glob>" [node のフラグ...]
+// `--exact` を付けると、pass が <min-pass> より多くても落とす。テストを足して数を上げ忘れると、
+// 後でその分のテストが消えても気づけないため(test:githooks は下限 10 のまま 15 件に増えていた)。
+//
+// 使い方: node scripts/assert-test-results.mjs [--exact] <min-pass> "<glob>" [node のフラグ...]
 //
 // glob の後ろは `node --test` の前に置く node のフラグ(test:lib の `--import tsx`)。
 // NODE_OPTIONS で渡すと esbuild の worker にまで引き継がれ、テストが chdir した後に
@@ -29,12 +33,14 @@ import { spawnSync } from "node:child_process";
 // Linux の pipe への書き込みは同期なので CI では起きない)。
 // exitCode を返して Node に flush させるため、本体を関数にして return で抜ける。
 function main() {
-  const [minPassRaw, pattern, ...nodeArgs] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const exact = args[0] === "--exact";
+  const [minPassRaw, pattern, ...nodeArgs] = exact ? args.slice(1) : args;
   const minPass = Number(minPassRaw);
 
   if (!Number.isInteger(minPass) || minPass < 1 || !pattern) {
     console.error(
-      'usage: assert-test-results.mjs <min-pass> "<glob>" [node のフラグ...]'
+      'usage: assert-test-results.mjs [--exact] <min-pass> "<glob>" [node のフラグ...]'
     );
     return 2;
   }
@@ -64,6 +70,7 @@ function main() {
 
   const pass = count("pass");
   const fail = count("fail");
+  const cancelled = count("cancelled");
   const skipped = count("skipped");
   const todo = count("todo");
 
@@ -74,21 +81,27 @@ function main() {
 
   const problems = [];
   if (fail > 0) problems.push(`${fail} 件が失敗`);
+  if (cancelled) problems.push(`${cancelled} 件が時間切れなどで打ち切られた`);
   if (pass < minPass)
     problems.push(`pass ${pass} 件が下限 ${minPass} を下回る`);
+  if (exact && pass > minPass)
+    problems.push(
+      `pass ${pass} 件が、package.json の ${minPass} より多い(テストを足したら数も上げる)`
+    );
   if (skipped) problems.push(`${skipped} 件が skip されている`);
   if (todo) problems.push(`${todo} 件が todo になっている`);
 
   if (problems.length) {
     console.error(`[assert-test-results] ${problems.join(" / ")}`);
-    console.error(
-      "[assert-test-results] テストが消えた・skip されたままになっていないか確認してください。"
-    );
+    if (!(exact && pass > minPass))
+      console.error(
+        "[assert-test-results] テストが消えた・skip されたままになっていないか確認してください。"
+      );
     return 1;
   }
 
   console.log(
-    `[assert-test-results] pass ${pass} 件(下限 ${minPass})、skip / todo なし`
+    `[assert-test-results] pass ${pass} 件(${exact ? "ちょうど" : "下限"} ${minPass})、skip / todo なし`
   );
   return 0;
 }
